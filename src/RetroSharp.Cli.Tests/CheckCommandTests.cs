@@ -358,6 +358,28 @@ public sealed class CheckCommandTests : IDisposable
         ReportErrorAt("import RetroSharp.Portable2D;\nvoid Main() { Video.Init(); u8 tile = 1; Scene.Column(0, tile); Camera.Init(0, 0, 0); }\n",
             "tile", "RS1601", "'Scene.Column' argument 2", "gb", "nes", "sms", "gg");
 
+    [Theory]
+    [InlineData("=> Scene.Column();", "Scene.Column()", "at least one tile")]
+    [InlineData("{ return Scene.Flags(); }", "Scene.Flags()", "at least one flag value")]
+    public void An_incomplete_scene_call_a_helper_returns_is_reported_at_the_call(string body, string call, string advice) =>
+        ReportErrorAt($"import RetroSharp.Portable2D;\nvoid Go() {body}\nvoid Main() {{ Video.Init(); Go(); }}\n",
+            call, "RS1600", advice, "gb", "nes", "sms", "gg");
+
+    // Only gb's function is a scene column, whichever the program writes first.
+    [Theory]
+    [InlineData(Column, Plain)]
+    [InlineData(Plain, Column)]
+    public void An_incomplete_scene_call_is_judged_by_the_function_its_target_calls(string first, string second)
+    {
+        var source = $"import RetroSharp.Portable2D;\n{first}\n{second}\nvoid Main() {{ Video.Init(); Tint(0); }}\n";
+
+        ReportErrorAt(source, "Tint(0)", "RS1600", "at least one tile", "gb");
+        CheckProgram(source, "nes");
+    }
+
+    private const string Column = "[target(\"gb\")] [resource(\"world_column\")] void Tint(i16 i) { }";
+    private const string Plain = "[target(\"nes\")] void Tint(i16 i) { }";
+
     [Fact]
     public void An_incomplete_scene_call_of_another_target_is_not_this_builds_error() =>
         CheckProgram("""

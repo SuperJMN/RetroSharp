@@ -1022,15 +1022,24 @@ internal static class SdkStaticSetupPlanner
             if (node.IsKeptFor(targetId)) base.VisitFunction(node);
         }
 
-        protected override void VisitExpressionStatement(ExpressionStatementSyntax node)
+        // The resource binder judges the call that initializes a declaration.
+        protected override void VisitDeclaration(DeclarationSyntax node) { }
+
+        protected override void VisitQualifiedCall(QualifiedCallSyntax node)
         {
-            if (binding.SymbolOf(node.Expression) is not { Declarations: [{ Node: FunctionSyntax function }, ..] }) return;
-            var count = node.Expression switch
-            {
-                QualifiedCallSyntax call => call.Parameters.Count(),
-                FunctionCall call => call.Parameters.Count(),
-                _ => 0,
-            };
+            Judge(node, node.Parameters.Count());
+            base.VisitQualifiedCall(node);
+        }
+
+        protected override void VisitFunctionCall(FunctionCall node)
+        {
+            Judge(node, node.Parameters.Count());
+            base.VisitFunctionCall(node);
+        }
+
+        private void Judge(Syntax call, int count)
+        {
+            if (binding.FunctionOf(call, targetId) is not FunctionSyntax function) return;
             var expected = TargetAttributeReader.StringArgument(function, "resource") switch
             {
                 Portable2DIds.WorldAssetResourceId when count != 1 => $"1 arguments, got {count}",
@@ -1039,10 +1048,10 @@ internal static class SdkStaticSetupPlanner
                 _ => null,
             };
             if (expected is null) return;
-            var name = node.Expression is QualifiedCallSyntax qualified
+            var name = call is QualifiedCallSyntax qualified
                 ? $"{LanguageFrontend.TypeSpelling(program.Functions, program.Structs, program.Declarations)(qualified.Qualifier)}.{qualified.Method}"
                 : LanguageFrontend.FunctionSpelling(program.Functions, program.Structs, program.Declarations)(function.Name);
-            throw Diagnostics.Error(node.Expression.Span, DiagnosticCodes.SdkArgumentForm, $"'{name}' expects {expected}.");
+            throw Diagnostics.Error(call.Span, DiagnosticCodes.SdkArgumentForm, $"'{name}' expects {expected}.");
         }
     }
 
