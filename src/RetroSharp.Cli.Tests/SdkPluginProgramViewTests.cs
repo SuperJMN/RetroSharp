@@ -278,6 +278,25 @@ public sealed class SdkPluginProgramViewTests : IDisposable
         Assert.Equal<object?>([lead, lead], [Assert.Single(margin.Call!.Arguments).Constant, Assert.Single(view.Find("Game.Margin")).Value]);
     }
 
+    // What a resource's declaration passes its factory: a value, a constant or another resource.
+    [Fact]
+    public void A_resource_has_the_arguments_its_declaration_passes_its_factory()
+    {
+        var hero = TestRepository.File("samples/named-animations/assets/sprites/pip.aseprite").Replace('\\', '/');
+        var view = Capture(("main.rcs", ManualMain("Sprite.Draw(Hero, 8, 8, Animation.Frame(Walk, 0));") + $$"""
+
+            SpriteAsset Hero = Sprite.Asset("{{hero}}");
+            const string Step = "walk";
+            AnimationClip Walk = Animation.Clip(Hero, tag: Step);
+            """));
+
+        var walk = Assert.Single(view.Declarations, declaration => declaration is { Kind: SdkPluginSymbolKind.Global, Name: "Walk" });
+        Assert.Equal(
+            new (object?, string?)[] { (null, "Hero"), ("walk", "Step") },
+            walk.Arguments.Select(argument => (argument.Constant, argument.Symbol?.Name)));
+        Assert.Empty(Assert.Single(view.Find("Game.Step")).Arguments);
+    }
+
     // A function declared for each target has the body of the build's target, and one declared for none of the build's is
     // not in the view: this build is the Game Boy's.
     [Fact]

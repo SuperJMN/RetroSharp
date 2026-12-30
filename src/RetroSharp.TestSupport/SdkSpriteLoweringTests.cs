@@ -1386,6 +1386,20 @@ public abstract class SdkSpriteLoweringTests
         SpritePointsScenario.AssertShown(ownFile, (x, y) => shown.ContainsKey((x, y)));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_animation_over_another_shows_the_parts_of_both_in_both_facings(bool ownFile)
+    {
+        var directory = Directory.CreateTempSubdirectory("retrosharp-over").FullName;
+        AnimationsOverScenario.WriteArt(directory, ownFile ? Target.Id : null);
+        var run = Target.Run(Target.Build(AnimationsOverScenario.Source, directory));
+        run.RunFrames(10);
+
+        var shown = Picture(run);
+        AnimationsOverScenario.AssertShown((x, y) => shown.TryGetValue((x, y), out var color) ? color : null);
+    }
+
     protected static string[] Lowered(string[] rows) => [new string('0', rows[0].Length), .. rows[..^1]];
 
     // A 16x16 drawing over 15 rows, for a number below 512, none of whose 8x8 tiles is one of another number's, nor of its own other cells.

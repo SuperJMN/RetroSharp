@@ -208,12 +208,7 @@ public sealed class ArtToolTests : IDisposable
                 """{"rule":"point-only-in-other","file":"hero.md.aseprite","values":{"other":"hero.aseprite","point":"hand"}} 'hero.md.aseprite' and 'hero.aseprite' are files of one character, and point 'hand' is only in 'hero.aseprite': add layer 'points/hand' to 'hero.md.aseprite'.""",
                 """{"rule":"point-repeated","file":"hero.aseprite","layer":"points/foot","values":{"count":2}} 'hero.aseprite': 2 layers are 'points/foot'; give each point a name of its own.""",
             ],
-            Answer(1, "check hero.aseprite")["problems"]!.AsArray().Select(problem =>
-            {
-                var message = (string)problem!["message"]!;
-                problem.AsObject().Remove("message");
-                return $"{Text(problem)} {message}";
-            }));
+            Listed(Answer(1, "check hero.aseprite")["problems"]!));
         // The point still has its place where the file gives one.
         Assert.Equal("""[{"frame":1,"x":1,"y":1},{"frame":2},{"frame":3}]""", Text(Answer(0, "info hero.aseprite --only points")["points"]![0]!["frames"]));
     }
@@ -271,6 +266,28 @@ public sealed class ArtToolTests : IDisposable
         Write("hero", new TestAseprite(8, 8).Layer("body").Slice("box", (0, 2, 2, 4, 4)).Frame(100, Cel.Of(0, 2, 2, "1111")).Frame(100, Cel.Of(0, x, y, "11", "11")));
 
         Assert.Equal(hints, string.Join(", ", Answer(0, "check hero.aseprite")["hints"]!.AsArray().Select(hint => $"{hint!["rule"]} {Text(hint["values"])}")));
+    }
+
+    [Fact]
+    public void An_animation_that_plays_over_another_names_its_parts_and_hints_at_what_would_go_wrong()
+    {
+        // The walk lowers the head and the arm by two pixels. The blink draws the head and the wave the arm, which has no
+        // point; the head, with one, would leave the canvas in the second drawing.
+        Write("hero", new TestAseprite(4, 4).Layer("body").Layer("head").Layer("arm").Layer("points", type: 1).Layer("head", level: 1)
+            .Frame(100, Cel.Of(0, 0, 3, "1"), Cel.Of(1, 0, 0, "1"), Cel.Of(2, 3, 0, "1"), Cel.Of(4, 0, 0, "1"))
+            .Frame(100, Cel.Of(0, 0, 3, "1"), Cel.Of(1, 0, 2, "1"), Cel.Of(2, 3, 2, "1"), Cel.Of(4, 0, 2, "1"))
+            .Frame(100, Cel.Of(1, 0, 0, "1", "1", "1"), Cel.Of(4, 0, 0, "1"))
+            .Frame(100, Cel.Of(2, 3, 0, "1"), Cel.Of(4, 0, 0, "1"))
+            .Tag("walk", 0, 1).Tag("blink", 2, 2).Tag("wave", 3, 3));
+
+        Assert.Equal("""walk ["body","head","arm"], blink ["head"], wave ["arm"]""",
+            string.Join(", ", Answer(0, "info hero.aseprite --only tags")["tags"]!.AsArray().Select(tag => $"{tag!["name"]} {Text(tag["parts"])}")));
+        Assert.Equal(
+            [
+                """{"rule":"part-cut","file":"hero.aseprite","tag":"blink","frame":3,"layer":"head"} 'hero.aseprite': tag 'blink' over 'walk' puts part 'head' past the canvas, frame 3 over frame 2; make the canvas larger.""",
+                """{"rule":"part-unplaced","file":"hero.aseprite","tag":"wave","layer":"arm"} 'hero.aseprite': 'walk' moves part 'arm', which stays still when 'wave' plays over it; to keep it in place, mark it in each frame with a pixel in layer 'points/arm'.""",
+            ],
+            Listed(Answer(0, "check hero.aseprite")["hints"]!).Where(hint => hint.Contains("\"part-", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -528,6 +545,14 @@ public sealed class ArtToolTests : IDisposable
         var code = Program.Run([.. words], output, error);
         return (code, output.ToString(), error.ToString());
     }
+
+    // Each problem or hint as its data and then its message.
+    private static IEnumerable<string> Listed(JsonNode problems) => problems.AsArray().Select(problem =>
+    {
+        var message = (string)problem!["message"]!;
+        problem.AsObject().Remove("message");
+        return $"{Text(problem)} {message}";
+    });
 
     private static string Text(JsonNode? node) => node!.ToJsonString();
 

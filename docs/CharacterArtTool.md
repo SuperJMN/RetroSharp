@@ -67,8 +67,9 @@ the layers chosen, break a rule that `check` lists. The sections of `--only` are
 - `files`: every file of the character, the consoles that read it, its canvas,
   box, number of frames and colors, and the frames and total time of each tag.
 - `tags`: `direction` and `repeatCount` as in Aseprite (0 is no count), `plays`
-  as the game does (`loop`, `pingPong`, `once`, `pingPongOnce`), and its
-  drawings in order, the way back included, in `milliseconds` and in `ticks` of
+  as the game does (`loop`, `pingPong`, `once`, `pingPongOnce`), the `parts` it
+  draws, which are those it moves over another animation ([Animations by
+  parts](Portable2DSdk.md#animations-by-parts)), and its drawings in order, the way back included, in `milliseconds` and in `ticks` of
   60 Hz. A tag that no clip can play has `problems` instead of ticks.
 - `layers`: the tree, with the path of each layer and whether it is `visible`,
   `hidden`, `hidden by its group` or an ignored reference layer.
@@ -103,6 +104,8 @@ jumps:
 | `loop-step` | When a loop starts again, a drawing moves more than anywhere inside the loop |
 | `outside-box`, `cut` | A layer reaches past the box, or past the canvas, where it is lost. The values say how far on each side. Expected of a thing whose box is the pixel it is held by |
 | `layer-repeated` | Several layers have one path, so nothing here tells them apart, and `--layer` refuses it |
+| `part-split`, `part-cut`, `tag-parts-differ` | A game that plays this animation over another stops there: a part has another between its layers, the canvas would cut a part, or the files of the character draw other parts in the tag. The message names the animations. They are hints because most games combine few of them |
+| `part-unplaced` | An animation moves a part that has no point with its name, and another could play over it, leaving the part still |
 | `no-box` | No slice named `box`: the whole canvas is the box |
 
 ## Comparing

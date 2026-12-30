@@ -327,6 +327,106 @@ public sealed class SpriteArtTests : IDisposable
         Assert.Equal($"'hero.nes.aseprite' and 'hero.aseprite' are files of one character, and {disagreement}.", error.Diagnostics[0].Message);
     }
 
+    // An animation over another
+
+    // walk bobs the head and takes the shield behind, blink closes the eyes in a drawing one pixel to the right and then
+    // hides the head, and raise draws only the shield.
+    private static TestAseprite Walker() => new TestAseprite(4, 3)
+        .Layer("legs").Layer("head", type: 1).Layer("hair", level: 1).Layer("face", level: 1).Layer("shield")
+        .Layer("points", type: 1).Layer("head", level: 1).Layer("shield", type: 1, level: 1).Layer("tip", level: 2).Layer("foot", level: 1)
+        .Frame(100, [Cel.Of(0, 0, 2, "11"), Cel.Of(2, 0, 0, "22"), Cel.Of(3, 0, 1, "3"), Cel.Of(4, 1, 1, "44"), .. Points(0, 1, tip: 1, foot: 0)])
+        .Frame(100, [Cel.Of(0, 1, 2, "11"), Cel.Of(2, 0, 1, "22"), Cel.Of(3, 0, 2, "3"), Cel.Of(4, 1, 2, "44") with { Order = -4 }, .. Points(0, 2, tip: 2, foot: 1)])
+        .Frame(50, [Cel.Of(2, 1, 0, "22"), Cel.Of(3, 1, 1, "4"), .. Points(1, 1, tip: 3, foot: 3)])
+        .Frame(50, Points(1, 1, tip: 3, foot: 3))
+        .Frame(50, [Cel.Of(4, 1, 0, "4", "4"), .. Points(0, 1, tip: 0, foot: 2)])
+        .Tag("walk", 0, 1).Tag("blink", 2, 3).Tag("raise", 4, 4);
+
+    private static Cel[] Points(int headX, int headY, int tip, int foot) => [Cel.Of(6, headX, headY, "4"), Cel.Of(8, tip, 0, "4"), Cel.Of(9, foot, 2, "4")];
+
+    [Fact]
+    public void An_animation_over_another_moves_the_parts_it_draws_each_placed_by_its_point_and_in_the_order_of_the_one_below()
+    {
+        // Each drawing of the blink over each of the walk: the head goes where the walk has it, and is hidden in the second.
+        Assert.Equal(["22../444./11..", "..../22../411.", "..../.44./11..", "..../..../.11."], Combined(Walker(), "blink", "walk"));
+        // The shield has no point of its own, so it stays where raise draws it, behind the rest where the walk has it so.
+        Assert.Equal(["24../34../11..", ".4../22../311."], Combined(Walker(), "raise", "walk"));
+        // A part the one below does not draw comes in where the file orders it.
+        Assert.Equal([".42./.4../....", ".4../.4../...."], Combined(Walker(), "raise", "blink"));
+        Assert.Equal(["24../44../....", ".4../.4../...."], Combined(Walker(), "blink", "raise"));
+        // The walk moves every part there is, so nothing of the one below shows.
+        Assert.Empty(Combined(Walker(), "walk", "raise"));
+    }
+
+    [Fact]
+    public void The_points_of_a_combined_frame_are_those_of_the_animation_below_and_a_moved_parts_own_go_with_it()
+    {
+        var file = AsepriteFile.Read(Walker().Write(directory, "hero.aseprite"));
+
+        // raise moves the shield, whose tip it has at 0, and leaves the feet where the walk has them.
+        Assert.Equal(["(0, 1) (0, 2)", "(0, 0) (0, 0)", "(0, 2) (1, 2)"],
+            file.With([new("raise", "walk", 5)]).Points.Select(point => string.Join(' ', point.Places.Skip(5))));
+    }
+
+    [Fact]
+    public void What_keeps_an_animation_from_playing_over_another_says_what_to_do_in_the_file()
+    {
+        Assert.Empty(Problems(Walker()));
+        Assert.Equal(
+            ["'hero.aseprite': tag 'blink' over 'walk' puts part 'head' past the canvas, frame 3 over frame 2; make the canvas larger."],
+            Problems(Tall()));
+
+        // The shield between the hair and the face of the head, only in the frame of the walk that says so.
+        Assert.Equal(
+            ["'hero.aseprite': part 'head' has 'shield' between its layers in frame 1, so no animation moves it alone; keep its layers together, or make them two parts."],
+            Problems(new TestAseprite(4, 3).Layer("head", type: 1).Layer("hair", level: 1).Layer("face", level: 1).Layer("shield")
+                .Frame(100, Cel.Of(1, 0, 0, "1"), Cel.Of(2, 0, 1, "1"), Cel.Of(3, 0, 2, "1") with { Order = -1 })
+                .Frame(100, Cel.Of(1, 0, 0, "1"), Cel.Of(2, 0, 1, "1"))
+                .Tag("walk", 0, 0).Tag("blink", 1, 1)));
+
+        // The blink draws the head from the row above the one the walk leaves it, with room only in a taller canvas.
+        static TestAseprite Tall() => new TestAseprite(4, 3).Layer("legs").Layer("head").Layer("points", type: 1).Layer("head", level: 1)
+            .Frame(100, Cel.Of(0, 0, 2, "1"), Cel.Of(1, 0, 0, "1"), Cel.Of(3, 0, 1, "1"))
+            .Frame(100, Cel.Of(0, 0, 2, "1"), Cel.Of(1, 0, 1, "1"), Cel.Of(3, 0, 2, "1"))
+            .Frame(100, Cel.Of(1, 0, 0, "1", "1"), Cel.Of(3, 0, 0, "1"))
+            .Tag("walk", 0, 1).Tag("blink", 2, 2);
+    }
+
+    [Fact]
+    public void The_files_of_a_character_agree_on_the_parts_and_the_points_of_an_animation_that_plays_over_another()
+    {
+        Two("head", point: true).Write(directory, "hero.aseprite");
+        Two("body", point: true).Write(directory, "hero.nes.aseprite");
+        Assert.Equal(
+            ["'hero.nes.aseprite' and 'hero.aseprite' are files of one character, and tag 'blink' draws 'body' in the first and 'head' in the second: draw the same parts in both."],
+            Problems());
+
+        Two("head", point: false).Write(directory, "hero.nes.aseprite");
+        Assert.Equal(
+            ["'hero.nes.aseprite' and 'hero.aseprite' are files of one character, and point 'head' is only in 'hero.aseprite': add layer 'points/head' to 'hero.nes.aseprite'."],
+            Problems());
+
+        static TestAseprite Two(string blinks, bool point) => new TestAseprite(4, 3).Layer("body").Layer("head").Layer("points", type: 1).Layer(point ? "head" : "hand", level: 1)
+            .Frame(100, Cel.Of(0, 0, 0, "1"), Cel.Of(1, 0, 0, "1"), Cel.Of(3, 0, 0, "1"))
+            .Frame(100, Cel.Of(blinks == "head" ? 1 : 0, 0, 0, "1"), Cel.Of(3, 0, 0, "1"))
+            .Tag("walk", 0, 0).Tag("blink", 1, 1);
+    }
+
+    private IReadOnlyList<string> Problems(TestAseprite art)
+    {
+        art.Write(directory, "hero.aseprite");
+        return Problems();
+    }
+
+    private IReadOnlyList<string> Problems() =>
+        [.. SpriteArt.Overs([.. SpriteArt.CharacterFiles(Path.Combine(directory, "hero.aseprite")).Select(AsepriteFile.Read)]).SelectMany(pair => pair.Problems).Select(problem => problem.Message)];
+
+    private IReadOnlyList<string> Combined(TestAseprite art, string over, string under)
+    {
+        art.Write(directory, "hero.aseprite");
+        var pictures = Pictures(Read("gb", over: (over, under)).Sprites.Single().Sheet);
+        return [.. pictures.Skip(5)];
+    }
+
     private static TestAseprite Still(int width, int height) => new TestAseprite(width, height).Layer("only").Frame(100, Cel.Of(0, 0, 0, "1"));
 
     private static TestAseprite Frames(params int[] durations) =>
@@ -367,15 +467,21 @@ public sealed class SpriteArtTests : IDisposable
         DiagnosticAssert.ThrowsInFile(() => Read("gb", clip: false), code, Path.Combine(directory, "hero.aseprite"));
 
     // The asset Hero, and the clip HeroWalk of its tag walk.
-    private SpriteArt Read(string platform, bool clip = true, string file = "hero.aseprite")
+    private SpriteArt Read(string platform, bool clip = true, string file = "hero.aseprite", (string Over, string Under)? over = null)
     {
         var hero = new SdkResourceHandle("Hero", Portable2DIds.SpriteAssetResourceId, "SpriteAsset");
         var walk = new SdkResourceHandle("HeroWalk", Portable2DIds.AnimationClipResourceId, "AnimationClip");
+        SdkPluginTagClipResourceDeclaration Clip(string name) =>
+            new(new SdkResourceHandle(name, Portable2DIds.AnimationClipResourceId, "AnimationClip"), hero, name, default);
         SdkTypedResourceDeclaration[] declarations =
         [
             new SdkPluginTagClipResourceDeclaration(walk, hero, "walk", default),
             new SdkPluginSpriteAssetResourceDeclaration(hero, new SdkPluginSpriteAssetDescriptor(hero.Symbol, "Hero", file, null, null, 2), default),
         ];
-        return SpriteArt.Read(clip ? declarations : declarations[1..], "Target", platform, directory);
+        var setup = new SdkStaticSetupPlan([.. over is var (top, below) ? [Clip(top), Clip(below), declarations[1]] : clip ? declarations : declarations[1..]], [])
+        {
+            AnimationOvers = over is var (played, under) ? [new(Clip(played).Handle.Symbol, Clip(under).Handle.Symbol, 5)] : [],
+        };
+        return SpriteArt.Read(setup, "Target", platform, directory);
     }
 }

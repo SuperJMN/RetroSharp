@@ -88,7 +88,9 @@ internal static class Portable2DManagedGameAnalyzer
             }
         }
         Portable2DSpriteEffects.AddClock(analysis, sdk, walk, main);
-        Portable2DSpritePoints.Add(analysis, sdk, walk, main);
+        var sprites = new Portable2DSprites(analysis);
+        Portable2DAnimationsOver.Add(analysis, sdk, walk, main, sprites);
+        Portable2DSpritePoints.Add(analysis, sdk, walk, main, sprites);
         Portable2DBackgroundAnimation.Add(analysis, sdk, scenes, reached);
         bool Reached(string name) => sdk.Find(name).Any(reached.Contains);
         var follows = walk.Route(main, sdk.Find("Camera.Follow").Contains) is not null;

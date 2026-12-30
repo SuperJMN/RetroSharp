@@ -37,8 +37,8 @@ internal sealed class SdkPluginTiledMapReader(string targetId, IReadOnlyList<Wor
 
     /// <summary>
     /// The map at <paramref name="resolvedPath"/>, which its source names <paramref name="path"/>, for a resource of id
-    /// <paramref name="resourceId"/>: a scene's, or a font's characters, or a sprite's points
-    /// (<see cref="SpriteArt.ReadPoints"/>, null for a file the build refuses); any other resource's file is not read for analyzers.
+    /// <paramref name="resourceId"/>: a scene's, a font's characters, or what a game reads of a sprite
+    /// (<see cref="SpriteArt.ReadForGame"/>, null for a file the build refuses); any other resource's file is not read for analyzers.
     /// </summary>
     public JsonElement Read(string resourceId, string path, string resolvedPath, string? text)
     {
@@ -53,7 +53,7 @@ internal sealed class SdkPluginTiledMapReader(string targetId, IReadOnlyList<Wor
         }
 
         if (resourceId == Portable2DIds.SpriteAssetResourceId)
-            return JsonSerializer.SerializeToElement(SpriteArt.ReadPoints(resolvedPath, targetId), Options);
+            return JsonSerializer.SerializeToElement(SpriteArt.ReadForGame(resolvedPath, targetId), Options);
         if (resourceId != Portable2DIds.WorldAssetResourceId)
             throw new SdkPluginContractException($"Portable2D reads the file of a scene, font or sprite, not of a '{resourceId}' resource.");
         var map = LogicalTiledMapImporter.Load(resolvedPath);

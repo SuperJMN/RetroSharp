@@ -1487,6 +1487,19 @@ public sealed class SpriteTests : IDisposable
         SpritePointsScenario.AssertShown(ownFile is not null, (x, y) => !Pixel(picture, x, y).SequenceEqual(Pixel(picture, 0, 0)));
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("md")]
+    public void An_animation_over_another_shows_the_parts_of_both_in_both_facings(string? ownFile)
+    {
+        AnimationsOverScenario.WriteArt(folder.FullName, ownFile);
+        var source = AnimationsOverScenario.Source;
+        var picture = new Screen(Build(source[(source.IndexOf(';') + 1)..])).FirstPicture();
+
+        int At(int x, int y) => BitConverter.ToInt32([.. Pixel(picture, x, y), 0]);
+        AnimationsOverScenario.AssertShown((x, y) => At(x, y) == At(0, 0) ? null : At(x, y));
+    }
+
     private MegaDriveImage Build(string source) => MegaDriveRomCompiler.Compile(Prepare(source), new Portable2DMegaDriveLowering());
 
     private IFrontendProgram Prepare(string source, string? directory = null) => Portable2DFrontend.Instance.Prepare(
