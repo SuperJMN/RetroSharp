@@ -77,15 +77,15 @@ internal sealed class UndeclaredCallMessage
     {
         var called = caller.Spelling.Length == 0 ? "" : caller.IsDeclaration ? $" called in {caller.Place}" : $" called in function '{caller.Spelling}'";
         var elsewhere = authored.Values.Where(symbol => symbol.Name == name && symbol.Namespace != caller.Namespace)
-            .Select(symbol => (Spelling: $"{symbol.Namespace}.{symbol.Name}", symbol.Namespace))
-            .OrderBy(entry => entry.Spelling, StringComparer.Ordinal)
+            .Select(symbol => symbol.Namespace)
+            .Order(StringComparer.Ordinal)
             .ToList();
         if (elsewhere.Count != 0)
         {
-            var where = elsewhere.Count == 1
-                ? "another namespace"
-                : string.Join(" and ", elsewhere.Select(entry => entry.Namespace).Distinct().Order(StringComparer.Ordinal));
-            return $"Function '{name}'{called} is declared in {where}; call {string.Join(" or ", elsewhere.Select(entry => $"'{entry.Spelling}'"))}.";
+            // A local or a type can hide the first name of a qualified call. A using opens the namespace directly.
+            var open = elsewhere.Count == 1 ? "Open it" : "Open only one of them";
+            var directives = string.Join(" or ", elsewhere.Select(path => $"'using {path};'"));
+            return $"Function '{name}'{called} is declared in {string.Join(" and ", elsewhere)}. {open} with {directives} at the top of this file.";
         }
 
         var closest = Closest(name, caller);

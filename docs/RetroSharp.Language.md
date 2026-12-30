@@ -2208,12 +2208,12 @@ top-level functions; a static method is called through its declaring type (`G.Tw
 also inside it, and a method of another struct, or of the receiver of a
 function with a `this` parameter, through its receiver (`h.Bump()`). Each such call is reported, in
 source order, in one build. It is placed at the call and names the
-function and its caller as their author wrote them, also in a project of
-physical namespaces, where a name declared only in a namespace the caller does
-not see is reported as declared there
-(`is declared in another namespace; call 'Game.Frame.Paint'`; when several
-namespaces declare the name, the message names each and its qualified call);
-when a declared function has a close name, or the call is a static method
+function and its caller as their author wrote them. In either namespace mode,
+if the function is declared in a namespace the caller does not see, the
+message names that namespace and suggests a directive for the caller's file
+(`using Game.Frame;`). When several namespaces declare that function, the
+message lists their directives and asks the caller to open just one of them.
+When a declared function has a close name, or the call is a static method
 without its declaring type or a method of the receiver without it, it says which to call
 (`Function 'Mising' called in function 'Main' is not declared; call 'Missing', or declare 'Mising'.`);
 when the name is only a method of other structs, it names them

@@ -414,7 +414,7 @@ public sealed class BuildErrorOutputTests : IDisposable
     // caller does not see is said to be declared elsewhere, not missing.
     [Theory]
     [InlineData("void Paint() { }\nvoid Main() { Pant(); }\n", "3:15: error: Function 'Pant' called in function 'Main' is not declared; call 'Paint', or declare 'Pant'.")]
-    [InlineData("void Main() { Paint(); }\n", "2:15: error: Function 'Paint' called in function 'Main' is declared in Game.Frame and Game.Other; call 'Game.Frame.Paint' or 'Game.Other.Paint'.")]
+    [InlineData("void Main() { u8 Game = 0; Paint(); }\n", "2:28: error: Function 'Paint' called in function 'Main' is declared in Game.Frame and Game.Other. Open only one of them with 'using Game.Frame;' or 'using Game.Other;' at the top of this file.")]
     public void In_a_project_of_physical_namespaces_a_call_from_the_root_namespace_is_placed_in_it(string main, string error)
     {
         Directory.CreateDirectory(Path.Combine(workspace.FullName, "src", "frame"));
@@ -456,7 +456,7 @@ public sealed class BuildErrorOutputTests : IDisposable
 
     // A struct beside a function of its name does not hide the function: the function is still the namespace's own.
     [Theory]
-    [InlineData("Paint();", "2:15: error: Function 'Paint' called in function 'Main' is declared in Game.Art and Game.Frame; call 'Game.Art.Paint' or 'Game.Frame.Paint'.")]
+    [InlineData("Paint();", "2:15: error: Function 'Paint' called in function 'Main' is declared in Game.Art and Game.Frame. Open only one of them with 'using Game.Art;' or 'using Game.Frame;' at the top of this file.")]
     [InlineData("Pant();", "2:15: error: Function 'Pant' called in function 'Main' is not declared; call 'Game.Art.Paint', or declare 'Pant'.")]
     public void In_a_project_of_physical_namespaces_a_struct_does_not_hide_a_function_of_its_name(string call, string error)
     {

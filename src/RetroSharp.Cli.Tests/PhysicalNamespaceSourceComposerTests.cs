@@ -472,25 +472,28 @@ public sealed class PhysicalNamespaceSourceComposerTests
         Assert.Equal("Lib_A_X", ((IdentifierSyntax)Returned(merged, "Main")).Identifier);
     }
 
-    [Fact]
-    public void A_plain_file_needs_its_own_using_for_a_call_in_a_library_namespace()
+    [Theory]
+    [InlineData("")]
+    [InlineData("u8 Lib = 1; ")]
+    public void A_plain_file_needs_its_own_using_for_a_call_in_a_library_namespace(string local)
     {
         var root = LibraryRoot("using-files");
         var draw = Path.Combine(root, "draw.rcs");
-        const string source = "// No using here\nvoid Draw() { Paint(); }";
-        var merged = MergeWithLibrary("using-files", [("art/paint.rcs", "void Paint() { }")],
+        var source = $"// Drawing\nvoid Draw() {{ {local}Paint(); }}";
+        ProgramSyntax Program(string text) => MergeWithLibrary("using-files", [("art/paint.rcs", "void Paint() { }")],
             SdkProjectSources.Plain(
             [
                 new PhysicalNamespaceSourceFile(Path.Combine(root, "main.rcs"), "import Lib;\nusing Lib.Art;\nvoid Main() { Paint(); Draw(); }"),
-                new PhysicalNamespaceSourceFile(draw, source),
-            ]));
+                new PhysicalNamespaceSourceFile(draw, text),
+            ])).Program;
 
-        var error = Assert.Throws<CompilerDiagnosticException>(() => LowerWhole(merged.Program));
+        var error = Assert.Throws<CompilerDiagnosticException>(() => LowerWhole(Program(source)));
 
         var diagnostic = Assert.Single(error.Diagnostics);
         Assert.Equal(DiagnosticCodes.UndeclaredCall, diagnostic.Code);
         Assert.Equal((draw, source.IndexOf("Paint", StringComparison.Ordinal)), (diagnostic.Location.Document!.Path, diagnostic.Location.Start));
-        Assert.Contains("Lib.Art.Paint", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Contains("using Lib.Art;", diagnostic.Message, StringComparison.Ordinal);
+        LowerWhole(Program("using Lib.Art;\n" + source));
     }
 
     [Fact]
