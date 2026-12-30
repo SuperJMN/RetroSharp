@@ -4,7 +4,7 @@ using RetroSharp.Sdk.Portable2D;
 
 /// <summary>
 /// The drawings of a file: each cel without its empty border, numbered so that the same pixels, as they are or flipped, have
-/// one number in every frame and layer.
+/// one number in every frame and layer. The mark of a point is no drawing.
 /// </summary>
 internal sealed class Drawings
 {
@@ -18,7 +18,7 @@ internal sealed class Drawings
     {
         var numbers = new Dictionary<string, int>(StringComparer.Ordinal);
         var origin = file.Box is { } box ? (X: box.OriginX, Y: box.OriginY) : (X: 0, Y: 0);
-        Frames = [.. file.Frames.Select(frame => (IReadOnlyList<Placed>)[.. frame.Cels.Select(Place).OfType<Placed>()])];
+        Frames = [.. file.Frames.Select(frame => (IReadOnlyList<Placed>)[.. frame.Cels.Where(cel => !cel.Layer.IsPoint).Select(Place).OfType<Placed>()])];
 
         Placed? Place(AsepriteCel cel)
         {

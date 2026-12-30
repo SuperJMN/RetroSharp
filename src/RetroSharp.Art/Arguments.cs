@@ -3,7 +3,7 @@ namespace RetroSharp.Art;
 /// <summary>The files of a command and its options, each with its values in order.</summary>
 internal sealed class Arguments
 {
-    private const string Flag = "--box";
+    private static readonly string[] Flags = ["--box", "--points"];
     private readonly Dictionary<string, List<string>> options = new(StringComparer.Ordinal);
 
     public List<string> Files { get; } = [];
@@ -26,7 +26,7 @@ internal sealed class Arguments
             }
 
             var values = parsed.options.TryGetValue(option, out var given) ? given : parsed.options[option] = [];
-            if (option == Flag) continue;
+            if (Flags.Contains(option)) continue;
             if (values.Count > 0 && option != Selection.LayerFilter) throw new RefusedException($"option {option} is given twice");
             if (++index == args.Length) throw new RefusedException($"option {option} needs a value");
             values.Add(args[index]);

@@ -19,7 +19,7 @@ types ("Game-owned actors" below).
 | Audio | `Audio.Init`, `Audio.Update`, `Music.Asset`, `Music.Play`, `Music.Stop`, `Sfx.Asset`, `Sfx.Play`, `Sfx.Stop` |
 | Scenes and collision | `Scene.Load`, `Scene.RepeatVertically`, `Scene.RepeatHorizontally`, `Scene.Activate`, `ISceneLoaded.OnSceneLoaded`, `Scene.IsActivating`, `Scene.IsActive`, `Scene.Cover`, `Scene.Uncover`, `Scene.IsCovered`, `Scene.Width`, `Scene.Height`, `Scene.BeginActivate`, `Scene.AdvanceActivation`, `Scene.TileFlagsAt`, `Scene.TileKindAt`, `Scene.TouchTiles`, `Scene.Collect`, `Scene.SetTile`, `Scene.Forget`, `Scene.AabbTiles`, `Scene.AabbHitTop`, `Camera.AabbOverlaps`, `Camera.AabbHitTop` |
 | Camera | `Camera.Follow`, `Camera.SetLookahead`, `Camera.SetFollowProfile`, `Camera.SetFollowWindow`, `Camera.SetFollowWindowX`, `Camera.SetFollowWindowY`, `Camera.SetFollowBottomLock`, `Camera.ScreenX`, `Camera.ScreenY`, `Camera.SetPosition`, `Camera.SetX`, `Camera.SetY`, `Camera.Apply`, `Camera.X`, `Camera.Y` |
-| Sprites and animation | `Sprite.Asset`, `Sprite.Width`, `Sprite.Draw`, `Sprite.DrawTransformed`, `Animation.Clip`, `Animation.Frame`, `Animation.Pose`, `Animation.Advance` |
+| Sprites and animation | `Sprite.Asset`, `Sprite.Width`, `Sprite.Draw`, `Sprite.DrawTransformed`, `Sprite.Point`, `Animation.Clip`, `Animation.Frame`, `Animation.Pose`, `Animation.Advance` |
 | Actors, shots and effects | game-owned `ActorSlots` with `pool.FreeSlot`, `pool.InWindow`, `pool.Retire`, `pool.Draw`, `pool.SpawnLayer`/`pool.SpawnWindow` from Tiled, `pool.Defeat`, `Contact.SlotTouchesBox`, `Contact.SlotsTouch`, `Contact.BoxesOverlap` |
 | Tiled triggers | game-defined `ITrigger` types with `OnEnter`, `OnExit` and `OnInteract`, run by `Triggers.Update` |
 | HUD | `Hud.Print`; see [HUD](#hud) |
@@ -1602,6 +1602,7 @@ stays black through the change, including the first frame of the new scene.
 | `Sprite.Draw(asset, x, y, frame[, flipX[, paletteSlot[, effect]]])` | Draw one logical frame at a screen position with horizontal transform and logical palette slot. A 16-bit (`i16`, `u16`, `Pixel`) coordinate, an `i8` variable, field or element, a constant from -32768 to 32767 or an explicit `(i8)` cast is a signed screen position: each hardware piece past a screen edge, or whose top starts at or below the playfield's bottom (`Viewport.Height`, the [HUD](#hud)'s rows), is hidden, never wrapped to the other side; a piece that starts above `Viewport.Height` and straddles the playfield's last line may show its lower lines over the HUD's first lines. A constant outside that range is rejected. Any other byte coordinate, such as a `u8`, an explicit `(u8)` cast or a byte expression stored in a `u8` local, is 0-255, and a piece that its offset carries past 255, or whose top starts at or below `Viewport.Height`, is hidden on every target, on both axes, never shown at the opposite edge. A frame computed at run time past the sprite's last shows nothing on every target; a constant one is rejected. |
 | `Sprite.DrawWorld(asset, worldX, worldY, frame[, flipX[, paletteSlot[, effect]]])` | Project a full-word world position against the published camera before drawing, both in the active scene's pixels in any activated scene; offscreen pieces are clipped without coordinate wrap, as `Sprite.Draw` clips a 16-bit screen position. |
 | `Sprite.DrawTransformed(asset, x, y, frame, flipX, flipY[, paletteSlot[, effect]])` | Draw with horizontal and vertical transforms. `effect` (default `Effect.None`) is the sprite effect of all three draws ([Sprite effects](#sprite-effects)). |
+| `Sprite.Point(asset, "name", frame[, flipX[, flipY]])` | The place of a point of the sprite's Aseprite file in that frame, with those flips ([Points of the art](#points-of-the-art)): a `SpritePoint`, whose `i16` fields `x` and `y` count from the corner `Sprite.Draw` places. The name is a constant string. |
 | `Animation.Frame(clip, tick)` | Resolve a clip frame, a `u8`, for the supplied tick. A looping clip wraps around its total duration; a one-pass clip shows its held frame from its end on. Constant ticks fold. On Mega Drive, a clip queried at run time uses one 256-byte table indexed by the byte counter. |
 | `Animation.Pose(clip, index)` | The frame of the drawing at position `index` of the clip, a `u8`, counted from 0 ([Drawings picked by a number](#drawings-picked-by-a-number)). A constant position folds, and one past the last is rejected, saying how many the clip has. One computed at run time is read as a byte, as a tick is, and past the last `Sprite.Draw` shows nothing. |
 | `Animation.Advance(clip, tick)` | The tick after `tick`, a `u8`, for a counter the game keeps in a byte: `tick + 1`, except at the clip's last tick, where a looping clip starts over at 0 and a one-pass clip stays. A constant tick folds; a runtime one costs a compare and an increment, with no table and no extra storage. |
@@ -1668,6 +1669,8 @@ tick = Animation.Advance(HeroWalk, tick);
   tick nearest to its time in the animation, so rounding does not add up and an
   animation of 400 ms lasts 24 ticks whichever drawings share them. A clip
   lasts 255 ticks at most, about 4.2 seconds, and a drawing one tick at least.
+- **Points.** A top-level group named `points` marks places of the drawing, such
+  as a hand, and is never drawn ([Points of the art](#points-of-the-art)).
 - **A file for one console.** `hero.nes.aseprite` beside `hero.aseprite`
   replaces it on the NES, as with any image. It may have other colors, sizes
   and numbers of drawings. The game stays the same, so every build checks that
@@ -1686,6 +1689,62 @@ plays one character on the five targets, with a file of its own for Mega Drive.
 
 `retrosharp-art`, a tool of its own, checks such a file, lists what it holds and
 draws it without building a game.
+
+#### Points of the art
+
+A game places things on a character: a sword in its hand, a hat on its head, the
+flash of a shot. The art says where, frame by frame, and the game asks for it by
+name:
+
+```csharp
+SpritePoint hand = Sprite.Point(Hero, "hand", frame, facingLeft);
+Sprite.Draw(Sword, x + hand.x, y + hand.y, 0, facingLeft);
+```
+
+Give it the frame and the flips of the draw, whichever animation they come from.
+When the pixel moves in the art, the sword moves and the game stays the same.
+
+In Aseprite, a top-level group named `points` holds a layer for each point, and
+that layer has **one visible pixel in each frame**: the point. The build never
+draws the group, whether it is visible or not. A point inside another group is
+named by its path there, such as `feet/left`. A place may lie outside the box.
+
+**What is held has a place of its own to be held by.** A flip turns a drawing
+around its box, so there are two ways to keep it in the hand on both sides:
+
+- Its `box` slice is the single pixel it is held by, as in the call above. A
+  sprite wider than its box appears and disappears by its box in
+  `Sprite.DrawWorld`: near a side of the screen, use `Sprite.Draw`.
+- It has a point too, and the game subtracts it. This also places a part of a
+  character over another, such as a head that nods by its own animation:
+
+```csharp
+SpritePoint at = Sprite.Point(Body, "neck", bodyFrame, facingLeft);
+SpritePoint neck = Sprite.Point(Head, "neck", headFrame, facingLeft);
+Sprite.Draw(Head, x + at.x - neck.x, y + at.y - neck.y, headFrame, facingLeft);
+```
+
+Which of two overlapping sprites is in front depends on the console
+([Sprites on a full line](#sprites-on-a-full-line)).
+
+**The build checks the points the game reads.** A name the file does not have is
+an error at the call, which lists the ones it has. A point the game reads needs
+its pixel in every frame of every file of the character, since the frame may be
+any when the game runs: a frame without it, or with two pixels, is an error that
+names the file and the frame. A constant frame past the last is an error too; one
+computed at run time gives a place that means nothing, for a frame whose draw
+shows nothing. Points the game does not read are not checked and take nothing.
+
+**Cost.** A coordinate that changes between frames is a table with a byte for
+each frame, or two when it reaches above or left of the box, and one that never
+changes is a constant. Reading a point is a lookup for each table and, with a flip
+chosen at run time, a subtraction. The sprite is one declared at top level. One
+chosen at run time may be any that has a point of that name: the call compares
+it with each, and gives 0, 0 for a sprite that has none.
+
+`retrosharp-art`, a tool of its own, lists the points of a file with their place
+in each frame, marks them over the drawing and reports the frames that lack one.
+The `held-item` sample carries a lamp through a walk on the five targets.
 
 #### Drawings picked by a number
 

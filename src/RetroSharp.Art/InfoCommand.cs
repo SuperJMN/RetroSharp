@@ -6,7 +6,7 @@ using RetroSharp.Sdk.Portable2D;
 /// <summary><c>info</c>: every property the SDK reads or works out from a file.</summary>
 internal static class InfoCommand
 {
-    private static readonly string[] Sections = ["files", "tags", "layers", "frames", "drawings", "colors"];
+    private static readonly string[] Sections = ["files", "tags", "layers", "frames", "drawings", "colors", "points"];
 
     public static int Run(Arguments arguments, TextWriter output)
     {
@@ -63,6 +63,12 @@ internal static class InfoCommand
                     Uses = uses.GroupBy(use => use.Cel.Cel.Layer).Select(layer => new { Layer = layer.Key.Path, Frames = layer.Select(use => use.Frame + 1) }),
                 })),
             Colors = Section("colors", () => Colors(selection.Sheet, selection.Frames)),
+            Points = Section("points", () => file.Points.Where(point => selection.Takes(point.Layer)).Select(point => new
+            {
+                point.Name,
+                Frames = selection.Frames.Select(frame => new { Frame = frame + 1, point.Places[frame]?.X, point.Places[frame]?.Y }),
+                Problems = point.Problems.Count == 0 ? null : point.Problems.Select(Json.Of),
+            })),
             ConsoleColors = only.Contains("colors") ? Json.ConsoleColors(selection) : null,
         });
         return Program.Done;
@@ -112,6 +118,7 @@ internal static class InfoCommand
                 State = layer switch
                 {
                     { Shown: true } => "visible",
+                    { IsPoint: true } => "never drawn: it marks points",
                     { IsReference: true } => "ignored: a reference layer",
                     { Visible: false } => "hidden",
                     _ => "hidden by its group",
@@ -124,7 +131,7 @@ internal static class InfoCommand
     private static IEnumerable<object> Colors(SpriteSheet sheet, IReadOnlyList<int> frames) =>
         frames.SelectMany(frame => sheet.Frames[frame].Cast<PaletteRgb?>()).OfType<PaletteRgb>().CountBy(color => color)
             .OrderByDescending(color => color.Value)
-            .Select(color => new { Color = $"#{color.Key.R:x2}{color.Key.G:x2}{color.Key.B:x2}", Pixels = color.Value });
+            .Select(color => new { Color = Json.Color(color.Key), Pixels = color.Value });
 
     // The files of the character, with the consoles that read each and what may differ between them.
     private static IEnumerable<object> Files(string path)

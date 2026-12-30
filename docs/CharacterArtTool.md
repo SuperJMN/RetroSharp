@@ -77,6 +77,9 @@ the layers chosen, break a rule that `check` lists. The sections of `--only` are
 - `drawings`: each drawing with the layers and frames that use it. Two cels show
   the same one when their pixels are equal, as they are or flipped, wherever
   they are placed.
+- `points`: the place of each point in each frame, which has none where the file
+  does not give one ([Points of the
+  art](Portable2DSdk.md#points-of-the-art)). Their layers are no drawings.
 - `colors`: the colors of what the filters choose, with their pixels.
 
 ## Checking
@@ -88,7 +91,7 @@ retrosharp-art check hero.aseprite
 `problems` are rules of the SDK that the art breaks, in any file of the
 character. Each has its `rule`, `file`, `tag`, `frame`, `layer`, `values` and a
 `message` that says what to do. A build stops at the first one of the art it
-uses.
+uses: a point that a frame or a file lacks stops only a game that reads it.
 
 `hints` never fail. They point at what deserves a look, since a sword swing also
 jumps:
@@ -98,7 +101,7 @@ jumps:
 | `drawing-missing`, `drawing-alone` | A layer has no drawing for one frame of a tag, or has one only there |
 | `jump` | The same drawing moves 3 pixels or more from one frame to the next |
 | `loop-step` | When a loop starts again, a drawing moves more than anywhere inside the loop |
-| `outside-box`, `cut` | A layer reaches past the box, or past the canvas, where it is lost. The values say how far on each side |
+| `outside-box`, `cut` | A layer reaches past the box, or past the canvas, where it is lost. The values say how far on each side. Expected of a thing whose box is the pixel it is held by |
 | `layer-repeated` | Several layers have one path, so nothing here tells them apart, and `--layer` refuses it |
 | `no-box` | No slice named `box`: the whole canvas is the box |
 
@@ -121,6 +124,7 @@ that animation in both, whichever frames it holds in each.
 retrosharp-art draw hero.aseprite --tag walk --out walk.png          # a sheet, numbered
 retrosharp-art draw hero.aseprite --tag walk --out walk.gif          # at its real pace
 retrosharp-art draw hero.aseprite --frame 3 --box --out frame.png    # one frame and its box
+retrosharp-art draw hero.aseprite --points --out points.png          # its points over the drawing
 retrosharp-art draw hero.aseprite --layer sword/long --out sword.png # a hidden variant
 retrosharp-art draw hero.aseprite --tag walk --from-tick 20 --ticks 120 --out later.gif
 ```
@@ -130,7 +134,12 @@ retrosharp-art draw hero.aseprite --tag walk --from-tick 20 --ticks 120 --out la
 | `--scale <n>` | Pixels for each pixel of the art, 1 to 32. 4 without it |
 | `--background <color>` | `#rrggbb`, `checker` (the default) or `none` |
 | `--box` | Outlines the box |
+| `--points` | Fills the pixel of each point, in the color that `points` of the answer gives beside its name |
 | `--from-tick <n>`, `--ticks <n>` | Plays the tag from a tick, for as many as asked, up to 36000 each, ten minutes. A sheet then shows a cell for each change of frame |
+
+**An agent that places points from a script** checks them with three commands:
+`check` finds the frames that lack one, `info --only points` gives the places as
+numbers, and `draw --points` shows whether each is on the hand.
 
 The answer gives the place of each frame in the sheet. An agent reads a
 sheet better than a GIF.

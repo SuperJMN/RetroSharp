@@ -27,11 +27,13 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
     public void Explicit_portable2d_sprite_asset_rejects_invalid_declarations_with_deterministic_diagnostics(string body, string message) =>
         Assert.Equal(string.Format(message, Target.Name), Rejection("import RetroSharp.Portable2D; " + body, Fixture));
 
-    [Fact]
-    public void Sprite_asset_with_a_missing_file_names_the_target_and_the_file()
+    [Theory]
+    [InlineData("Sprite.Draw(NonExistent, 16, 24, 0);")]
+    [InlineData("SpritePoint hand = Sprite.Point(NonExistent, \"hand\", 0); Sprite.Draw(NonExistent, hand.x, 24, 0);")]
+    public void Sprite_asset_with_a_missing_file_names_the_target_and_the_file(string use)
     {
         var message = Rejection(
-            "import RetroSharp.Portable2D; SpriteAsset NonExistent = Sprite.Asset(\"assets/does-not-exist.png\"); void Main() { Video.Init(); Sprite.Draw(NonExistent, 16, 24, 0); }",
+            $"import RetroSharp.Portable2D; SpriteAsset NonExistent = Sprite.Asset(\"assets/does-not-exist.png\"); void Main() {{ Video.Init(); {use} }}",
             Fixture,
             DiagnosticCodes.PluginSourceError);
         Assert.Contains("does not exist", message);
@@ -151,6 +153,56 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
                   """,
                 DirectoryWith("meter.aseprite", art.Tag("level", 0, 1).Encode()));
         }
+    }
+
+    // Hero's file has the point hand in both frames, foot in the first only and tail in the shared file but not in Mega
+    // Drive's: what keeps a point from being read is reported whichever target is built, and only where the game reads it.
+    [Theory]
+    [InlineData("Sprite.Point(Hero, \"hat\", frame)", "\"hat\"", "'hero.aseprite' has no point 'hat'; it has 'hand', 'foot', 'tail'.")]
+    [InlineData("Read(Hero, \"hat\")", "\"hat\"", "'hero.aseprite' has no point 'hat'; it has 'hand', 'foot', 'tail'.")]
+    [InlineData("Sprite.Point(Other, \"hat\", frame)", "\"hat\"", "'other.png' has no point 'hat', nor any other. A point is a layer of an Aseprite file inside its top-level group 'points', with one pixel in each frame: add 'points/hat'.")]
+    [InlineData("Sprite.Point(frame == 0 ? Hero : Other, \"hat\", frame)", "\"hat\"", "no sprite declared at top level has a point 'hat'.")]
+    [InlineData("Sprite.Point(Hero, \"foot\", 0)", "\"foot\"", "'hero.aseprite': point 'foot' is missing in frame 2; draw its pixel there in layer 'points/foot'.")]
+    [InlineData("Sprite.Point(frame == 0 ? Hero : Other, \"foot\", 0)", "\"foot\"", "'hero.aseprite': point 'foot' is missing in frame 2; draw its pixel there in layer 'points/foot'.")]
+    [InlineData("Sprite.Point(Hero, \"tail\", frame)", "\"tail\"", "'hero.md.aseprite' and 'hero.aseprite' are files of one character, and point 'tail' is only in 'hero.aseprite': add layer 'points/tail' to 'hero.md.aseprite'.")]
+    [InlineData("Sprite.Point(Hero, \"hand\", 2)", "2", "'hero.aseprite' has no frame 2; its frames are 0 to 1.")]
+    [InlineData("Sprite.Point(Hero, frame == 0 ? \"hand\" : \"foot\", frame)", "frame == 0 ? \"hand\" : \"foot\"", "the name of a point is a constant string, such as \"hand\"; to choose between points while the game runs, choose between calls.")]
+    public void A_point_the_art_does_not_give_in_every_frame_is_reported_where_the_game_reads_it(string point, string at, string message)
+    {
+        var directory = DirectoryWith("other.png", TestPng.EncodeRgba(8, 8, new byte[8 * 8 * 4]));
+        TestAseprite Points(params string[] names) => names.Aggregate(new TestAseprite(8, 8).Layer("body").Layer("points", type: 1), (art, name) => art.Layer(name, level: 1));
+        TestAseprite.Cel Mark(int layer) => TestAseprite.Cel.Of(layer, 1, 1, "1");
+        Points("hand", "foot", "tail").Frame(100, Mark(2), Mark(3), Mark(4)).Frame(100, Mark(2), Mark(4)).Write(directory, "hero.aseprite");
+        // Without a tag, the files of a character may have any number of frames.
+        Points("hand", "foot").Frame(100, Mark(2), Mark(3)).Write(directory, "hero.md.aseprite");
+        string Source(string read) =>
+            $$"""
+              import RetroSharp.Portable2D;
+              SpriteAsset Hero = Sprite.Asset("hero.aseprite");
+              SpriteAsset Other = Sprite.Asset("other.png");
+              SpritePoint Read(SpriteAsset who, string name) { return Sprite.Point(who, name, 0); }
+              void Main() { Video.Init(); u8 frame = 0; while (true) { SpritePoint point = {{read}}; Sprite.Draw(Hero, point.x, point.y, frame); Video.WaitVBlank(); } }
+              """;
+
+        Target.Compile(Source("Sprite.Point(Hero, \"hand\", 0)"), directory);
+        Assert.Equal("Sprite.Point: " + message, DiagnosticAssert.ThrowsAt(() => Target.Compile(Source(point), directory), DiagnosticCodes.PluginSourceError, at).Message);
+    }
+
+    // The frame a call names is a byte, so the places past the 256th are never read.
+    [Fact]
+    public void A_point_is_read_from_a_file_with_more_frames_than_a_call_can_name()
+    {
+        var art = Enumerable.Range(0, 257).Aggregate(
+            new TestAseprite(8, 8).Layer("body").Layer("points", type: 1).Layer("hand", level: 1),
+            (file, frame) => file.Frame(100, TestAseprite.Cel.Of(0, 0, 0, "1"), TestAseprite.Cel.Of(2, frame % 8, 0, "1")));
+
+        Assert.NotEmpty(Target.Compile(
+            """
+            import RetroSharp.Portable2D;
+            SpriteAsset Hero = Sprite.Asset("hero.aseprite");
+            void Main() { Video.Init(); u8 frame = 0; while (true) { frame += 1; SpritePoint hand = Sprite.Point(Hero, "hand", frame); Sprite.Draw(Hero, hand.x, 40, 0); Video.WaitVBlank(); } }
+            """,
+            DirectoryWith("hero.aseprite", art.Encode())));
     }
 
     [Fact]

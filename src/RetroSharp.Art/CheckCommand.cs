@@ -34,6 +34,7 @@ internal static class CheckCommand
         }
 
         problems.AddRange(SpriteArt.Disagreements(files));
+        problems.AddRange(SpriteArt.Points(files).SelectMany(point => point.Problems));
         Json.Write(output, new
         {
             Ok = problems.Count == 0,

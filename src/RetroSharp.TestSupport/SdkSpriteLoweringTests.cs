@@ -1372,6 +1372,20 @@ public abstract class SdkSpriteLoweringTests
         AnimationPosesScenario.AssertShown((x, y) => shown.ContainsKey((x, y)));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_point_of_the_art_is_where_the_frame_and_the_flips_of_a_draw_put_it(bool ownFile)
+    {
+        var directory = Directory.CreateTempSubdirectory("retrosharp-points").FullName;
+        SpritePointsScenario.WriteArt(directory, ownFile ? Target.Id : null);
+        var run = Target.Run(Target.Build(SpritePointsScenario.Source, directory));
+        run.RunFrames(10);
+
+        var shown = Picture(run);
+        SpritePointsScenario.AssertShown(ownFile, (x, y) => shown.ContainsKey((x, y)));
+    }
+
     protected static string[] Lowered(string[] rows) => [new string('0', rows[0].Length), .. rows[..^1]];
 
     // A 16x16 drawing over 15 rows, for a number below 512, none of whose 8x8 tiles is one of another number's, nor of its own other cells.

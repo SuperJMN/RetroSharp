@@ -175,6 +175,13 @@
       "targets": ["gb", "nes", "sms", "gg", "md"]
     },
     {
+      "id": "held-item",
+      "path": "samples/held-item/held-item.rcs",
+      "readme": "samples/held-item/README.md",
+      "layer": "portable-sdk",
+      "targets": ["gb", "nes", "sms", "gg", "md"]
+    },
+    {
       "id": "bobbing-sprite",
       "path": "samples/bobbing-sprite/bobbing.rcs",
       "readme": "samples/bobbing-sprite/README.md",

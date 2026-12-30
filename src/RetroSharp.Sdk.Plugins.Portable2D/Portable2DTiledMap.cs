@@ -33,9 +33,9 @@ internal sealed record Portable2DTiledMap(
     IReadOnlyList<Portable2DTilesetImage> Images,
     IReadOnlyList<IReadOnlyList<int>> Animations)
 {
-    // Every field the reader writes is one the map has, and every field of the map one the reader writes: a field they
-    // disagree on fails the first map a build reads, never a default. A rotation may be NaN, as the reader writes it.
-    private static readonly JsonSerializerOptions Strict = new()
+    // Every field the reader writes is one the record has, and every field of the record one the reader writes: a field they
+    // disagree on fails the first file a build reads, never a default. A rotation may be NaN, as the reader writes it.
+    internal static readonly JsonSerializerOptions Strict = new()
     {
         RespectRequiredConstructorParameters = true,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,

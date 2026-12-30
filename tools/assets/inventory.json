@@ -241,6 +241,8 @@
       "samples/cross-target-camera/assets/sprites/marker.png",
       "samples/deadzone-follow/assets/sprites/marker.png",
       "samples/effects/assets/sprites/hero.png",
+      "samples/held-item/assets/sprites/lamp.aseprite",
+      "samples/held-item/assets/sprites/lumi.aseprite",
       "samples/hud/assets/fonts/font.png",
       "samples/hud/assets/icons/face.png",
       "samples/named-animations/assets/sprites/pip.aseprite",

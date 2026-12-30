@@ -58,40 +58,57 @@ public static class SdkPluginCallWalk
         SdkPluginArgument? argument,
         SdkPluginRun caller,
         IReadOnlyList<SdkPluginCallEdge> edges,
+        Func<SdkPluginCall, SdkPluginSymbol, SdkPluginSymbol, SdkPluginArgument?>? bind = null) =>
+        [.. ResolveTogether([argument], caller, edges, bind).Select(resolved => resolved[0]).OfType<SdkPluginArgument>()];
+
+    /// <summary>
+    /// Resolves the arguments of one call as <see cref="ResolveArguments"/> does each, keeping together those that one
+    /// route of callers passes: a helper called with (a, 1) and (b, 2) gives those two pairs and no other. An argument no
+    /// caller gives is null.
+    /// </summary>
+    public static IReadOnlyList<IReadOnlyList<SdkPluginArgument?>> ResolveTogether(
+        IReadOnlyList<SdkPluginArgument?> arguments,
+        SdkPluginRun caller,
+        IReadOnlyList<SdkPluginCallEdge> edges,
         Func<SdkPluginCall, SdkPluginSymbol, SdkPluginSymbol, SdkPluginArgument?>? bind = null)
     {
-        var resolved = new List<SdkPluginArgument>();
-        var followed = new HashSet<(SdkPluginRun Run, SdkPluginSymbol Parameter)>();
-        Read(argument, caller);
+        var resolved = new List<IReadOnlyList<SdkPluginArgument?>>();
+        var followed = new List<(SdkPluginRun Run, object?[] Arguments)>();
+        Read(arguments, caller);
         return resolved;
 
-        void Read(SdkPluginArgument? current, SdkPluginRun inRun)
+        void Read(IReadOnlyList<SdkPluginArgument?> current, SdkPluginRun inRun)
         {
-            if (current is null)
+            var parameters = current.Select(argument => Forwarded(argument, inRun)).ToArray();
+            if (parameters.All(parameter => parameter is null))
+            {
+                resolved.Add(current);
+                return;
+            }
+
+            // A recursive helper passes itself what it was given: each combination is followed once.
+            var state = parameters.Select((parameter, index) => parameter ?? (object?)current[index]).ToArray();
+            if (followed.Any(each => each.Run == inRun && each.Arguments.SequenceEqual(state)))
             {
                 return;
             }
 
-            if (current.Path is { Root: { Kind: SdkPluginSymbolKind.Parameter } parameter, Fields.Count: 0, Indexed: false }
-                && (inRun.Body is null || !Flows(inRun.Body).Any(flow => flow.Write?.Root == parameter)))
+            followed.Add((inRun, state));
+            foreach (var edge in edges.Where(edge => edge.Callee == inRun))
             {
-                if (!followed.Add((inRun, parameter)))
-                {
-                    return;
-                }
-
-                foreach (var edge in edges.Where(edge => edge.Callee == inRun))
-                {
-                    var bound = bind is not null
+                Read([.. parameters.Select((parameter, index) => parameter is null
+                    ? current[index]
+                    : bind is not null
                         ? bind(edge.Call, inRun.Function, parameter)
-                        : edge.Call.Arguments.FirstOrDefault(arg => arg.Parameter == parameter);
-                    Read(bound, edge.Caller);
-                }
-
-                return;
+                        : edge.Call.Arguments.FirstOrDefault(argument => argument.Parameter == parameter))], edge.Caller);
             }
-
-            resolved.Add(current);
         }
+
+        // The parameter an argument passes on as the run received it.
+        static SdkPluginSymbol? Forwarded(SdkPluginArgument? argument, SdkPluginRun inRun) =>
+            argument?.Path is { Root: { Kind: SdkPluginSymbolKind.Parameter } parameter, Fields.Count: 0, Indexed: false }
+                && (inRun.Body is null || !Flows(inRun.Body).Any(flow => flow.Write?.Root == parameter))
+                ? parameter
+                : null;
     }
 }

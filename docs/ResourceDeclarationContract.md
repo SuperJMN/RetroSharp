@@ -529,6 +529,8 @@ The implementation uses these message shapes:
 | Pose a clip does not have | `'Animation.Pose' argument 2 asks for drawing 4 of animation clip 'BatteryLevel', which has 4 drawings. Choose one from 0 to 3.` |
 | Pose of a tag whose files differ in drawings | `'Animation.Pose' argument 1 needs a tag with as many drawings in every file of the character, and tag 'level' has 4 in 'battery.aseprite' and 8 in 'battery.md.aseprite'. Give them the same number.` |
 | Run-time pose of a file with more than 255 frames | `'Animation.Pose' argument 2 is computed at run time, and 'battery.aseprite' has 300 frames: with more than 255, no number is left for a position the tag does not have. Move some frames to another sprite, or use a constant.` |
+| Point the sprite's file does not have (at the call) | `Sprite.Point: 'player.aseprite' has no point 'hnad'; it has 'hand', 'neck'.` |
+| Point read by the game that a frame lacks (at the call) | `Sprite.Point: 'player.aseprite': point 'hand' is missing in frame 3; draw its pixel there in layer 'points/hand'.` |
 | Animation clip without durations | `Animation.Clip for 'Run' requires at least one frame duration.` |
 | Invalid animation frame range | `Animation clip 'Run' frame indices must fit in one byte.` |
 | Invalid animation duration | `Animation clip 'Run' frame durations must be compile-time integer constants from 1 to 255.` |

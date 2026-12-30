@@ -3,9 +3,9 @@ namespace RetroSharp.Sdk.Portable2D;
 using RetroSharp.Core;
 
 /// <summary>
-/// What an Aseprite file says of a character: its canvas and box, its tree of layers, the drawings of each frame and its
-/// animations, with every problem that keeps a build from showing it. <see cref="Sheet"/> flattens it into the frames a
-/// target receives.
+/// What an Aseprite file says of a character: its canvas and box, its tree of layers, the drawings of each frame, its
+/// animations and its points, with every problem that keeps a build from showing it. <see cref="Sheet"/> flattens it into
+/// the frames a target receives.
 /// </summary>
 public sealed record AsepriteFile(
     string SourcePath,
@@ -44,6 +44,46 @@ public sealed record AsepriteFile(
             .Concat(frames.SelectMany(frame => Frames[frame].Cels).Where(cel => shown(cel.Layer)).Select(cel => cel.Problem).OfType<SpriteArtProblem>())
             .Distinct();
 
+    /// <summary>
+    /// The points the file names, in its order: each layer of the group 'points', whose one pixel in each frame is the point.
+    /// </summary>
+    public IReadOnlyList<AsepritePoint> Points =>
+        [.. Layers.Where(layer => layer is { IsPoint: true, Kind: not AsepriteLayerKind.Group }).GroupBy(layer => layer.Path).Select(named => Point([.. named]))];
+
+    private AsepritePoint Point(AsepriteLayer[] layers)
+    {
+        var (file, name, path) = (Path.GetFileName(SourcePath), layers[0].PointName, layers[0].Path);
+        var problems = new List<SpriteArtProblem>();
+        void Problem(string rule, string what, int? frame, params (string Name, object Value)[] values) =>
+            problems.Add(new SpriteArtProblem(rule, SourcePath, $"'{file}': {what}.", values) { Layer = path, Frame = frame });
+
+        if (layers.Length > 1)
+        {
+            Problem("point-repeated", $"{layers.Length} layers are '{path}'; give each point a name of its own", null, ("count", layers.Length));
+        }
+
+        var places = Frames.Select((frame, index) =>
+        {
+            var pixels = frame.Cels.Where(cel => cel.Layer == layers[0])
+                .SelectMany(cel => Enumerable.Range(0, cel.Pixels.Count).Where(at => cel.Pixels[at].A > 0).Select(at => (X: cel.X + (at % cel.Width), Y: cel.Y + (at / cel.Width))))
+                .ToArray();
+            switch (pixels)
+            {
+                case [var (x, y)]:
+                    return (x - (Box?.OriginX ?? 0), y - (Box?.OriginY ?? 0));
+                case []:
+                    Problem("point-missing", $"point '{name}' is missing in frame {index + 1}; draw its pixel there in layer '{path}'", index + 1);
+                    break;
+                default:
+                    Problem("point-size", $"point '{name}' has {pixels.Length} pixels in frame {index + 1}; leave only the one at its place in layer '{path}'", index + 1, ("pixels", pixels.Length));
+                    break;
+            }
+
+            return ((int X, int Y)?)null;
+        }).ToArray();
+        return new AsepritePoint(layers[0], places, problems);
+    }
+
     private AsepriteColor[] Flatten(AsepriteFrame frame, Func<AsepriteLayer, bool> shown)
     {
         var picture = new AsepriteColor[Width * Height];
@@ -79,11 +119,29 @@ public sealed record AsepriteLayer(
     bool IsBackground,
     IReadOnlyList<SpriteArtProblem> Problems)
 {
-    /// <summary>Whether a build draws it: visible, inside visible groups and not a reference to draw over.</summary>
-    public bool Shown => Visible && !IsReference && Parent is not { Shown: false };
+    /// <summary>The top-level group whose layers are points, which no build draws.</summary>
+    private const string PointsGroup = "points";
+
+    /// <summary>Whether it is the group of the points, or inside it.</summary>
+    public bool IsPoint => Parent?.IsPoint ?? (Kind == AsepriteLayerKind.Group && Name == PointsGroup);
+
+    /// <summary>The name of the point a layer of that group is: its path inside the group.</summary>
+    internal string PointName => Path[(PointsGroup.Length + 1)..];
+
+    /// <summary>Whether a build draws it: visible, inside visible groups, not a point and not a reference to draw over.</summary>
+    public bool Shown => Visible && !IsReference && !IsPoint && Parent is not { Shown: false };
 
     /// <summary>Its name after those of the groups that hold it, such as <c>body/arm</c>.</summary>
     public string Path => Parent is null ? Name : $"{Parent.Path}/{Name}";
+}
+
+/// <summary>
+/// A point: its place in each frame, from the corner of the box, or null where the file does not give one, and every
+/// problem that keeps a game from reading it, which stops only a build whose game does.
+/// </summary>
+public sealed record AsepritePoint(AsepriteLayer Layer, IReadOnlyList<(int X, int Y)?> Places, IReadOnlyList<SpriteArtProblem> Problems)
+{
+    public string Name => Layer.PointName;
 }
 
 /// <summary>A frame: how long it shows and its drawings from back to front, those of hidden layers included.</summary>
