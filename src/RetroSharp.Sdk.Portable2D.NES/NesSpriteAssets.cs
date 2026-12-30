@@ -31,8 +31,8 @@ internal sealed class NesCompiledSpriteAsset
     public required IReadOnlyList<NesCompiledSpriteFrame> Frames { get; init; }
 
     /// <summary>
-    /// Whether each frame lists pieces of its own, instead of all showing <see cref="Pieces"/>. The code of a run-time draw
-    /// has each list, so they have to save hardware sprites in the frame with most, as they do when frames start at
+    /// Whether each frame lists pieces of its own, instead of all showing <see cref="Pieces"/>. Separate lists
+    /// save hardware sprites in the frame with most, as they do when frames start at
     /// different rows (<see cref="SpriteFrameCuts"/>), whose cells are never the same.
     /// </summary>
     public required bool ListsEachFrame { get; init; }

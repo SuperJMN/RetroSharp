@@ -884,14 +884,18 @@ frame can lose up to 7 more of the 8 lines the overscan crops at the top. A
 program that places sprite tiles as background (ADR 0012) keeps every frame cut
 from its first row, with every cell of its base layer, empty ones included.
 
-The pieces a frame lists are code of a draw whose frame is chosen at run time, so
-the art decides whether each frame lists its own (`ListsEachFrame`): when that
-takes fewer hardware sprites in the frame that needs most, as it does when frames
-start at different rows. Otherwise all the frames share one list, the cells that
-hold a pixel in any of them. A draw of a constant frame writes the pieces of that
-frame alone in both cases. The build warns about a sprite whose draws take 16 KiB
-or more of such code, which grows with its frames, its pieces and the draws in the
-program.
+Each frame lists its own pieces when that reduces the most hardware sprites any
+frame takes, including when frames start at different rows. Otherwise all frames
+share one list of the cells that hold a pixel in any frame. A constant draw
+writes only the pieces of its frame in either case.
+
+For separate lists, a run-time draw walks just the selected list. Draws of the
+same asset share fixed PRG tables under `nes_sprite_tile_tables`. Each addressable
+frame takes four index bytes (address, count and starting row) and four bytes
+per piece (two offsets, tile and attributes), before sharing identical tables.
+Another draw adds setup and loop code, independent of the number of frames.
+The loop checks the selected rows for scanline zero before writing the pieces,
+so CPU work grows with the pieces in the frame and the slots reserved for it.
 
 Each metasprite piece carries its placed CHR tile index and piece-level flip
 bits, which sprite draws XOR with any draw-level `flipX`/`flipY` into OAM
