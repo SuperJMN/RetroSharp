@@ -203,7 +203,7 @@ public sealed class NesTypedSpriteResourceDeclarationTests
     public void Typed_sprite_resource_declaration_binding_uses_metadata_forms_roles_and_ranges()
     {
         var source = new RetroSharpParser().Parse(
-            "SpriteAsset PlayerRun = Sprite.Asset(\"marker.png\", 2); void Main() { }");
+            "SpriteAsset PlayerRun = Sprite.Asset(\"marker.png\", 1); void Main() { }");
         Assert.True(source.IsSuccess, source.IsFailure ? source.Error.Message : string.Empty);
         var bound = SdkResourceBinder.Bind(
             source.Value,
@@ -212,7 +212,7 @@ public sealed class NesTypedSpriteResourceDeclarationTests
             LanguageFrontend.Bind(source.Value),
             baseDirectory: null, targetId: "nes");
 
-        Assert.Equal(2, Assert.Single(bound.Resources.OfType<SdkPluginSpriteAssetResourceDeclaration>()).Descriptor.MaxPaletteSlots);
+        Assert.Equal(1, Assert.Single(bound.Resources.OfType<SdkPluginSpriteAssetResourceDeclaration>()).Descriptor.MaxPaletteSlots);
     }
 
     [Fact]

@@ -52,7 +52,7 @@ public sealed class DiagnosticLocationTests : IDisposable
     [InlineData("void Main() { «Sprite.Asset(\"marker.png\")»; }", "Sprite.Asset", "SpriteAsset")]
     [InlineData("void Main() { «Sfx.Asset(\"tone.vgm\")»; }", "Sfx.Asset", "SfxAsset")]
     [InlineData("void Main() { Music.Play(«Music.Asset(\"theme.vgm\")»); }", "Music.Asset", "MusicAsset")]
-    [InlineData("void Main() { u8 run = 0; «Animation.Clip(run, 0, 4)»; }", "Animation.Clip", "AnimationClip")]
+    [InlineData("SpriteAsset Hero = Sprite.Asset(\"marker.png\"); void Main() { «Animation.Clip(Hero, \"run\")»; }", "Animation.Clip", "AnimationClip")]
     [InlineData("void Main() { let x = «RetroSharp.Portable2D.Sprite.Asset(\"marker.png\")»; }", "RetroSharp.Portable2D.Sprite.Asset", "SpriteAsset")]
     [InlineData("static class Data { static MusicAsset Tune = «Music.Asset(\"theme.vgm\")»; } void Main() { Music.Play(Data.Tune); }", "Music.Asset", "MusicAsset")]
     [InlineData("static class Data { static SceneAsset Level = «Scene.Load(\"level.tmj\")»; } void Main() { }", "Scene.Load", "SceneAsset")]

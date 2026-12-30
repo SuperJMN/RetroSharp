@@ -50,10 +50,6 @@ internal sealed class TestAseprite(int width, int height, int depth = 8, uint fl
                    select component,
             ])));
 
-    // Opaque pixels; null is fully transparent.
-    public static TestAseprite Of(int frameWidth, int frameHeight, int frameCount, Func<int, int, (byte R, byte G, byte B)?> pixel) =>
-        Of(frameWidth, frameHeight, frameCount, (x, y) => pixel(x, y) is { } rgb ? (rgb.R, rgb.G, rgb.B, (byte)0xFF) : ((byte)0, (byte)0, (byte)0, (byte)0));
-
     /// <summary>A file of 8x8 drawings, each shown for so many ticks of 60 Hz in the tag that holds it.</summary>
     public static TestAseprite OfTicks(params int[] ticks)
     {

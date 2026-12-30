@@ -1045,7 +1045,7 @@ public sealed class GameBoyPagedSpritesTests
 
     private static void WriteFrameLocalBossSheet(string path, int frameCount, int assetTag)
     {
-        TestAseprite.Of(16, 16, frameCount, (x, y) =>
+        TestSprite.Write(path, 16, 16, frameCount, (x, y) =>
         {
             var f = x / 16;
             var lx = x % 16;
@@ -1075,7 +1075,7 @@ public sealed class GameBoyPagedSpritesTests
 
             var alt = ((tx + ty + f + (lx / 8)) & 1) != 0 ? ShadeLight : ShadeMid;
             return (alt.R, alt.G, alt.B, (byte)255);
-        }).Slice("box", (0, 0, 0, 16, 16)).Write(path);
+        }, box: (0, 0, 16, 16));
     }
 
     // Encodes each frame index f (0..63) in bits 0..5 and a 2-bit assetTag (0..3) in bits 6..7 of row 0 across
@@ -1083,7 +1083,7 @@ public sealed class GameBoyPagedSpritesTests
     // checks differ, so no frame shares a tile pair with itself or another.
     private static void WriteSignedHeroFrames(string path, int frameCount, int assetTag = 0)
     {
-        TestAseprite.Of(16, 16, frameCount, (x, y) =>
+        TestSprite.Write(path, 16, 16, frameCount, (x, y) =>
         {
             var f = x / 16;
             var lx = x % 16;
@@ -1101,7 +1101,7 @@ public sealed class GameBoyPagedSpritesTests
             }
 
             return ((tx + ty + f + (lx / 8)) & 1) != 0 ? ShadeLight : ShadeMid;
-        }).Write(path);
+        });
     }
 
     // Returns the coherent frame number 0..63 if all occupied 8x8 quadrants agree on expectedTag and frame signature, else -1.
@@ -1162,14 +1162,14 @@ public sealed class GameBoyPagedSpritesTests
 
     private static void WriteDistinctFrames(string path, int frameCount, int seed)
     {
-        TestAseprite.Of(16, 16, frameCount, (x, y) =>
+        TestSprite.Write(path, 16, 16, frameCount, (x, y) =>
         {
             var f = x / 16;
             var lx = x % 16;
             var tileId = seed + f * 4 + (lx / 8) * 2 + (y / 8);
             var bit = ((tileId >> ((lx % 8) + (y % 8)) % 12) & 1) != 0;
             return bit ? ShadeDark : ShadeLight;
-        }).Write(path);
+        });
     }
 
     private static void WriteDistinctBackgroundTileset(string path, int tileCount)
