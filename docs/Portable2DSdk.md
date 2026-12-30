@@ -1667,7 +1667,7 @@ a `u8` what the game counts: `Sprite.Draw(Coin, x, y, first + step)`. Where the
 number itself is wanted, a cast says so: `(u8)frame`.
 
 A frame takes one byte. The type is an `[opaque]` enum of the language
-(docs/RetroSharp.Language.md, section 3), which costs nothing over that byte.
+(see "Structs, enums, and memory layout" in the language reference), which costs nothing over that byte.
 
 #### Sprites from Aseprite files
 

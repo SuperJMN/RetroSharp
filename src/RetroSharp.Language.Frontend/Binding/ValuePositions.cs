@@ -121,7 +121,7 @@ internal sealed class ValuePositions(NameBinding binding) : SyntaxWalker
     private sealed record Referenced(Takes Storage) : Takes;
 
     /// <summary>The subject of a switch: a number when a case is a value or a range pattern, a union when its cases are type patterns.</summary>
-    private sealed record Subject(bool ByValue, bool ByType) : Takes;
+    private sealed record Subject(bool ByValue, bool ByType, bool ByRange) : Takes;
 
     /// <summary>A value with members: the field read through it, or with none the receiver of a call.</summary>
     private sealed record Owner(string? Field) : Takes;
@@ -293,14 +293,15 @@ internal sealed class ValuePositions(NameBinding binding) : SyntaxWalker
     private Subject SubjectOf(IEnumerable<SwitchCasePatternSyntax> patterns)
     {
         var all = patterns.ToList();
-        return new(all.Any(pattern => !NamesType(pattern)), all.Any(NamesType));
+        return new(all.Any(pattern => !NamesType(pattern)), all.Any(NamesType), all.Any(pattern => pattern.End.HasValue));
     }
 
     private IEnumerable<(ExpressionSyntax, Takes)> Pattern(SwitchCasePatternSyntax pattern) => NamesType(pattern)
         ? [(pattern.Start, new TypeName())]
-        : [(pattern.Start, CaseValue), .. Optional(pattern.End, CaseValue)];
+        : [(pattern.Start, CaseValue(pattern)), .. Optional(pattern.End, CaseValue(pattern))];
 
-    private static Scalar CaseValue => Use("as a case value") with { TakesOpaque = true };
+    // A case value is compared with ==, and a range's bounds by their order.
+    private static Scalar CaseValue(SwitchCasePatternSyntax pattern) => Use("as a case value") with { TakesOpaque = pattern.End.HasNoValue };
 
     // The target of an assignment or a mutation: an expression the walk enters is judged as one; a name and an element
     // are judged here, by the type they are declared with.
@@ -429,6 +430,9 @@ internal sealed class ValuePositions(NameBinding binding) : SyntaxWalker
                 break;
             case Subject { ByValue: true } when kind.IsParameter:
                 Report(at, DiagnosticCodes.AggregateOperand, $"Cannot switch on '{authored}', a value of type '{spelled}', by a case value: {kind.Value} is no number or bool, and is selected by type patterns, as in 'case Bat bat'. {kind.Advice}");
+                break;
+            case Subject { ByRange: true } when kind.IsOpaque:
+                Report(at, DiagnosticCodes.AggregateOperand, $"Cannot switch on '{authored}', a value of type '{spelled}', by a range of values: {kind.Value} has no order. Write each value as a case, or switch on its number with a cast, as in (u8){authored}.");
                 break;
             case Owner { Field: { } field } when kind.IsUnion:
                 Report(at, DiagnosticCodes.AggregateOperand, $"Cannot read '{field}' of '{authored}', a value of type '{spelled}': a union has no fields. {kind.Advice}");

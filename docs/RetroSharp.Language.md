@@ -504,9 +504,10 @@ Literals:
   it, so `SpriteFrame f = 2;` compiles, and a `?:` or a `switch` expression with
   one of its values beside numbers gives the opaque enum, as
   `let f = hurt ? 2 : walk;` does. A value of it is stored, passed, returned,
-  compared with `==` and `!=` and switched on, and does nothing else as it is:
-  arithmetic, an order comparison, an index or a condition is an error at the
-  value (RS1149), a store in a number or in another enum is RS1104, and a range
+  compared with `==` and `!=`, also with a number or a value of another enum,
+  and switched on by single values, and does nothing else as it is: arithmetic,
+  an order comparison, a range of case values, an index or a condition is an
+  error at the value (RS1149), a store in a number or in another enum is RS1104, and a range
   `for` over it is RS1135. A cast gives its number, `(u8)f`. It is stored as any
   enum, and costs nothing over the integer that stores it. C# needs a struct
   with a conversion of its own for this, and RetroSharp has no user-defined

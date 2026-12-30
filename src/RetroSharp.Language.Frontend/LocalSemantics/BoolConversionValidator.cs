@@ -312,9 +312,18 @@ internal static class BoolConversionValidator
             {
                 CheckExpression(initializer, scope);
 
-                // A ref local is another name for its target, not a store: FixedAggregateRefValidator judges the target.
+                // A ref local is another name for its target, not a store: FixedAggregateRefValidator judges the target, but
+                // an enum's type here, since what stores the enum has taken its place by then.
                 if (declaration.IsRefLocal)
                 {
+                    if (initializer is RefArgumentSyntax reference
+                        && types.Of(reference.Target, scope) is { Error: null, DeclaredType: { } target }
+                        && target != declaration.Type && (EnumOf(target) ?? EnumOf(declaration.Type)) is not null)
+                    {
+                        integerErrors.Add(Diagnostics.At(initializer.Span, DiagnosticCodes.FixedAggregateRefViolation,
+                            FixedAggregateRefValidator.AliasOfOtherType(declaration, target, spellings)));
+                    }
+
                     return;
                 }
 
@@ -338,9 +347,12 @@ internal static class BoolConversionValidator
             var letEnum = declaration is { IsImmutable: true, Initialization.HasValue: true }
                 ? EnumParts(declaration.Initialization.Value, scope).Select(part => part.Type).OrderBy(type => !types.IsOpaque(type)).FirstOrDefault()
                 : null;
-            if (letEnum is not null)
+            if (letEnum is not null
+                && !ReportEnumStore(letEnum, declaration.Initialization.Value, destination, scope, isLet: true)
+                && types.IsOpaque(letEnum))
             {
-                ReportEnumStore(letEnum, declaration.Initialization.Value, destination, scope, isLet: true);
+                // The numbers chosen beside a value of an opaque enum are stored in that enum.
+                ReportIntegerStore(letEnum, declaration.Initialization.Value, destination, scope);
             }
         }
 
@@ -532,7 +544,8 @@ internal static class BoolConversionValidator
 
         // A value of one enum where another is declared, unless cast: the member name it reads as can hold another
         // value there. Each part of the value that carries an enum is checked; a number converts to an enum and back,
-        // so literals and arithmetic stay accepted. Generated code is not held to it: AssertGenerated leaves it out. Whether it reported.
+        // so literals and arithmetic stay accepted. Generated code is not held to it: AssertGenerated leaves it out.
+        // Returns whether it reported.
         private bool ReportEnumStore(string destinationType, ExpressionSyntax value, Destination destination, TypeScope scope, bool isLet = false)
         {
             if (EnumOf(destinationType) is not { } destinationEnum || types.IsOpaque(destinationEnum))
@@ -646,17 +659,26 @@ internal static class BoolConversionValidator
                 var errors = RangeError(destinationType, value, constantValue, min, max, destination, bitPattern) is { } error
                     ? [(value, false, error)]
                     : new List<(ExpressionSyntax At, bool IsLiteral, string Message)>();
-                // A constant conditional is checked as a whole, and each of its branches for the suffix it carries.
-                return value is ConditionalExpressionSyntax whole
-                    ? errors.Concat(Branches(whole, suffixOnly: true))
-                    : errors;
+                // A constant selection is checked as a whole, and each of its values for the suffix it carries.
+                return errors.Concat(Selected(suffixOnly: true));
             }
 
-            return value is ConditionalExpressionSyntax conditional ? Branches(conditional, suffixOnly) : [];
+            return Selected(suffixOnly);
 
-            IEnumerable<(ExpressionSyntax At, bool IsLiteral, string Message)> Branches(ConditionalExpressionSyntax conditional, bool suffixOnly) =>
-                RangeErrors(destinationType, conditional.WhenTrue, destination, scope, bitPattern, suffixOnly)
-                    .Concat(RangeErrors(destinationType, conditional.WhenFalse, destination, scope, bitPattern, suffixOnly));
+            // The errors of the values a ?: or a switch selects; none for any other value.
+            IEnumerable<(ExpressionSyntax At, bool IsLiteral, string Message)> Selected(bool suffixOnly)
+            {
+                return value switch
+                {
+                    ConditionalExpressionSyntax conditional => Errors(conditional.WhenTrue, scope).Concat(Errors(conditional.WhenFalse, scope)),
+                    SwitchExpressionSyntax switchExpression => switchExpression.Arms.SelectMany(arm => Errors(arm.Value, scope.CreateCase(arm.Patterns)))
+                        .Concat(switchExpression.DefaultValue.HasValue ? Errors(switchExpression.DefaultValue.Value, scope) : []),
+                    _ => [],
+                };
+
+                IEnumerable<(ExpressionSyntax At, bool IsLiteral, string Message)> Errors(ExpressionSyntax selected, TypeScope within) =>
+                    RangeErrors(destinationType, selected, destination, within, bitPattern, suffixOnly);
+            }
         }
 
         private string? RangeError(string type, ExpressionSyntax source, int value, int min, int max, Destination destination, bool bitPattern)

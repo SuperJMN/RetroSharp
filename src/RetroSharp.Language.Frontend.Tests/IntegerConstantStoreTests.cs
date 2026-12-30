@@ -211,6 +211,8 @@ public sealed class IntegerConstantStoreTests
     [InlineData("const Big = 300; void Main(){ u8 x = 0; x = Big - 1; }", "Constant Big - 1 (299) does not fit u8 'x' (allowed 0..255). Use a value in that range, or store it in a wider type.")]
     [InlineData("void Main(){ u8 x = 0; bool c = x == 0; x = c ? 300 : 0; }", "Constant 300 does not fit u8 'x' (allowed 0..255). Use a value in that range, or store it in a wider type.")]
     [InlineData("void Main(){ u8 x = 0; bool c = x == 0; x = c ? 0 : 300; }", "Constant 300 does not fit u8 'x' (allowed 0..255). Use a value in that range, or store it in a wider type.")]
+    [InlineData("void Main(){ u8 x = 0; x = x switch { 0 => 300, _ => 1 }; }", "Constant 300 does not fit u8 'x' (allowed 0..255). Use a value in that range, or store it in a wider type.")]
+    [InlineData("void Main(){ u8 x = 0; x = x switch { 0 => 1, _ => 300 }; }", "Constant 300 does not fit u8 'x' (allowed 0..255). Use a value in that range, or store it in a wider type.")]
     [InlineData("const On = true; void Main(){ u8 x = On ? 300 : 0; }", "Constant On ? 300 : 0 (300) does not fit u8 'x' (allowed 0..255). Use a value in that range, or store it in a wider type.")]
     [InlineData("const Big = 300; void Main(){ u8 x = (u8)Big; }", "Constant Big (300) does not fit a cast to u8 (allowed -128..255). Use a value in that range.")]
     [InlineData("const i8 Mask = (i8)0xFF; void Main(){ u8 x = Mask; }", "Constant Mask (-1) does not fit u8 'x' (allowed 0..255). Write (u8)Mask to store its bit pattern, or store it in a wider type.")]

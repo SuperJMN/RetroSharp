@@ -172,6 +172,8 @@ public sealed class BoolConversionValidatorTests
     // another enum does not reach it, nor a value of it another enum, wherever it is declared.
     [Theory]
     [InlineData("void Main() { W v = A.Y; }", "Cannot store 'A.Y' in function 'Main', a value of enum A, in enum W 'v':*Write W.Y.", DiagnosticCodes.EnumConversion, "A.Y")]
+    [InlineData("B Pick() { return W.Y; } void Main() { B v = Pick(); }", "Cannot store 'W.Y' in function 'Pick', a value of enum W, in the enum B result of 'Pick': one enum does not convert to another, and their members can hold different values. Write B.Y.")]
+    [InlineData("const A Kept = 1; void Main() { B b = Kept; }", "Cannot store 'Kept' in function 'Main', a value of enum A, in enum B 'b':*")]
     [InlineData("void Main() { u8 n = 1; B b = (W)n; }", "Cannot store '(W)n' in function 'Main', a value of enum W, in enum B 'b':*")]
     [InlineData("u8 Take(W w) { return 0; } void Main() { u8 n = Take(A.Y); }", "Cannot store 'A.Y' in function 'Main', a value of enum A, in enum W parameter 'w' of 'Take':*")]
     [InlineData("W Pick() { return A.Y; } void Main() { W v = Pick(); }", "Cannot store 'A.Y'*in the enum W result of 'Pick'*")]

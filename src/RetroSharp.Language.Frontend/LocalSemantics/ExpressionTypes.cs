@@ -166,13 +166,14 @@ internal sealed class ExpressionTypes
     /// <summary>
     /// The type of an expression, or why it has none. A constant has the type of its value, which the one evaluator gives
     /// over the scope's leaves (<see cref="ConstantEvaluator"/>): an untyped integer, such as <c>countof(T) * 100</c>,
-    /// takes the smallest type that holds it, and one that fits no integer type has none. A typed one, a bool and an
-    /// expression the rule rejects keep the type the rule gives them, which the evaluator computes a typed constant by.
+    /// takes the smallest type that holds it, and one that fits no integer type has none. A typed one, an enum's, a bool
+    /// and an expression the rule rejects keep the type the rule gives them, which the evaluator computes a typed
+    /// constant by.
     /// </summary>
     public TypeResult Of(ExpressionSyntax expression, NameTypes scope)
     {
         var type = OfOperands(expression, scope);
-        return type is not { Error: null, Type: not ConstantValue.BoolType } ? type
+        return type is not { Error: null, Type: not ConstantValue.BoolType } || IsEnum(type.DeclaredType) ? type
             : ConstantEvaluator.ValueOf(expression, scope) is { Type: null, Integer: { } value, Wraps: ConstantWrap.None } ? TypeResult.Constant(value, value)
             : ConstantEvaluator.Overflow(expression, scope) is { } overflow ? TypeResult.Constant(overflow, overflow)
             : type;

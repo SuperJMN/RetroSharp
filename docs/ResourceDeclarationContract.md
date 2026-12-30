@@ -332,7 +332,7 @@ u8 Sprite.Width(SpriteAsset asset)
 void Sprite.Draw(SpriteAsset asset,
                  i16 x,
                  i16 y,
-                 i16 frame,
+                 SpriteFrame frame,
                  bool flipX = false,
                  i16 paletteSlot = 0)
 ```

@@ -373,13 +373,21 @@ internal static class FixedAggregateRefValidator
             AliasFault.NotStorage => $"{prefix} is not storage the compiler can alias; write 'ref {alias.Type} {name} = ref <variable, field or element>;' or copy the value with '{alias.Type} {name} = {written};'.",
             AliasFault.WholeArray => $"{prefix} is a whole array; alias one element with 'ref {alias.Type} {name} = ref {written}[index];'.",
             AliasFault.ReadOnly => $"{prefix} is read-only, so nothing could be written through the alias; copy the value with '{alias.Type} {name} = {written};' instead.",
-            AliasFault.OtherType => $"{prefix} has type '{spellings.TypeName(target!.Type)}', not '{spellings.TypeName(alias.Type)}'; declare it as 'ref {spellings.TypeName(target.Type)} {name} = ref {written};'.",
+            AliasFault.OtherType => AliasOfOtherType(alias, target!.Type, spellings),
             _ => null,
         };
         if (reason is not null)
         {
             errors.AddRefViolation(alias.Initialization.Value.Span, reason);
         }
+    }
+
+    /// <summary>The error of a ref local whose target has another type than it declares.</summary>
+    internal static string AliasOfOtherType(DeclarationSyntax alias, string type, StaticMethodSpellings spellings)
+    {
+        var written = ExpressionSourceText.Write(((RefArgumentSyntax)alias.Initialization.Value).Target, null, spellings);
+        var name = spellings.Variable(alias.Name);
+        return $"The ref local '{name}' aliases '{written}', which has type '{spellings.TypeName(type)}', not '{spellings.TypeName(alias.Type)}'; declare it as 'ref {spellings.TypeName(type)} {name} = ref {written};'.";
     }
 
     private enum AliasFault { None, NotStorage, WholeArray, ReadOnly, OtherType }
