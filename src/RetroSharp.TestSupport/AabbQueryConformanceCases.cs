@@ -358,20 +358,24 @@ internal static class AabbQueryConformanceCases
                 i16 shy = Scene.AabbTiles(7, 0, 249, 8, 1);
                 """),
             ConformanceOutcome.Leaves("wide=1 short=0 across=1 shy=0")),
-        // A helper that writes its parameters before it asks: the compiler works the box out after the query's plan read
-        // it as a run-time one (#412).
+        // Boxes at sums over parameters their helper writes, so the query's plan reads them as run-time ones, and each
+        // helper is called once, so the compiler works them out afterwards (#412).
         new(
-            "a scene box a helper works out from its parameters answers as one it computes",
+            "a scene box the compiler works out from a helper's parameters answers as one the program computes",
             $$"""
-            bool At(i16 x, i16 y) { x = x + 8; y = y - 8; return Scene.AabbTiles(x, y, 8, 8, 1); }
+            bool Hit(i16 x, i16 y) { x = x + 4; y = y - 4; return Scene.AabbTiles(x + 4, y - 4, 8, 8, 1); }
+
+            bool Miss(i16 x, i16 y) { x = x + 4; y = y - 4; return Scene.AabbTiles(x + 4, y - 4, 8, 8, 1); }
+
+            bool Out(i16 x, i16 y) { x = x + 4; y = y - 4; return Scene.AabbTiles(x + 4, y - 4, 8, 8, 1); }
 
             void Main()
             {
                 {{World}}
                 Scene.Map(4, 0, 4);
-                bool solid = At(-8, 24);
-                bool empty = At(0, 8);
-                bool leftOut = At(-16, 32);
+                bool solid = Hit(-8, 24);
+                bool empty = Miss(0, 8);
+                bool leftOut = Out(-16, 32);
                 u8 done = 1;
                 while (true) { }
             }
