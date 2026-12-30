@@ -119,7 +119,7 @@ internal static class SpritePointsScenario
             Sprite.Draw(Dot, x + point.x, y + point.y, 0, flipX);
         }
         // Each argument of a point comes from another place: its own caller, one further out, a default or a value the helper writes.
-        void MarkTail(SpriteAsset who, i16 x, u8 frame = 1, string name = "tail") { Mark(who, name, frame, x, 128, false, false); }
+        void MarkTail(SpriteAsset who, i16 x, u8 frame = 1) { Mark(who, "tail", frame, x, 128, false, false); }
         void MarkLast(SpriteAsset who, u8 frame, i16 x) {
             if (frame > 1) { frame = 1; }
             SpritePoint point = Sprite.Point(who, "tail", frame);
