@@ -649,7 +649,18 @@ public sealed class SdkPluginProgramViewBuilder
             ArrayLength = ArrayLength(declaration),
             CaseTypes = CaseTypes(declarations),
             IsExtensionPoint = function is not null && SdkExtensionPoints.IsPoint(function),
+            Arguments = declaration is DeclarationSyntax { Initialization.HasValue: true } variable && symbol.Kind == NameSymbolKind.Global
+                ? [.. SdkResourceBinder.FactoryArguments(variable).Select(FactoryArgument)] : [],
         };
+    }
+
+    // An argument of a resource's declaration: its constant value, or the constant, enum member or resource it names.
+    private SdkPluginArgument FactoryArgument(ExpressionSyntax argument)
+    {
+        var value = argument is NamedArgumentSyntax named ? named.Expression : argument;
+        var constant = binding.ValueOf(value);
+        var symbol = binding.SymbolOf(value) is { Kind: NameSymbolKind.Constant or NameSymbolKind.EnumMember or NameSymbolKind.Global } known ? View(known) : null;
+        return new SdkPluginArgument(constant, symbol, null, SpanOf(argument)) { Values = constant is null ? null : [constant] };
     }
 
     private static bool IsArray(Syntax declaration) => declaration switch

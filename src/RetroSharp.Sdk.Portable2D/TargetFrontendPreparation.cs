@@ -567,6 +567,8 @@ internal static class TargetFrontendPreparation
             ReadsSceneColors = readsSceneColors,
             SpriteEffectDraws = spriteEffectDraws,
             CoverRows = SdkCoverRows.Declared(analyses.Facts),
+            AnimationOvers = [.. analyses.Facts.Where(fact => fact.Name == Portable2DIds.AnimationOverFactId)
+                .Select(fact => new SpriteOver(fact.ResolvedSymbols[0], fact.ResolvedSymbols[1], fact.Value))],
             CoveredPrints = analyses.Facts.Where(fact => fact.Name == Portable2DIds.CoveredTextPrintFactId).Select(fact => fact.At).ToHashSet(),
             HudCoveredPrints = analyses.Facts.Where(fact => fact.Name == Portable2DIds.CoveredTextPrintFactId && fact.Value != 0).Select(fact => fact.At).ToHashSet(),
         };

@@ -11,27 +11,14 @@ using RetroSharp.Sdk.Plugin;
 /// </summary>
 internal static class Portable2DSpritePoints
 {
-    private const string SpriteType = "SpriteAsset";
-
-    // The frame of a call is a byte.
-    private const int MostFrames = 256;
-
-    /// <summary>What the library's reader gives of a sprite's file (<c>SpriteArt.ReadPoints</c>).</summary>
-    private sealed record Art(string File, int Width, int Height, int Frames, IReadOnlyList<Point> Points);
-
-    private sealed record Point(string Name, int[] X, int[] Y, string? Problem);
-
-    public static void Add(SdkPluginProgramAnalysis analysis, Portable2DViewSymbols sdk, Portable2DCallWalk walk, SdkPluginRun main)
+    public static void Add(SdkPluginProgramAnalysis analysis, Portable2DViewSymbols sdk, Portable2DCallWalk walk, SdkPluginRun main, Portable2DSprites sprites)
     {
         var edges = walk.Edges(main, live: true);
         var calls = edges.Where(edge => sdk.Find("Sprite.Point").Contains(edge.Callee.Function)).ToArray();
         if (calls.Length == 0) return;
 
         var reporter = new Portable2DReporter(analysis, "Sprite.Point");
-        var arts = new Dictionary<SdkPluginSymbol, Art?>();
-        // The file of a sprite, or null when the build refuses it at its declaration.
-        Art? Read(SdkPluginSymbol sprite) => arts.TryGetValue(sprite, out var art) ? art : arts[sprite] = Portable2DReadings.Read<Art>(analysis, sprite);
-        var read = new List<(SdkPluginSymbol Sprite, Art Art, Point Point)>();
+        var read = new List<(SdkPluginSymbol Sprite, Portable2DSprite Art, Portable2DSpritePoint Point)>();
         foreach (var arguments in calls.SelectMany(edge => walk.ResolveTogether(edge, 3, edges))
             .DistinctBy(arguments => (arguments[0].Symbol, arguments[1].Constant, arguments[1].Span, arguments[2].Span)))
         {
@@ -44,18 +31,19 @@ internal static class Portable2DSpritePoints
         foreach (var (index, (sprite, art, point)) in read.Index())
         {
             body.AppendLine($"    if (sprite == {sprite.GlobalName} && name == {Portable2DRomColumns.Literal(point.Name)}) {{");
-            Axis("x", point.X, "flipX", art.Width);
-            Axis("y", point.Y, "flipY", art.Height);
+            var after = sprites.PointsAfter(sprite, point.Name).ToArray();
+            Axis("x", [.. point.X, .. after.SelectMany(pair => pair.X)], "flipX", art.Width);
+            Axis("y", [.. point.Y, .. after.SelectMany(pair => pair.Y)], "flipY", art.Height);
             body.AppendLine("        return;").AppendLine("    }");
 
             void Axis(string axis, int[] places, string flip, int size)
             {
-                var place = columns.Word($"__rs_point_{index}_{axis}", places[..Math.Min(places.Length, MostFrames)], signed: true, "frame", $"{axis}0", $"{axis}1", declare: true);
+                var place = columns.Word($"__rs_point_{index}_{axis}", places[..Math.Min(places.Length, Portable2DSprites.MostFrames)], signed: true, "frame", $"{axis}0", $"{axis}1", declare: true);
                 body.AppendLine($"        {place.Statements}if ({flip}) {{ point.{axis} = {size - 1} - {place.Expression}; }} else {{ point.{axis} = {place.Expression}; }}");
             }
         }
 
-        analysis.AddSource("points", $"void __rs_sprite_Point(ref SpritePoint point, {SpriteType} sprite, string name, u8 frame, bool flipX, bool flipY)\n{{\n{body}}}\n");
+        analysis.AddSource("points", $"void __rs_sprite_Point(ref SpritePoint point, {Portable2DSprites.SpriteType} sprite, string name, u8 frame, bool flipX, bool flipY)\n{{\n{body}}}\n");
 
         void Call(SdkPluginArgument sprite, SdkPluginArgument named, SdkPluginArgument frame)
         {
@@ -63,7 +51,7 @@ internal static class Portable2DSpritePoints
                 throw new Portable2DError(named.Span, "the name of a point is a constant string, such as \"hand\"; to choose between points while the game runs, choose between calls.");
             if (sprite.Symbol is { Kind: SdkPluginSymbolKind.Global } declared)
             {
-                if (Read(declared) is not { } art) return;
+                if (sprites.Read(declared) is not { } art) return;
                 if (art.Points.FirstOrDefault(point => point.Name == name) is not { } point)
                 {
                     throw new Portable2DError(named.Span, art.Points.Count == 0
@@ -77,14 +65,15 @@ internal static class Portable2DSpritePoints
                 return;
             }
 
-            var having = analysis.View.Declarations.Where(symbol => symbol is { Kind: SdkPluginSymbolKind.Global, Type.Name: SpriteType })
-                .SelectMany(symbol => Read(symbol) is { } art && art.Points.FirstOrDefault(point => point.Name == name) is { } point ? new[] { (symbol, art, point) } : [])
+            var declarations = sprites.Declared(Portable2DSprites.SpriteType).ToArray();
+            var having = declarations
+                .SelectMany(symbol => sprites.Read(symbol) is { } art && art.Points.FirstOrDefault(point => point.Name == name) is { } point ? new[] { (symbol, art, point) } : [])
                 .ToArray();
-            if (having.Length == 0 && arts.Values.All(art => art is not null))
+            if (having.Length == 0 && declarations.All(symbol => sprites.Read(symbol) is not null))
                 throw new Portable2DError(named.Span, $"no sprite declared at top level has a point '{name}'.");
             foreach (var (symbol, art, point) in having) Take(symbol, art, point);
 
-            void Take(SdkPluginSymbol symbol, Art art, Point point)
+            void Take(SdkPluginSymbol symbol, Portable2DSprite art, Portable2DSpritePoint point)
             {
                 if (point.Problem is { } problem) throw new Portable2DError(named.Span, problem);
                 if (!read.Any(each => each.Sprite == symbol && each.Point == point)) read.Add((symbol, art, point));

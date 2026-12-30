@@ -40,9 +40,29 @@ internal static class CheckCommand
             Ok = problems.Count == 0,
             Files = paths.Select(Path.GetFileName),
             Problems = problems.Select(Json.Of),
-            Hints = files.SelectMany(Hints).Select(Json.Of),
+            Hints = files.SelectMany(Hints).Concat(problems.Count == 0 ? Over(files) : []).Select(Json.Of),
         });
         return problems.Count == 0 ? Program.Done : Program.Found;
+    }
+
+    // What a game finds if it plays one of these animations over another, which most do with a few pairs only. The files
+    // have no problem of their own, so they have the same tags and every point is in all its frames.
+    private static IEnumerable<SpriteArtProblem> Over(IReadOnlyList<AsepriteFile> files)
+    {
+        var pairs = SpriteArt.Overs(files).ToArray();
+        return pairs.SelectMany(pair => pair.Problems)
+            .Concat(pairs.SelectMany(pair => pair.Files.Where(file => file.Over.Frames.Count > 0).SelectMany(file => file.Over.Parts.SelectMany(part => Unplaced(file.File, part, pair.Over, pair.Under)))))
+            .DistinctBy(hint => (hint.Rule, hint.SourcePath, hint.Tag, hint.Layer));
+
+        static IEnumerable<SpriteArtProblem> Unplaced(AsepriteFile file, string part, string over, string under)
+        {
+            var places = file.Tags.Single(tag => tag.Animation.Name == under).Animation.Poses.SelectMany(frame => file.Frames[frame].Cels)
+                .Where(cel => cel.Layer.Shown && cel.Layer.Part == part).Select(cel => (cel.Layer, cel.X, cel.Y)).Distinct();
+            if (file.Points.Any(point => point.Name == part) || !places.CountBy(cel => cel.Layer).Any(layer => layer.Value > 1)) yield break;
+            yield return new SpriteArtProblem(
+                "part-unplaced", file.SourcePath,
+                $"'{Path.GetFileName(file.SourcePath)}': '{under}' moves part '{part}', which stays still when '{over}' plays over it; to keep it in place, mark it in each frame with a pixel in layer 'points/{part}'.") { Tag = over, Layer = part };
+        }
     }
 
     private static IEnumerable<SpriteArtProblem> Hints(AsepriteFile file)

@@ -182,6 +182,13 @@
       "targets": ["gb", "nes", "sms", "gg", "md"]
     },
     {
+      "id": "character-parts",
+      "path": "samples/character-parts/character-parts.rcs",
+      "readme": "samples/character-parts/README.md",
+      "layer": "portable-sdk",
+      "targets": ["gb", "nes", "sms", "gg", "md"]
+    },
+    {
       "id": "bobbing-sprite",
       "path": "samples/bobbing-sprite/bobbing.rcs",
       "readme": "samples/bobbing-sprite/README.md",

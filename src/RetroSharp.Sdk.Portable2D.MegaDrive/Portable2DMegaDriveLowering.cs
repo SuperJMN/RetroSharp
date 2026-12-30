@@ -60,7 +60,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         cellWrites = plans.CellWrites(index.Main!.Block, index.Functions, program.ResourceDeclarations);
         var useArt = plans.Setup.UsesSpriteTilesAsBackground(BuiltinTilePatterns.Count);
         var sheets = new List<SpriteSheet>();
-        var art = SpriteArt.Read(plans.Setup.TypedResources, Target.Name, Capabilities.Name, program.BaseDirectory);
+        var art = SpriteArt.Read(plans.Setup, Target.Name, Capabilities.Name, program.BaseDirectory);
         clips = art.Clips;
         foreach (var (_, sheet) in art.Sprites)
         {

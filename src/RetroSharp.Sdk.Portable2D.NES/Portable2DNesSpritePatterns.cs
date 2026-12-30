@@ -48,7 +48,7 @@ internal sealed class Portable2DNesSpritePatterns : INesObjectPatterns
         drawnSpriteIds = plans.Program.ReachableOperations
             .Select(draw => draw.SpriteId)
             .ToHashSet(StringComparer.Ordinal);
-        var art = SpriteArt.Read(plans.Setup.TypedResources, NesTarget.Intrinsics.TargetName, "nes", setup.BaseDirectory);
+        var art = SpriteArt.Read(plans.Setup, NesTarget.Intrinsics.TargetName, "nes", setup.BaseDirectory);
         AnimationClips = art.Clips;
         foreach (var (sprite, sheet) in art.Sprites)
         {

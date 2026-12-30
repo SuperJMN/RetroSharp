@@ -66,4 +66,15 @@ static class Animation
     {
         return portable2d_animation_pose(name, index);
     }
+
+    // The frame of two animations of a sprite played together, each at its own tick: over moves the parts of the
+    // character it draws, such as the head of a blink, and under, such as the walk, the rest:
+    // Sprite.Draw(Hero, x, y, Animation.Over(Blink, blinkTick, Walk, tick)). A part is a top-level layer or group of the
+    // Aseprite file, and a point with its name in the group points says where under puts it in each frame. The build
+    // stores every combination of the two animations' drawings, so name both clips: one chosen while the game runs may
+    // be any of the sprite's.
+    static u8 Over(AnimationClip over, i16 overTick, AnimationClip under, i16 tick)
+    {
+        return __rs_animation_Over(over, overTick, under, tick);
+    }
 }

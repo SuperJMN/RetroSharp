@@ -19,7 +19,7 @@ types ("Game-owned actors" below).
 | Audio | `Audio.Init`, `Audio.Update`, `Music.Asset`, `Music.Play`, `Music.Stop`, `Sfx.Asset`, `Sfx.Play`, `Sfx.Stop` |
 | Scenes and collision | `Scene.Load`, `Scene.RepeatVertically`, `Scene.RepeatHorizontally`, `Scene.Activate`, `ISceneLoaded.OnSceneLoaded`, `Scene.IsActivating`, `Scene.IsActive`, `Scene.Cover`, `Scene.Uncover`, `Scene.IsCovered`, `Scene.Width`, `Scene.Height`, `Scene.BeginActivate`, `Scene.AdvanceActivation`, `Scene.TileFlagsAt`, `Scene.TileKindAt`, `Scene.TouchTiles`, `Scene.Collect`, `Scene.SetTile`, `Scene.Forget`, `Scene.AabbTiles`, `Scene.AabbHitTop`, `Camera.AabbOverlaps`, `Camera.AabbHitTop` |
 | Camera | `Camera.Follow`, `Camera.SetLookahead`, `Camera.SetFollowProfile`, `Camera.SetFollowWindow`, `Camera.SetFollowWindowX`, `Camera.SetFollowWindowY`, `Camera.SetFollowBottomLock`, `Camera.ScreenX`, `Camera.ScreenY`, `Camera.SetPosition`, `Camera.SetX`, `Camera.SetY`, `Camera.Apply`, `Camera.X`, `Camera.Y` |
-| Sprites and animation | `Sprite.Asset`, `Sprite.Width`, `Sprite.Draw`, `Sprite.DrawTransformed`, `Sprite.Point`, `Animation.Clip`, `Animation.Frame`, `Animation.Pose`, `Animation.Advance` |
+| Sprites and animation | `Sprite.Asset`, `Sprite.Width`, `Sprite.Draw`, `Sprite.DrawTransformed`, `Sprite.Point`, `Animation.Clip`, `Animation.Frame`, `Animation.Over`, `Animation.Pose`, `Animation.Advance` |
 | Actors, shots and effects | game-owned `ActorSlots` with `pool.FreeSlot`, `pool.InWindow`, `pool.Retire`, `pool.Draw`, `pool.SpawnLayer`/`pool.SpawnWindow` from Tiled, `pool.Defeat`, `Contact.SlotTouchesBox`, `Contact.SlotsTouch`, `Contact.BoxesOverlap` |
 | Tiled triggers | game-defined `ITrigger` types with `OnEnter`, `OnExit` and `OnInteract`, run by `Triggers.Update` |
 | HUD | `Hud.Print`; see [HUD](#hud) |
@@ -1604,6 +1604,7 @@ stays black through the change, including the first frame of the new scene.
 | `Sprite.DrawTransformed(asset, x, y, frame, flipX, flipY[, paletteSlot[, effect]])` | Draw with horizontal and vertical transforms. `effect` (default `Effect.None`) is the sprite effect of all three draws ([Sprite effects](#sprite-effects)). |
 | `Sprite.Point(asset, "name", frame[, flipX[, flipY]])` | The place of a point of the sprite's Aseprite file in that frame, with those flips ([Points of the art](#points-of-the-art)): a `SpritePoint`, whose `i16` fields `x` and `y` count from the corner `Sprite.Draw` places. The name is a constant string. |
 | `Animation.Frame(clip, tick)` | Resolve a clip frame, a `u8`, for the supplied tick. A looping clip wraps around its total duration; a one-pass clip shows its held frame from its end on. Constant ticks fold. On Mega Drive, a clip queried at run time uses one 256-byte table indexed by the byte counter. |
+| `Animation.Over(over, overTick, under, tick)` | The frame, a `u8`, of two animations of a sprite played together, each at its own tick: `over` moves the parts of the character it draws and `under` the rest ([Animations by parts](#animations-by-parts)). |
 | `Animation.Pose(clip, index)` | The frame of the drawing at position `index` of the clip, a `u8`, counted from 0 ([Drawings picked by a number](#drawings-picked-by-a-number)). A constant position folds, and one past the last is rejected, saying how many the clip has. One computed at run time is read as a byte, as a tick is, and past the last `Sprite.Draw` shows nothing. |
 | `Animation.Advance(clip, tick)` | The tick after `tick`, a `u8`, for a counter the game keeps in a byte: `tick + 1`, except at the clip's last tick, where a looping clip starts over at 0 and a one-pass clip stays. A constant tick folds; a runtime one costs a compare and an increment, with no table and no extra storage. |
 
@@ -1671,6 +1672,8 @@ tick = Animation.Advance(HeroWalk, tick);
   lasts 255 ticks at most, about 4.2 seconds, and a drawing one tick at least.
 - **Points.** A top-level group named `points` marks places of the drawing, such
   as a hand, and is never drawn ([Points of the art](#points-of-the-art)).
+- **Parts.** Each top-level layer or group is a part of the character, which an
+  animation may move on its own ([Animations by parts](#animations-by-parts)).
 - **A file for one console.** `hero.nes.aseprite` beside `hero.aseprite`
   replaces it on the NES, as with any image. It may have other colors, sizes
   and numbers of drawings. The game stays the same, so every build checks that
@@ -1746,6 +1749,68 @@ it with each, and gives 0, 0 for a sprite that has none.
 in each frame, marks them over the drawing and reports the frames that lack one.
 The `held-item` sample carries a lamp through a walk on the five targets.
 
+#### Animations by parts
+
+A character blinks while it walks, or strikes with one arm while its legs go on.
+Each part has its own animation and its own time, and the game asks for the
+frame of the two together:
+
+```csharp
+AnimationClip HeroWalk = Animation.Clip(Hero, "walk");
+AnimationClip HeroBlink = Animation.Clip(Hero, "blink");
+
+Sprite.Draw(Hero, x, y, Animation.Over(HeroBlink, blinkTick, HeroWalk, tick), facingLeft);
+```
+
+The first animation moves the parts it draws and the second keeps the rest. Each
+follows its own tick, length and repeat, and the character is still one sprite:
+one draw, one flip, one effect.
+
+In Aseprite:
+
+- **A part is a top-level layer or group**, such as `body`, `head` and `shield`,
+  named alike in every frame.
+- **A tag moves the parts it draws.** In the frames of `blink`, draw the head and
+  leave the other layers empty. A part drawn in some frames of a tag and not in
+  others is hidden in the others. The files of one character must draw the same
+  parts in a tag that plays over another.
+- **A point with the name of the part places it.** The layer `points/head` marks
+  the same spot of the head in every frame, such as the neck
+  ([Points of the art](#points-of-the-art)). When the walk lowers the head a
+  pixel, the blink goes down with it. A part without a point stays where its tag
+  draws it, which is enough for one that the other animation does not move.
+- **The order of the parts is the one of the animation below**, frame by frame:
+  a shield that passes behind the body stays behind. A part that it does not
+  draw comes in where the frame on top has it.
+
+Mind the direction: a blink drawn from the front goes over the walk from the
+front, and the one from the side over the walk from the side. A tag that draws
+every part leaves nothing of the animation below, and the build warns about it.
+
+`Sprite.Point` takes the frame of `Animation.Over` as any other. It gives the
+points of the animation below, and those of a part that the one on top moves,
+such as `points/arm/hand`, go with that part.
+
+**Cost.** The build draws every combination of the two animations: a blink of 2
+drawings over a walk of 4 makes 8 frames more, which take tiles as any frame does
+where they differ, and a sprite has 256 frames at most, combinations included.
+Prefer a few short animations over others: when they do not fit, the error says
+how many frames each pair takes. At run time a call costs the two animations, a
+lookup and an addition. Name both clips in the call: one chosen while the game
+runs may be any animation of the sprite, so the build draws them all. It must
+name a tag of the same sprite as the other: with a clip that lists durations, or
+one of another sprite, the call gives frame 0. A game that
+does not call `Animation.Over` pays nothing for its parts.
+
+What cannot be combined is an error at the call that says what to change: a part
+with another between its layers, a part that the canvas would cut where the other
+animation has it, or a point without its pixel in some frame. `retrosharp-art
+info --only tags` lists the parts of each tag, and `check` hints at these errors
+and at a part that needs a point.
+
+The `character-parts` sample walks in four directions and blinks at its own pace
+on the five targets.
+
 #### Drawings picked by a number
 
 A tag can hold drawings that a number picks instead of the time, such as a
@@ -1770,7 +1835,8 @@ differ.
 
 A number computed at run time is compared with the positions one by one, as
 `Animation.Frame` does with its ticks, and Mega Drive reads a 256-byte table for
-each clip. It needs a file of 255 frames at most.
+each clip. It needs a sprite of 255 frames at most, those of
+`Animation.Over` included.
 
 #### Hardware pieces
 

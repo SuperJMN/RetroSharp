@@ -31,7 +31,7 @@ internal static class InfoCommand
             Files = Section("files", () => Files(file.SourcePath)),
             Tags = Section("tags", () => file.Tags
                 .Where(tag => (selection.Tag ?? tag) == tag && tag.Animation.Poses.Intersect(selection.Frames).Any())
-                .Select(tag => Tag(selection.Sheet, tag))),
+                .Select(tag => Tag(file, selection.Sheet, tag))),
             Layers = Section("layers", () => Layers(selection, null)),
             Frames = Section("frames", () => selection.Frames.Select(frame => new
             {
@@ -82,7 +82,7 @@ internal static class InfoCommand
         _ => null,
     };
 
-    private static object Tag(SpriteSheet sheet, AsepriteTag tag)
+    private static object Tag(AsepriteFile file, SpriteSheet sheet, AsepriteTag tag)
     {
         var animation = tag.Animation;
         var (clip, problems) = SpriteAnimationClip.Of(animation.Name, sheet, animation);
@@ -93,6 +93,7 @@ internal static class InfoCommand
             RepeatCount = tag.Repeats,
             Plays = animation.Repeat,
             Frames = animation.Poses.Select(frame => frame + 1),
+            Parts = AsepriteOver.PartsOf(file, animation),
             animation.Milliseconds,
             Ticks = clip?.DurationTicks,
             // A clip that goes there and back once holds its first drawing a tick more.

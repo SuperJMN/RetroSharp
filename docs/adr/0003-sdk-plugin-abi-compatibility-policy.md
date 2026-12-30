@@ -685,6 +685,10 @@ parameter of the constructor: no plugin called it, and a sprite's art is no long
 sprite asset of an animation. No release was tagged since #2623, so this shares `0.5.0-preview.1`
 and `0.5.0.0`; the nominal ABI stays `sdk-plugin-static-v2`.
 
+*Update (2026-12-30, #346):* `SdkPluginSymbol` gains `Arguments`, those a top-level variable's
+declaration passes its factory. No release was tagged since #2623, so this shares `0.5.0-preview.1`
+and `0.5.0.0`; the nominal ABI stays `sdk-plugin-static-v2`.
+
 Production implementation in #946 fixed `ContractVersion=0.1.0-preview.1`
 independently of the CLI version and used `AssemblyVersion=0.1.0.0` (since #1438,
 `0.2.0-preview.1` and `0.2.0.0`; since #1442, #1445, #1444 and #1502, `0.3.0-preview.1` and `0.3.0.0`; since #2448, `0.4.0-preview.1` and `0.4.0.0`;
