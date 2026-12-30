@@ -68,7 +68,7 @@ internal static class ExpressionSourceText
             FunctionCall call when call.HasExplicitReceiver && call.Parameters.Any() => Names(call.Parameters.First(), receiver)
                 ? $"{Method(call)}({Arguments(call.Parameters.Skip(1))})"
                 : $"{WriteParenthesisedOperation(call.Parameters.First())}.{Method(call)}({Arguments(call.Parameters.Skip(1))})",
-            FunctionCall call => $"{spellings?.Spell(call.Name) ?? call.Name}({Arguments(call.Parameters)})",
+            FunctionCall call => $"{call.MissingVariant?.Name ?? spellings?.Spell(call.Name) ?? call.Name}({Arguments(call.Parameters)})",
             QualifiedCallSyntax call => $"{WriteParenthesisedOperation(call.Receiver)}.{call.Method}({Arguments(call.Parameters)})",
             BinaryExpressionSyntax { Compound: { } form } compound =>
                 $"{form.AuthoredTarget ?? Write(compound.Left)} {form.Symbol} {Write(compound.Right)}",
@@ -103,7 +103,7 @@ internal static class ExpressionSourceText
 
         private string Type(string type) => spellings?.TypeName(type) ?? type;
 
-        private string Method(FunctionCall call) => spellings?.ReceiverMethodName(call.Name) ?? call.Name;
+        private string Method(FunctionCall call) => call.MissingVariant?.Name ?? spellings?.ReceiverMethodName(call.Name) ?? call.Name;
 
         private string Arguments(IEnumerable<ExpressionSyntax> arguments) => string.Join(", ", arguments.Select(Write));
 

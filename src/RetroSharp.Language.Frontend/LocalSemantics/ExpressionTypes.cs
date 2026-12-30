@@ -31,12 +31,10 @@ internal sealed class ExpressionTypes
     private readonly IReadOnlySet<string> unions;
     private readonly Func<string, string> resolve;
     private readonly ProgramSyntax program;
-    private readonly NameBinding? binding;
 
     public ExpressionTypes(ProgramSyntax program, NameBinding? binding, bool rejectsUnstorable = true)
         : this(program, type => type, binding is null ? ByteEnums(program.Enums) : EnumMembers(binding, rejectsUnstorable))
     {
-        this.binding = binding;
     }
 
     internal static Func<string, string?> ByteEnums(IEnumerable<EnumSyntax> enums)
@@ -298,12 +296,11 @@ internal sealed class ExpressionTypes
         {
             // A let can still take the return type on which the other targets agree. The missing
             // implementation is an error only if this target emits the call.
-            if (binding?.BoundNodeOf(call) is ExpressionSyntax written
-                && (binding.InstanceOf(call) ?? binding) is { } instance && instance.MissingVariant(written) is not null)
+            if (call is FunctionCall { MissingVariant: { } missing })
             {
-                return instance.TypeOf(written) is { Name: not "void" } result
-                    ? DeclaredValue(result.Name)
-                    : TypeResult.Failure($"function '{BoundTypes.Called(written)!.Value.Name}' without one known return type");
+                return missing.ResultType is not (null or "void")
+                    ? DeclaredValue(missing.ResultType)
+                    : TypeResult.Failure($"function '{missing.Name}' without one known return type");
             }
 
             return TypeResult.Failure($"unknown function '{name}'");

@@ -102,6 +102,7 @@ public static class SyntaxSpanExtensions
         if (node is FunctionCall call && original is FunctionCall source)
         {
             call.ExpansionName = source.ExpansionName;
+            call.MissingVariant ??= source.MissingVariant;
         }
 
         node.RebuiltFrom = original;

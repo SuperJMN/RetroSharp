@@ -58,16 +58,13 @@ internal sealed class LoweredCallees
     private static IReadOnlyList<ResolvedType>? TemplateArguments(Syntax declaration, IReadOnlyList<ResolvedType>? typeArguments) =>
         BoundTypes.IsTemplate(declaration) ? typeArguments : [];
 
-    // An unavailable call needs a name of its own: a different method with the same name can survive
-    // selection. Keep the source name and origin for the target that emits the call, even after inlining.
-    public Dictionary<string, (string Name, bool IsAuthored)> MissingVariants { get; } = new(StringComparer.Ordinal);
-
     /// <summary>
     /// The declaration the bind chose for a call, read under <paramref name="under"/> (a helper specialization's
     /// substitution), else under the instance its closed generic body was closed with, else as bound; for a case call the
     /// union projection generated, the member it projects. Null where it names none.
     /// </summary>
-    public (Syntax? Declaration, FunctionCall? Missing) Resolve(Syntax call, NameBinding? under)
+    public (Syntax? Declaration, MissingTargetVariant? Missing) Resolve(
+        Syntax call, NameBinding? under, string caller, StaticMethodSpellings spellings)
     {
         if (call.AndRebuiltFrom().Select(node => projections.CaseCalls.GetValueOrDefault(node)).FirstOrDefault(member => member is not null) is { } projected)
         {
@@ -87,10 +84,10 @@ internal sealed class LoweredCallees
         }
 
         var name = bound is QualifiedCallSyntax qualified && instance.StaticMethodOf(qualified) is { } method
-            ? method.Lowered : BoundTypes.Called(bound)!.Value.Name;
-        var key = $"<missing:{MissingVariants.Count}>";
-        MissingVariants.Add(key, (name, candidates.Any(candidate => candidate.Span.IsAuthored)));
-        return (null, new FunctionCall(key, []).From(call).Rebuilt(call));
+            ? $"{spellings.TypeName(method.Owner)}.{method.Name}"
+            : spellings.Spell(BoundTypes.Called(bound)!.Value.Name);
+        return (null, new MissingTargetVariant(name, caller, candidates.Any(candidate => candidate.Span.IsAuthored),
+            instance.TypeOf((ExpressionSyntax)bound)?.Name));
     }
 
     /// <summary>

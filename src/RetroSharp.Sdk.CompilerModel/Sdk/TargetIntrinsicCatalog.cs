@@ -300,10 +300,8 @@ public sealed class TargetIntrinsicCatalog
         string targetId,
         string targetName,
         IEnumerable<TargetIntrinsicDescriptor> intrinsics,
-        IReadOnlyDictionary<string, TargetIntrinsicPluginUnsupportedReason> unsupportedPluginOperations,
-        TargetFunctionSelection? functionSelection = null)
+        IReadOnlyDictionary<string, TargetIntrinsicPluginUnsupportedReason> unsupportedPluginOperations)
     {
-        FunctionSelection = functionSelection;
         TargetId = targetId;
         TargetName = targetName;
         this.intrinsics = intrinsics.ToDictionary(intrinsic => intrinsic.Name, StringComparer.Ordinal);
@@ -312,9 +310,6 @@ public sealed class TargetIntrinsicCatalog
 
     public string TargetId { get; }
     public string TargetName { get; }
-
-    /// <summary>The calls with no variant for the target, once the program is prepared.</summary>
-    public TargetFunctionSelection? FunctionSelection { get; }
 
     public IReadOnlyCollection<TargetIntrinsicDescriptor> Intrinsics => intrinsics.Values;
 
@@ -336,7 +331,7 @@ public sealed class TargetIntrinsicCatalog
 
     /// <summary>The catalog that spells functions, from their lowered names, as <paramref name="spell"/> does.</summary>
     public TargetIntrinsicCatalog WithFunctionSpelling(Func<string, string> spell) =>
-        new(TargetId, TargetName, intrinsics.Values, unsupportedPluginOperations, FunctionSelection) { spellFunction = spell, aggregateTypes = aggregateTypes };
+        new(TargetId, TargetName, intrinsics.Values, unsupportedPluginOperations) { spellFunction = spell, aggregateTypes = aggregateTypes };
 
     /// <summary>
     /// Whether <paramref name="type"/> is an aggregate type (a struct, class or union) of the program, with its name as
@@ -355,14 +350,7 @@ public sealed class TargetIntrinsicCatalog
 
     /// <summary>The catalog that recognizes the program's aggregate types by their lowered names, with their authored spellings.</summary>
     public TargetIntrinsicCatalog WithAggregateTypes(IReadOnlyDictionary<string, string> types) =>
-        new(TargetId, TargetName, intrinsics.Values, unsupportedPluginOperations, FunctionSelection) { spellFunction = spellFunction, aggregateTypes = types };
-
-    /// <summary>The error for a call of <paramref name="callee"/>, in <paramref name="caller"/>, that the target cannot emit.</summary>
-    public Exception UnsupportedCall(SourceSpan at, string callee, string caller) =>
-        FunctionSelection?.UnsupportedCall(at, callee, SpellFunction(caller)) ?? TargetFunctionSelection.InternalError(TargetId, callee);
-
-    public TargetIntrinsicCatalog WithFunctionSelection(TargetFunctionSelection selection) =>
-        new(TargetId, TargetName, intrinsics.Values, unsupportedPluginOperations, selection) { spellFunction = spellFunction, aggregateTypes = aggregateTypes };
+        new(TargetId, TargetName, intrinsics.Values, unsupportedPluginOperations) { spellFunction = spellFunction, aggregateTypes = types };
 
     /// <summary>
     /// The catalog with each built-in intrinsic whose <see cref="TargetIntrinsicOperation"/> is in
@@ -376,8 +364,7 @@ public sealed class TargetIntrinsicCatalog
                 descriptor.BuiltInOperation is { } operation && inlineBytes.TryGetValue(operation, out var bytes)
                     ? descriptor with { InlineBytes = bytes }
                     : descriptor),
-            unsupportedPluginOperations,
-            FunctionSelection) { spellFunction = spellFunction, aggregateTypes = aggregateTypes };
+            unsupportedPluginOperations) { spellFunction = spellFunction, aggregateTypes = aggregateTypes };
 
     /// <summary>
     /// The catalog with each intrinsic or plugin operation whose name is in <paramref name="inlineBytes"/> carrying
@@ -393,8 +380,7 @@ public sealed class TargetIntrinsicCatalog
                     inlineBytes.TryGetValue(descriptor.Name, out var bytes)
                         ? descriptor with { InlineBytes = bytes }
                         : descriptor),
-                unsupportedPluginOperations,
-                FunctionSelection) { spellFunction = spellFunction, aggregateTypes = aggregateTypes };
+                unsupportedPluginOperations) { spellFunction = spellFunction, aggregateTypes = aggregateTypes };
 
     public bool TryResolve(string name, out TargetIntrinsicDescriptor descriptor)
     {

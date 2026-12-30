@@ -472,8 +472,6 @@ internal static class TargetFrontendPreparation
         // an intrinsic names as their author declared them, and every struct, class and union in targetProgram.Structs.
         var typeSpelling = LanguageFrontend.TypeSpelling(targetProgram.Functions, targetProgram.Structs, targetProgram.Declarations);
         targetIntrinsics = targetIntrinsics
-            .WithFunctionSelection(new TargetFunctionSelection(targetIntrinsics.TargetId, authoredProgram.MissingVariants,
-                LanguageFrontend.FunctionSpelling(tileNames.Program.Functions, tileNames.Program.Structs, tileNames.Program.Declarations)))
             .WithFunctionSpelling(LanguageFrontend.FunctionSpelling(targetProgram.Functions, targetProgram.Structs, targetProgram.Declarations))
             .WithAggregateTypes(targetProgram.Structs.ToDictionary(structure => structure.Name, structure => typeSpelling(structure.Name), StringComparer.Ordinal));
         TargetIntrinsicResolver.ValidateDeclarations(targetProgram.Functions, targetIntrinsics);

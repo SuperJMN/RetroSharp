@@ -1,15 +1,23 @@
 namespace RetroSharp.Parser;
 
+/// <summary>
+/// A call for which only other targets have candidates. The written names survive expansion and the
+/// result type is the one the candidates agree on, if any. Only emission reports the missing variant.
+/// </summary>
+public sealed record MissingTargetVariant(string Name, string Caller, bool IsAuthored, string? ResultType);
+
 public class FunctionCall : ExpressionSyntax
 {
     public FunctionCall(
         string name,
         IEnumerable<ExpressionSyntax> parameters,
-        bool hasExplicitReceiver = false)
+        bool hasExplicitReceiver = false,
+        MissingTargetVariant? missingVariant = null)
     {
         Name = name;
         Parameters = parameters as IReadOnlyList<ExpressionSyntax> ?? parameters.ToList();
         HasExplicitReceiver = hasExplicitReceiver;
+        MissingVariant = missingVariant;
     }
 
     public override void Accept(ISyntaxVisitor visitor)
@@ -18,6 +26,8 @@ public class FunctionCall : ExpressionSyntax
     }
 
     public string Name { get; internal set; }
+
+    public MissingTargetVariant? MissingVariant { get; internal set; }
 
     /// <summary>The source call whose expansion supplied this call's location, through nested library calls.</summary>
     public string? ExpansionName { get; internal set; }

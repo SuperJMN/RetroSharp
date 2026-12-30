@@ -41,9 +41,10 @@ internal sealed partial class BoundTypes
     public Syntax? FunctionOf(Syntax call, string? target) => ChosenFor(ChoiceOf(call), target);
 
     // A missing variant has candidates, but only on other targets. A pass that failed to choose
-    // among its candidates has its own overload error, even if another target chose one.
+    // among its candidates has its own overload error, even if another target chose one. A
+    // target-neutral bind leaves selection to the caller that supplies the program to lower.
     public IEnumerable<Syntax>? MissingVariant(Syntax call, string? target) =>
-        ChoiceOf(call) is { Passes.Count: > 0 } choice && PassFor(choice, target) is null
+        target is not null && ChoiceOf(call) is { Passes.Count: > 0 } choice && PassFor(choice, target) is null
             ? choice.Passes.SelectMany(pass => pass.Candidates)
             : null;
 

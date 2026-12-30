@@ -6,8 +6,7 @@ internal static class StaticInterfaceLowerer
 {
     // The lowered program, and the implementations of pure requirements, which the contract check judges once every
     // call names one function and recursion has been reported.
-    public static (ProgramSyntax Program, IReadOnlyList<PureImplementation> PureImplementations,
-        IReadOnlyDictionary<string, (string Name, bool IsAuthored)> MissingVariants) LowerOrThrow(
+    public static (ProgramSyntax Program, IReadOnlyList<PureImplementation> PureImplementations) LowerOrThrow(
         ProgramSyntax program,
         NameBinding binding,
         IReadOnlyDictionary<string, string> specializations)
@@ -19,11 +18,9 @@ internal static class StaticInterfaceLowerer
         var receivers = ReceiverMethodCatalog.Build(projected.Program, binding);
         Diagnostics.ThrowIfAny(receivers.Errors);
 
-        var callees = new LoweredCallees(binding, types, projected);
-        var engine = new LoweringEngine(projected.Program, interfaces, receivers, binding, types, callees);
+        var engine = new LoweringEngine(projected.Program, interfaces, receivers, binding, types, new LoweredCallees(binding, types, projected));
         var lowered = engine.Lower();
-        return (lowered.With(declarations: [.. lowered.Declarations, .. receivers.Declarations, .. engine.Specializations]),
-            interfaces.PureImplementations, callees.MissingVariants);
+        return (lowered.With(declarations: [.. lowered.Declarations, .. receivers.Declarations, .. engine.Specializations]), interfaces.PureImplementations);
     }
 
     private sealed class LoweringEngine
@@ -56,6 +53,8 @@ internal static class StaticInterfaceLowerer
         // The bind the body being rewritten is read under: a helper specialization's, which judges the calls that pass
         // its interface values as values of their concrete types; null for any other body.
         private NameBinding? under;
+        private string caller = "Main";
+        private int missingOrdinal;
 
         public LoweringEngine(
             ProgramSyntax program,
@@ -194,7 +193,9 @@ internal static class StaticInterfaceLowerer
             NameBinding? functionBind = null)
         {
             var outer = under;
+            var enclosing = caller;
             under = functionBind;
+            caller = spellings.Spell(source.Name);
             try
             {
                 return RewriteFunctionBody(source, emittedName, parameters, interfaceConstraints);
@@ -202,6 +203,7 @@ internal static class StaticInterfaceLowerer
             finally
             {
                 under = outer;
+                caller = enclosing;
             }
         }
 
@@ -573,10 +575,10 @@ internal static class StaticInterfaceLowerer
         // declares later. The bind reports a call through a value that names no function (NameBinding.NamesNoMember).
         private ExpressionSyntax RewriteFunctionCall(FunctionCall call, BindingScope scope)
         {
-            var (declaration, missing) = callees.Resolve(call, under);
+            var (declaration, missing) = callees.Resolve(call, under, caller, spellings);
             if (missing is not null)
             {
-                return missing;
+                return Unavailable(call, call.Parameters, missing);
             }
 
             if (declaration is not null && binding.TakesReceiver(declaration))
@@ -764,16 +766,22 @@ internal static class StaticInterfaceLowerer
                 mutation.OperatorSymbol);
         }
 
+        // A separate name keeps a different method of the same name from running in its place.
+        // The call retains its operands for the effect and type checks that precede emission.
+        private FunctionCall Unavailable(Syntax call, IEnumerable<ExpressionSyntax> arguments, MissingTargetVariant missing) =>
+            new FunctionCall($"<missing:{missingOrdinal++}>", arguments,
+                call is QualifiedCallSyntax or FunctionCall { HasExplicitReceiver: true }, missing).From(call).Rebuilt(call);
+
         private ExpressionSyntax RewriteQualifiedCall(QualifiedCallSyntax call, BindingScope scope)
         {
-            var (declaration, missing) = callees.Resolve(call, under);
-            if (missing is not null)
-            {
-                return missing;
-            }
-
             // The receiver is a value like any other: a field through an interface value is rejected as anywhere else.
             var receiverExpression = RewriteExpression(call.Receiver, scope);
+            var (declaration, missing) = callees.Resolve(call, under, caller, spellings);
+            if (missing is not null)
+            {
+                return Unavailable(call, [receiverExpression, .. call.Parameters], missing);
+            }
+
             if (TypeOf(receiverExpression, scope) is not { } receiverType)
             {
                 RejectInterfaceArguments(new FunctionCall(call.Method, call.Parameters), scope);

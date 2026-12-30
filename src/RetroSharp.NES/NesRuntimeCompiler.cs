@@ -513,5 +513,5 @@ internal sealed partial class NesRuntimeCompiler : IFunctionTarget, ICallEffects
 
     // A call no target lowering or function of the program takes.
     private Exception UnsupportedCall(FunctionCall call) =>
-        program.TargetIntrinsics.UnsupportedCall(call.Span, call.Name, userFunctionCallStack.InnermostAuthored(program.Functions.IsAuthored, "Main"));
+        program.TargetIntrinsics.UnsupportedCall(call);
 }

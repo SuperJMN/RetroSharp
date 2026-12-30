@@ -2194,7 +2194,10 @@ says to choose another name. A game type may still hide a type of an imported
 library's own namespace. A call whose candidates all have variants only for
 other targets gives the same error in direct and receiver syntax (`Draw(h)`
 and `h.Draw()`), including generic calls. A function of the same name outside
-the call's candidates does not supply a variant. The error appears where
+the call's candidates does not supply a variant. The call's arguments still
+count when checking a pure function. A local declared with `let` can take the
+result type if the variants agree on one. Otherwise, give the local an
+explicit type, even in a branch the compiler folds away. The error appears where
 `Main`, or what it reaches, calls the function, placed at that call and
 naming the function as its author calls it and the function that calls it
 (`'Colors.Apply' has no variant for target 'gb', called in function 'Main'`):
