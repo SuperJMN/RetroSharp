@@ -23,6 +23,7 @@ When GitHub cannot be reached, claim by hand:
    branch of its number (`git fetch --prune`, `git worktree list`,
    `git branch -a`).
 2. Label the issue `agent:claimed` and comment with the branch and worktree.
+   Put `<!-- claim -->` alone on the first line so the gate can identify replies.
    Abandoned work loses its label, worktree, branches and `$TMP` via
    `issue.py cleanup <issue> --release` (add `--met <file>` when `master`
    already satisfies the issue).
