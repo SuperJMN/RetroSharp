@@ -472,20 +472,40 @@ public sealed class PhysicalNamespaceSourceComposerTests
         Assert.Equal("Lib_A_X", ((IdentifierSyntax)Returned(merged, "Main")).Identifier);
     }
 
-    // The author's files share one scope: a using one of them writes opens its namespace in the others too.
     [Fact]
-    public void A_using_of_the_authors_files_reaches_its_namespace_in_each_of_them()
+    public void A_plain_file_needs_its_own_using_for_a_call_in_a_library_namespace()
     {
         var root = LibraryRoot("using-files");
-
-        var merged = MergeWithLibrary("using-files", [("a/x.rcs", "const u8 X = 1;\n"), ("b/x.rcs", "const u8 X = 2;\n")],
+        var draw = Path.Combine(root, "draw.rcs");
+        const string source = "// No using here\nvoid Draw() { Paint(); }";
+        var merged = MergeWithLibrary("using-files", [("art/paint.rcs", "void Paint() { }")],
             SdkProjectSources.Plain(
             [
-                new PhysicalNamespaceSourceFile(Path.Combine(root, "..", "main.rcs"), "import Lib;\nusing Lib.A;\nu8 Main() { return Read(); }\n"),
-                new PhysicalNamespaceSourceFile(Path.Combine(root, "..", "read.rcs"), "u8 Read() { return X; }\n"),
+                new PhysicalNamespaceSourceFile(Path.Combine(root, "main.rcs"), "import Lib;\nusing Lib.Art;\nvoid Main() { Paint(); Draw(); }"),
+                new PhysicalNamespaceSourceFile(draw, source),
             ]));
 
-        Assert.Equal("Lib_A_X", ((IdentifierSyntax)Returned(merged, "Read")).Identifier);
+        var error = Assert.Throws<CompilerDiagnosticException>(() => LowerWhole(merged.Program));
+
+        var diagnostic = Assert.Single(error.Diagnostics);
+        Assert.Equal(DiagnosticCodes.UndeclaredCall, diagnostic.Code);
+        Assert.Equal((draw, source.IndexOf("Paint", StringComparison.Ordinal)), (diagnostic.Location.Document!.Path, diagnostic.Location.Start));
+        Assert.Contains("Lib.Art.Paint", diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Plain_files_share_declarations_and_library_imports_but_open_namespaces_independently()
+    {
+        var root = LibraryRoot("independent");
+
+        var merged = MergeWithLibrary("independent", [("a/point.rcs", "struct Point { u8 x; }"), ("b/point.rcs", "struct Point { u8 y; }")],
+            SdkProjectSources.Plain(
+            [
+                new PhysicalNamespaceSourceFile(Path.Combine(root, "main.rcs"), "import Lib;\nusing Lib.A;\nvoid Main() { Point p; p.x = Read(); }"),
+                new PhysicalNamespaceSourceFile(Path.Combine(root, "read.rcs"), "using Lib.B;\nu8 Read() { Point p; p.y = 2; return p.y; }"),
+            ]));
+
+        LowerWhole(merged.Program);
     }
 
     // A local whose value a path through namespaces gives keeps the type its author wrote: a field its type lacks is

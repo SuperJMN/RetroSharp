@@ -8,15 +8,14 @@ namespace RetroSharp.Parser;
 /// A source file as the grammar reads it (<see cref="RetroSharpParser.Read"/>): its tokens without the end of file, its
 /// parse tree, which error recovery builds even when the text is malformed (keeping each statement whole across the
 /// <c>[</c> of an index), and every syntax error the lexer or the
-/// parser found, each an <see cref="DiagnosticCodes.SyntaxError"/> diagnostic at the text it covers. It keeps the file
-/// it was read in and how a range of it is placed in the file the author wrote, so its nodes can be built from it alone.
+/// parser found, each an <see cref="DiagnosticCodes.SyntaxError"/> diagnostic at the text it covers. All
+/// spans refer to the file as written.
 /// </summary>
 public sealed record SourceTree(
     IReadOnlyList<IToken> Tokens,
     ProgramContext Program,
     IReadOnlyList<Diagnostic> SyntaxErrors,
-    SourceFile File,
-    Func<int, int, SourceSpan>? Locate)
+    SourceFile File)
 {
     /// <summary>The names of the namespace the project's layout gives the file, such as <c>Game</c>, <c>Level</c>; none for a file without one.</summary>
     public IReadOnlyList<string> Namespace { get; init; } = [];

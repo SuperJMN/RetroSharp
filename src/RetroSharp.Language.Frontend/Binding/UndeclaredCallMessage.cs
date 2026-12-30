@@ -76,8 +76,8 @@ internal sealed class UndeclaredCallMessage
     public string Of(string name, Caller caller)
     {
         var called = caller.Spelling.Length == 0 ? "" : caller.IsDeclaration ? $" called in {caller.Place}" : $" called in function '{caller.Spelling}'";
-        var elsewhere = authored.Where(entry => entry.Value.Name == name && entry.Value.Namespace != caller.Namespace)
-            .Select(entry => (Spelling: Spelled(entry.Key), entry.Value.Namespace))
+        var elsewhere = authored.Values.Where(symbol => symbol.Name == name && symbol.Namespace != caller.Namespace)
+            .Select(symbol => (Spelling: $"{symbol.Namespace}.{symbol.Name}", symbol.Namespace))
             .OrderBy(entry => entry.Spelling, StringComparer.Ordinal)
             .ToList();
         if (elsewhere.Count != 0)

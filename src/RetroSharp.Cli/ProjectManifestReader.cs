@@ -140,7 +140,7 @@ internal static class ProjectManifestReader
             : RetroSharp.Sdk.SdkProjectSources.Plain(files)).Read();
     }
 
-    // How the project's sources compose: null for one shared scope, or the root namespace and source root of
+    // How the project's sources compose: null for the global namespace, or the root namespace and source root of
     // namespaceMode "physical". Any other namespaceMode is an error.
     internal static (string RootNamespace, string SourceRoot)? ReadCompositionMode(string projectDirectory, RetroSharpProjectManifest manifest)
     {

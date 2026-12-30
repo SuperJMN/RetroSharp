@@ -145,11 +145,8 @@ public static class PhysicalNamespaceSourceComposer
 
 public sealed record PhysicalNamespaceSourceFile(string Path, string Source)
 {
-    /// <summary>Where the file's text comes from when it is not the file itself, such as a virtual document or a plain project's concatenated text.</summary>
-    internal Func<int, int, SourceSpan>? Origin { get; init; }
-
-    /// <summary>The document the origin answers with, when the file is a document and already has an origin.</summary>
-    public RetroSharp.Core.SourceFile? Document { get; init; }
+    /// <summary>The document of this file, once read or supplied as a virtual document.</summary>
+    public SourceFile? Document { get; private init; }
 
     /// <summary>Whether the file is the SDK's source rather than code the author wrote.</summary>
     internal bool IsLibrary { get; init; }
@@ -163,32 +160,23 @@ public sealed record PhysicalNamespaceSourceFile(string Path, string Source)
     /// <summary>Text no file on disk holds, in a virtual document of its own: the SDK's, or a text the author's project is.</summary>
     internal static PhysicalNamespaceSourceFile OfText(string name, string text, bool isLibrary)
     {
-        var document = new RetroSharp.Core.SourceFile(name, text) { IsLibrary = isLibrary, IsVirtual = true };
-        return new PhysicalNamespaceSourceFile(name, text) { Origin = SourceOrigin.InDocument(document), Document = document, IsLibrary = isLibrary };
+        var document = new SourceFile(name, text) { IsLibrary = isLibrary, IsVirtual = true };
+        return new PhysicalNamespaceSourceFile(name, text) { Document = document, IsLibrary = isLibrary };
     }
 
     /// <summary>The file as the grammar read it, once <see cref="Read"/> has; a copy with other text reads its own.</summary>
     internal SourceTree? Tree { get; private init; }
 
-    /// <summary>
-    /// The file read once: its document fixed, so every span and origin of it names the same one, and its grammar tree,
-    /// syntax errors included. The tree is read in the file's document when that is the file's text, otherwise in a
-    /// virtual document of the text, whose ranges its origin places.
-    /// </summary>
+    /// <summary>Read the file once so every span names the same document.</summary>
     internal PhysicalNamespaceSourceFile Read()
     {
         if (Tree is { } tree && tree.File.Text == Source) return this;
-        var (origin, document) = Resolve();
-        var read = document is not null && document.Text == Source ? document : new RetroSharp.Core.SourceFile(Path, Source) { IsVirtual = true };
-        return this with { Origin = origin, Document = document, Tree = new RetroSharp.Parser.RetroSharpParser().Read(read, SourceOrigin.Placed(origin)) };
-    }
-
-    /// <summary>Where the file's text comes from and, when it is the file itself, the document the origin answers with.</summary>
-    private (Func<int, int, SourceSpan> Origin, RetroSharp.Core.SourceFile? Document) Resolve()
-    {
-        if (Origin is not null) return (Origin, Document);
-        var document = new RetroSharp.Core.SourceFile(System.IO.Path.GetFullPath(Path), Source) { IsLibrary = IsLibrary };
-        return (SourceOrigin.InDocument(document), document);
+        var document = Document?.Text == Source ? Document : new SourceFile(Document?.Path ?? System.IO.Path.GetFullPath(Path), Source)
+        {
+            IsLibrary = IsLibrary,
+            IsVirtual = Document?.IsVirtual ?? false,
+        };
+        return this with { Document = document, Tree = new RetroSharp.Parser.RetroSharpParser().Read(document) };
     }
 }
 

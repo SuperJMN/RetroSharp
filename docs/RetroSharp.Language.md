@@ -2410,6 +2410,12 @@ normally names already-loaded APIs with `using` directives rather than declaring
 library loading in each source file; source-level `import` remains the
 explicit/transitional library-injection form.
 
+By default the files of a project share top-level declarations in the global
+namespace. A library `import` applies to the whole project. Each `using` opens
+a namespace only in its own file, including in projects with no namespace
+settings. If `main.rcs` opens `Lib.Art`, a call in `draw.rcs` still needs its
+own `using Lib.Art;` or a qualified name such as `Lib.Art.Paint()`.
+
 Projects and source-only library packages can opt into physical source
 namespaces with `rootNamespace`, `sourceRoot`, and
 `namespaceMode: "physical"`. In that mode, folder names under `sourceRoot`

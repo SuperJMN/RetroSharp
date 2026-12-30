@@ -13,15 +13,6 @@ public sealed record NamespaceSyntax(SourceFile Document, IReadOnlyList<string> 
 {
     /// <summary>The namespace as written, such as <c>Game.Level</c>; empty for a file without one.</summary>
     public string Name => string.Join(".", Path);
-
-    /// <summary>
-    /// The documents, other than <see cref="Document"/>, the file's nodes are placed in: those of the files a text that
-    /// other stages composed or rewrote comes from (<see cref="SourceTree.Locate"/>).
-    /// </summary>
-    public IReadOnlyCollection<SourceFile> Placed { get; init; } = [];
-
-    /// <summary>Every document the file's nodes are in: its own and those it places nodes in.</summary>
-    public IEnumerable<SourceFile> Documents => Placed.Prepend(Document);
 }
 
 public static class DeclarationNames
