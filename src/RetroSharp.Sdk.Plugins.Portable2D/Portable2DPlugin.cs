@@ -56,7 +56,6 @@ public static partial class Portable2DPlugin
     public const string SpriteDrawWorldOperationId = "RetroSharp.Portable2D.SpriteDrawWorld";
     public const string SpriteDrawTransformedOperationId = "RetroSharp.Portable2D.SpriteDrawTransformed";
     public const string AnimationClipResourceId = "RetroSharp.Portable2D.AnimationClip";
-    // The enum of animation.rcs whose member an Animation.Clip may lead with.
     public const string AnimationFrameOperationId = "RetroSharp.Portable2D.AnimationFrame";
     public const string AnimationFrameCapabilityId = AnimationFrameOperationId;
     public const string AnimationAdvanceOperationId = "RetroSharp.Portable2D.AnimationAdvance";

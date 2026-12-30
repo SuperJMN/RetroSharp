@@ -286,6 +286,23 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
     private static string Draw(string file) =>
         $"import RetroSharp.Portable2D; SpriteAsset Marker = Sprite.Asset(\"{file}\"); void Main() {{ Video.Init(); Sprite.Draw(Marker, 0, 0, 0); }}";
 
+    // A strip drawn with a counter shows frame 0 and then nothing, which the build cannot refuse: the counter may stay at 0.
+    [Fact]
+    public void A_picture_drawn_with_a_frame_computed_at_run_time_warns_that_it_has_only_one()
+    {
+        var directory = DirectoryWith("strip.png", TestPng.EncodeRgba(32, 8, new byte[32 * 8 * 4]));
+        TestSprite.Write(Path.Combine(directory, "still.aseprite"), 8, 8, 1, (_, _) => (255, 255, 255));
+        IEnumerable<string> Warnings(string file, string frame) =>
+            Target.Build($"import RetroSharp.Portable2D; SpriteAsset Hero = Sprite.Asset(\"{file}\"); void Main() {{ Video.Init(); u8 at = 0; while (true) {{ at = (at + 1) & 3; Sprite.Draw(Hero, 0, 0, {frame}); Video.WaitVBlank(); }} }}", directory)
+                .Warnings.Where(warning => warning.Contains("Sprite.Draw", StringComparison.Ordinal)).Select(warning => warning[warning.IndexOf("'Sprite.Draw'", StringComparison.Ordinal)..]);
+
+        Assert.Equal(
+            ["'Sprite.Draw' argument 4 is a frame computed at run time of sprite 'Hero', of which only frame 0 shows. Use frame 0, or draw the others in an Aseprite file: 'strip.png' is one still picture."],
+            Warnings("strip.png", "at"));
+        Assert.Empty(Warnings("strip.png", "0"));
+        Assert.Empty(Warnings("still.aseprite", "at"));
+    }
+
     // The shared file of Pip and a picture without tags.
     private static string PipDirectory()
     {

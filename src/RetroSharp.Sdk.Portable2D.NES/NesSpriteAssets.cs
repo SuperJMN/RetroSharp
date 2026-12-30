@@ -32,10 +32,13 @@ internal sealed class NesCompiledSpriteAsset
 
     /// <summary>
     /// Whether each frame lists pieces of its own, instead of all showing <see cref="Pieces"/>. The code of a run-time draw
-    /// has each list, so they have to save something: hardware sprites in the frame with most, or the tiles that frames cut
-    /// from lower rows share (<see cref="SpriteFrameCuts"/>).
+    /// has each list, so they have to save hardware sprites in the frame with most, as they do when frames start at
+    /// different rows (<see cref="SpriteFrameCuts"/>), whose cells are never the same.
     /// </summary>
     public required bool ListsEachFrame { get; init; }
+
+    /// <summary>The row <see cref="Pieces"/> are cut from, the same for every frame that shows some of them when all share the list.</summary>
+    public int StartRow => Frames.MaxBy(frame => frame.OwnPieces.Count)!.StartRow;
 
     /// <summary>Whether a draw of <paramref name="frame"/> writes that frame's own pieces: always when each lists its own, and for a constant frame with blank ones.</summary>
     public bool DrawsOwnPieces(SdkByteExpression frame) =>
@@ -253,7 +256,7 @@ internal static class NesSpriteAssetCompiler
             cutting,
             sharesFlippedTiles: true);
         var shared = layout.SelectMany(frame => frame.Cells).Distinct().OrderBy(cell => (cell.Layer, cell.Cell.SourceY, cell.Cell.SourceX)).ToArray();
-        var listsEachFrame = layout.Any(frame => frame.StartRow != 0) || layout.Max(frame => frame.Cells.Count) < shared.Length;
+        var listsEachFrame = layout.Max(frame => frame.Cells.Count) < shared.Length;
         var frames = new List<NesCompiledSpriteFrame>(layout.Count);
         var tileData = new List<byte>();
         foreach (var (laidOut, frameIndex) in layout.Select((frame, index) => (frame, index)))

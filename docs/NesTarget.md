@@ -886,10 +886,12 @@ from its first row, with every cell of its base layer, empty ones included.
 
 The pieces a frame lists are code of a draw whose frame is chosen at run time, so
 the art decides whether each frame lists its own (`ListsEachFrame`): when that
-takes fewer hardware sprites in the frame that needs most, or when a frame is cut
-from a lower row. Otherwise all the frames share one list, the cells that hold a
-pixel in any of them. A draw of a constant frame writes the pieces of that frame
-alone in both cases.
+takes fewer hardware sprites in the frame that needs most, as it does when frames
+start at different rows. Otherwise all the frames share one list, the cells that
+hold a pixel in any of them. A draw of a constant frame writes the pieces of that
+frame alone in both cases. The build warns about a sprite whose draws take 16 KiB
+or more of such code, which grows with its frames, its pieces and the draws in the
+program.
 
 Each metasprite piece carries its placed CHR tile index and piece-level flip
 bits, which sprite draws XOR with any draw-level `flipX`/`flipY` into OAM

@@ -84,9 +84,8 @@ void Main()
         Camera.SetPosition(cameraX, 0);
         Video.WaitVBlank();
         Camera.Apply();
-        u8 frame = 0;
         bool flipX = false;
-        Sprite.Draw(MarkerSprite, Marker.ScreenX, Marker.ScreenY, frame, flipX, 0);
+        Sprite.Draw(MarkerSprite, Marker.ScreenX, Marker.ScreenY, 0, flipX, 0);
 
         Input.Poll();
         if (Input.IsDown(Button.Right))

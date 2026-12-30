@@ -20,4 +20,16 @@ public sealed class GameBoySpriteAssetCompilerTests
         Assert.Equal(0x80, asset.TileData[0]);
         Assert.All(asset.TileData.Skip(1), value => Assert.Equal(0, value));
     }
+
+    // A paged asset stores its list once for each buffer when every frame shows its pieces at the same places.
+    [Theory]
+    [InlineData(8, true)]
+    [InlineData(0, false)]
+    public void Frames_share_their_places_when_their_pixels_fill_the_same_cells(int secondFrameX, bool shares)
+    {
+        var path = Path.Combine(Directory.CreateTempSubdirectory("RetroSharp.SharedPlaces-").FullName, "hero.aseprite");
+        TestSprite.Write(path, 16, 16, 2, (x, y) => (x % 16) / 8 * 8 == (x < 16 ? 8 : secondFrameX) ? (255, 255, 255) : null);
+
+        Assert.Equal(shares, GameBoySpriteAssetCompiler.Compile(AsepriteFile.Read(path).Sheet("hero", "Hero")).SharesPlaces);
+    }
 }

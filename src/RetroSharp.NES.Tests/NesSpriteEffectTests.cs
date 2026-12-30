@@ -364,7 +364,8 @@ public sealed class NesSpriteEffectTests : SpriteEffectTests
 
     private static (int X, int Y, int Tile) Key(Shown piece) => (piece.X, piece.Y, piece.Tile);
 
-    // A copy of the managed game's hero beside an 8x8 ship whose four colors need two palettes, and the ship again in two frames that lie at different cells, so each lists its own pieces.
+    // A copy of the managed game's hero beside an 8x8 ship whose four colors need two palettes,
+    // and the ship again in two frames that lie at different cells, so each lists its own pieces.
     private static string ShipDirectory()
     {
         var directory = Directory.CreateTempSubdirectory("RetroSharp.NES.Tests.").FullName;

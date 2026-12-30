@@ -1626,7 +1626,9 @@ more and is transparent otherwise, and a color looks the same in every frame.
 An empty part of a frame takes no hardware sprite: the build looks at the pixels,
 whether the art is a PNG or an Aseprite file. A draw whose frame is chosen at run
 time reserves those of the frame that needs most, which is what the target's
-budgets count. Mega Drive instead covers the whole canvas with rectangles of up to
+budgets count. On the NES those draws have code for each frame when the frames
+fill different parts, so drawing a sprite of many frames from one place keeps the
+program small ([NES sprites](NesTarget.md)). Mega Drive instead covers the whole canvas with rectangles of up to
 32x32, the same ones in every frame.
 
 A drawing that only moves down or up between frames, such as an idle bob or a

@@ -497,6 +497,7 @@ The implementation uses these message shapes:
 | Invalid palette limit | `Sprite asset 'PlayerRun' maxPaletteSlots must be 1 or 2; got 3.` |
 | Another kind of file | `Game Boy sprite asset 'player.gif' must be an .aseprite file, or a .png file for one still picture.` |
 | Another frame of a PNG (at the draw) | `… Use frame 0, or draw the others in an Aseprite file: 'player.png' is one still picture.` |
+| Frame of a PNG computed at run time (a warning at the draw) | `… is a frame computed at run time of sprite 'PlayerRun', of which only frame 0 shows. Use frame 0, or draw the others in an Aseprite file: 'player.png' is one still picture.` |
 | Clip of a PNG | `Animation clip 'Run': 'player.png' has no tags; name the animation 'run' with a tag of an Aseprite file.` |
 | Broken Aseprite file (in the file) | `'player.aseprite' is not a whole Aseprite file: save it again from Aseprite.` |
 | Unsupported Aseprite feature (in the file) | `'player.aseprite': layer 'glow' has a blend mode other than Normal; set it to Normal, or merge the layer down.` |

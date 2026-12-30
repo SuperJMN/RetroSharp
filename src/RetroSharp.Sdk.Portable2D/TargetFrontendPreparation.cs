@@ -669,6 +669,9 @@ internal static class TargetFrontendPreparation
                 .. analyses.Warnings,
                 .. authoredProgram.Warnings,
                 .. staticSetupPlan.RuntimeFillWarnings,
+                .. SpriteDrawPlan.StillPictureWarnings(
+                    reachableOperations,
+                    staticSetupPlan.TypedResources.OfType<SdkPluginSpriteAssetResourceDeclaration>().ToDictionary(sprite => sprite.Handle.Symbol, sprite => sprite.Descriptor, StringComparer.Ordinal)),
                 // Once a print: the arms of a font's selector chain are prints of one call.
                 .. SdkTextPrints.ClipWarnings([.. staticSetupPlan.LegacySteps, .. staticSetupPlan.RuntimePrints], options.Capabilities.ScreenTiles, targetIntrinsics.TargetName)
                     .Concat(SdkKeptCells.FrameWarnings(staticSetupPlan.RuntimePrints, options.Capabilities.ScreenTiles, options.Capabilities.TilemapQueueCapacity, targetIntrinsics.TargetName))

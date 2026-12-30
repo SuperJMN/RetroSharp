@@ -83,12 +83,27 @@ public sealed record SpriteDrawPlan(
         return Flips(draw).Max(flip => frames.Max(index => art.FramePieces(flip)[index]));
     }
 
+    /// <summary>
+    /// The warning for each of <paramref name="draws"/> that computes the frame of a PNG, one still picture, at run time,
+    /// as a strip of frames in one would be drawn: a constant frame past it is an error.
+    /// </summary>
+    internal static IEnumerable<Diagnostic> StillPictureWarnings(
+        IEnumerable<SpriteDraw> draws, IReadOnlyDictionary<string, SdkPluginSpriteAssetDescriptor> sprites) =>
+        draws
+            .Where(draw => draw.Frame is not SdkByteExpression.Constant && IsStillPicture(sprites[draw.SpriteId].DeclaredPath))
+            .Select(draw => Diagnostics.Warning(
+                draw.FrameArgument.Span,
+                DiagnosticCodes.AssetLimitation,
+                $"{draw.FrameArgument} is a frame computed at run time of sprite '{sprites[draw.SpriteId].DisplayName}', of which only frame 0 shows. Use frame 0, or draw the others in {MoreFrames(sprites[draw.SpriteId].DeclaredPath)}."))
+            .Distinct();
+
+    private static bool IsStillPicture(string path) =>
+        !Path.GetExtension(path).Equals(PlatformAssetPathResolver.AsepriteExtension, StringComparison.OrdinalIgnoreCase);
+
     private static string MoreFrames(string path)
     {
         var file = $"'{Path.GetFileName(path)}'";
-        return Path.GetExtension(path).Equals(PlatformAssetPathResolver.AsepriteExtension, StringComparison.OrdinalIgnoreCase)
-            ? file
-            : $"an Aseprite file: {file} is one still picture";
+        return IsStillPicture(path) ? $"an Aseprite file: {file} is one still picture" : file;
     }
 
     internal static CompilerDiagnosticException OverflowError(

@@ -87,6 +87,79 @@ public sealed class NesSdkSpriteLoweringTests : SdkSpriteLoweringTests
         Assert.Equal(cells[..2].Select(cell => cell with { X = 80, Y = cell.Y + 1 }), cells[2..]);
     }
 
+    // Every frame of the art starts at its fourth row, so all show one list cut from there. Near the top of the screen each
+    // form of draw places the narrow frame alike, a line lower only where cells cut from its first row would start on the
+    // line that the PPU draws no sprite on.
+    [Fact]
+    public void Every_form_of_draw_places_a_frame_cut_from_a_lower_row_alike_at_the_top_of_the_screen()
+    {
+        string[] Lower(string row) => [.. Enumerable.Range(0, 16).Select(y => y is >= 3 and < 11 ? row : new string('0', 16))];
+        var run = Target.Run(
+            """
+            import RetroSharp.Portable2D;
+            SpriteAsset Hero = Sprite.Asset("hero.aseprite");
+            void Main() {
+                Video.Init();
+                i16 y = -3;
+                u8 narrow = 1;
+                while (true) {
+                    Video.WaitVBlank();
+                    Sprite.Draw(Hero, 40, y, narrow);
+                    Sprite.Draw(Hero, 80, y, narrow);
+                    Sprite.DrawTransformed(Hero, 120, y, narrow, false, false);
+                    Sprite.Draw(Hero, 160, y, 1);
+                    y = y == 2 ? -2 : y + 1;
+                }
+            }
+            """,
+            NesTestAssets.WriteSprite("hero.aseprite", Tones, [Lower("1111111111111111"), Lower("1111111100000000")]));
+        run.RunFrames(10);
+
+        var shown = Enumerable.Range(11, 5).Select(frame =>
+        {
+            run.RunFrames(frame);
+            return run.ShownSprites.Where(cell => cell.X % 40 == 0).Select(cell => (cell.X, cell.Y)).ToArray();
+        }).ToArray();
+        Assert.All(shown, cells => Assert.Equal([40, 80, 120, 160], cells.Where(cell => cell.Y == cells[0].Y).Select(cell => cell.X)));
+        Assert.Equal([1, 2, 4, 4, 5], shown.Select(cells => cells[0].Y).Order());
+    }
+
+    // Frames that fill different cells list their own pieces, which a draw of a run-time frame repeats as code.
+    [Theory]
+    [InlineData(4, 0)]
+    [InlineData(24, 1)]
+    public void A_sprite_whose_frames_take_much_code_to_draw_warns_and_says_what_costs_less(int frameCount, int warnings)
+    {
+        string[] WithoutCell(int cell) => [.. Enumerable.Range(0, 32).Select(y =>
+            string.Concat(Enumerable.Range(0, 32).Select(x => (y / 8 * 4) + (x / 8) == cell % 16 ? '0' : '1')))];
+        var build = ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(
+            """
+            import RetroSharp.Portable2D;
+            SpriteAsset Hero = Sprite.Asset("hero.aseprite");
+            void Main() {
+                Video.Init();
+                i16 x = 40;
+                u8 frame = 0;
+                bool left = false;
+                while (true) {
+                    Video.WaitVBlank();
+                    Sprite.Draw(Hero, x, 40, frame, left);
+                    frame = (frame + 1) & 3;
+                    left = !left;
+                }
+            }
+            """,
+            NesTestAssets.WriteSprite("hero.aseprite", Tones, [.. Enumerable.Range(0, frameCount).Select(WithoutCell)]));
+
+        var costs = build.Report.AssetWarnings.Where(warning => warning.Code == DiagnosticCodes.CostlyConstruct).Select(warning => warning.Message).ToArray();
+        Assert.Equal(warnings, costs.Length);
+        Assert.All(costs, warning =>
+        {
+            Assert.Contains("NES sprite asset 'Hero' takes ", warning, StringComparison.Ordinal);
+            Assert.Contains("its 24 frames, which differ. Draw it from one place", warning, StringComparison.Ordinal);
+        });
+    }
+
     // A draw names a frame with a byte, so it shows the 256th and never those past it, whether all frames show the same
     // pieces or each lists its own.
     [Theory]
