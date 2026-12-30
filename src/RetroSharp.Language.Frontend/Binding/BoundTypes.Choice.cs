@@ -4,10 +4,9 @@ namespace RetroSharp.Language.Frontend;
 /// <summary>
 /// The function a call names among the declarations it may name, as Roslyn's overload resolution over the candidates its
 /// member lookup gives, by the one applicability rule (<see cref="ArgumentTypes{T}"/>). Each declaration is a candidate
-/// of its own: those of the symbol the walk names; else, on the implicit receiver, those of its first lookup tier;
-/// else those of the group that take no receiver, with the members of the first lookup tier that names the call through
-/// the value it passes first (<see cref="Tiers"/>), or a lone receiver function if that lookup finds none.
-/// Lookup excludes declarations written for another instance of the value's generic type.
+/// of its own. Each target keeps the first tier of members available to it and, in function syntax, the ordinary
+/// helpers in scope. Where that tier is empty, receiver functions in scope can take a conversion of the first
+/// argument. Lookup excludes declarations written for another instance of the value's generic type.
 /// A build keeps the declarations naming no target and those of its own
 /// target, and chooses among those, so the bind chooses once for each target a candidate is written for and once for
 /// every other target. One candidate is the choice, also one that does not take the arguments, as Roslyn keeps an
@@ -222,67 +221,38 @@ internal sealed partial class BoundTypes
         }
 
         var site = new CallSite(this, call, receiver);
-        var passes = TargetsOf(site, called).Append<string?>(null)
-            .Select(target => (Target: target, Candidates: Candidates(site, called, declaration => declaration is not FunctionSyntax function || function.IsKeptFor(target))))
+        // A bare call on the implicit receiver uses its member name, as a call on an explicit value does.
+        // Through a first argument the name is the one namespace composition gave the function.
+        var tiers = site.Through is { } type
+            ? MemberTiers(TypeIdentity.Of(type), site.Self is null ? called : (called.Name, true))
+                .Select(tier => tier.Where(ForReceiver).ToList()).Where(tier => tier.Count != 0).ToList()
+            : [];
+        var functions = binding.LookupGroupOf(call).Where(symbol => symbol.Kind == NameSymbolKind.Function)
+            .SelectMany(symbol => symbol.Declarations).Select(declaration => declaration.Node)
+            .OfType<FunctionSyntax>().Where(ForReceiver).ToList();
+
+        // Discover targets from declarations before any tier can hide another or affect another target's pass.
+        var targets = functions.Concat(tiers.SelectMany(tier => tier).OfType<FunctionSyntax>())
+            .Select(function => function.VariantTarget()).OfType<string>().Distinct().Append<string?>(null);
+        var passes = targets.Select(target => (Target: target, Candidates: Candidates(target)))
             .Where(pass => pass.Candidates.Count != 0)
             .Select(pass => Pick(site, pass.Target, pass.Candidates))
             .ToList();
         return new Choice(site, passes.Select(pass => pass.Chosen).OfType<Syntax>().Distinct().ToList(), passes);
-    }
 
-    // The targets a variant among the call's candidates is written for: each next one in the first tier that holds a
-    // variant for a target not found yet, as a tier hides what follows it only from the targets it keeps members for.
-    private List<string> TargetsOf(CallSite site, (string Name, bool ReceiverSyntax) called)
-    {
-        var targets = new List<string>();
-        while (Candidates(site, called, declaration => declaration is FunctionSyntax function && function.VariantTarget() is { } target && !targets.Contains(target))
-                   .Select(declaration => ((FunctionSyntax)declaration).VariantTarget()).FirstOrDefault() is { } found)
+        bool ForReceiver(Syntax declaration) => site.Through is not { } value || !ForAnotherInstance(declaration, value);
+
+        IReadOnlyList<Syntax> Candidates(string? target)
         {
-            targets.Add(found);
+            bool Kept(Syntax declaration) => declaration is not FunctionSyntax function || function.IsKeptFor(target);
+
+            var members = FirstTier(tiers, Kept);
+            // With a named first argument or a namespace qualifier there is no receiver value to look up
+            // through. With no member on the value, a receiver function can take a conversion to its type.
+            // Instance methods come only from the value's tier. Ordinary helpers compete with that tier.
+            return functions.Where(function => Kept(function) && (members.Count == 0 || !TakesReceiver(function)))
+                .Concat(members).ToList();
         }
-
-        return targets;
-    }
-
-    // The declarations a call may name among those a target keeps, each once, but a receiver function written for another
-    // instance of the generic type of the value the call passes first. The receiver tier finds it by the type's identity,
-    // which has no type arguments (Conformance.ReceiverFunctions), but it does not take the value: the build looks a
-    // receiver function up by its receiver's type, arguments included (ReceiverMethodIdentity), as C# applies an
-    // extension method only to a value its 'this' parameter takes.
-    private IReadOnlyList<Syntax> Candidates(CallSite site, (string Name, bool ReceiverSyntax) called, Func<Syntax, bool> keeps) =>
-        Named(site, called, keeps).Where(declaration => site.Through is not { } value || !ForAnotherInstance(declaration, value)).ToList();
-
-    // A call on the implicit receiver is looked up through the receiver's type, as one through a value of it is, by its
-    // member name: under a substitution of an interface body's receiver, the member of the type that takes the body; for
-    // a target a member is written for another target only, the body the type takes on this one. A bare call whose first
-    // argument is named passes no value to look up through: its group's receiver functions are candidates beside its
-    // other functions, each taking its receiver by its 'this' parameter's name (Taken).
-    private IEnumerable<Syntax> Named(CallSite site, (string Name, bool ReceiverSyntax) called, Func<Syntax, bool> keeps)
-    {
-        if (site.Self is { } self)
-        {
-            return FirstTier(TypeIdentity.Of(self), (called.Name, true), keeps);
-        }
-
-        if (binding.SymbolOf(site.Node) is { } named)
-        {
-            return Callable(named).Where(keeps);
-        }
-
-        var symbols = binding.LookupGroupOf(site.Node);
-        var group = symbols.SelectMany(Callable).Where(keeps);
-        var members = site.Through is { } type ? FirstTier(TypeIdentity.Of(type), called, keeps) : [];
-        // A lone receiver function can take a conversion, such as a value of a union case to the union,
-        // or explain why the call fails. Keep it when the first argument offers no member of its own.
-        if (members.Count == 0 && symbols.Count == 1)
-        {
-            return group;
-        }
-
-        // A namespace-qualified call also passes a receiver function's 'this' in its ordinary argument list.
-        var inArguments = site.Node is QualifiedCallSyntax || site.Node is FunctionCall bare && bare.Parameters.FirstOrDefault() is NamedArgumentSyntax;
-        return group.Where(declaration => !TakesReceiver(declaration) || inArguments && declaration is FunctionSyntax function && function.Parameters.FirstOrDefault() is { IsReceiver: true })
-            .Concat(members).Distinct();
     }
 
     // A receiver function that is not generic whose receiver is of the value's generic type, with other arguments.
@@ -291,16 +261,12 @@ internal sealed partial class BoundTypes
         && function.Parameters.FirstOrDefault() is { IsReceiver: true, WrittenType: { } self } && Written(self) is var receiver
         && TypeIdentity.Of(receiver) == TypeIdentity.Of(value) && !receiver.Equals(value);
 
-    // The functions and interface members a symbol declares.
-    private static IEnumerable<Syntax> Callable(NameSymbol symbol) =>
-        symbol.Declarations.Select(declaration => declaration.Node).Where(node => node is FunctionSyntax or InterfaceMethodSyntax);
+    // Members of the given name, in the order lookup reads the tiers after the fields.
+    private IEnumerable<IEnumerable<Syntax>> MemberTiers(TypeIdentity type, (string Name, bool ReceiverSyntax) called) =>
+        Tiers(type).Skip(1).Select(tier => tier.Where(member => Names(member, called)).Select(member => member.Node));
 
-    // Every member of the first tier after the fields that names the call, among the declarations keeps keeps: several
-    // that one tier gives are all there, and no later tier is read past them.
-    private IReadOnlyList<Syntax> FirstTier(TypeIdentity type, (string Name, bool ReceiverSyntax) called, Func<Syntax, bool> keeps) =>
-        Tiers(type).Skip(1)
-            .Select(tier => tier.Where(member => Names(member, called) && keeps(member.Node)).Select(member => member.Node).ToList())
-            .FirstOrDefault(found => found.Count != 0) ?? [];
+    private static IReadOnlyList<Syntax> FirstTier(IEnumerable<IEnumerable<Syntax>> tiers, Func<Syntax, bool> keeps) =>
+        tiers.Select(tier => tier.Where(keeps).ToList()).FirstOrDefault(found => found.Count != 0) ?? [];
 
     // A pass's choice: the one candidate, or of several the one that applies best (the type's summary); else why none.
     // When exactOnly is true (interpolated text sink Value hole resolution), a single candidate is still judged and only

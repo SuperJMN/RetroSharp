@@ -2786,8 +2786,12 @@ Iteration 12 adds source ergonomics only when the lowering remains static and pr
   is the usual error); a receiver method with type parameters of its own, such
   as `void Set<T>(bool value, T kind)`, takes its other arguments by the same
   rule. Called as a function, it takes its receiver by its `this` parameter's
-  name like any other argument, so `Move(dx: 1, actor: hero)` runs on `hero`;
-  a struct's method, which names no receiver parameter, takes it only first.
+  name like any other argument, so `Move(dx: 1, actor: hero)` runs on `hero`.
+  In function syntax, if the first value has no member of that name, a receiver
+  function in scope can take a conversion of the value. For example, given
+  `union Either(Hero, Lamp)` and `void Draw(this Either item)`, `Draw(hero)`
+  builds an `Either` for the parameter as an ordinary function call would.
+  A struct's method, which names no receiver parameter, takes it only first.
   Receiver syntax, and a call inside a struct's method of another method of
   that struct (its receiver implicit), always selects the receiver method, and a
   call whose arguments it does not take is an error even beside a top-level

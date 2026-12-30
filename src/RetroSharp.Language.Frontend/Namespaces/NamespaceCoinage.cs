@@ -279,8 +279,8 @@ public sealed class NamespaceCoinage
         }
 
         private string? CoinedName(Syntax node) =>
-            binding.SymbolOf(node) is { } symbol ? CoinedName([symbol])
-            : binding.LookupGroupOf(node) is { Count: > 0 } group ? CoinedName(group)
+            binding.LookupGroupOf(node) is { Count: > 0 } group ? CoinedName(group)
+            : binding.SymbolOf(node) is { } symbol ? CoinedName([symbol])
             : null;
 
         private bool IsNamespace(Syntax node) => binding.SymbolOf(node) is NamespaceSymbol;

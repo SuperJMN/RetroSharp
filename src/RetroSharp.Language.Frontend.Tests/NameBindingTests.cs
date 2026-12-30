@@ -1397,6 +1397,32 @@ public sealed class NameBindingTests
         bound.FunctionAt(file, "Hit()").Should().Equal(Bound.Span(file, "Hit<T>"));
     }
 
+    // The value converts to the receiver's union. The result then chooses an overload in the next call,
+    // even when a different target takes the first call by a different signature.
+    [Theory]
+    [InlineData("u8", "")]
+    [InlineData("i16", "")]
+    [InlineData("i16", "u8 Zig(this Lamp l, u8 x) => 3;")]
+    public void A_receiver_conversion_chooses_among_the_builds_functions(string otherType, string other)
+    {
+        var file = new SourceFile("game.rcs", $$"""
+            struct Hero { u8 hp; }
+            struct Lamp { u8 x; }
+            union Either(Hero, Lamp);
+            [target("gb")] u8 Zig(this Either u, u8 x) => 1;
+            [target("nes")] u8 Zig(this Either u, {{otherType}} x) => 2;
+            {{other}}
+            void Inspect<T>(T hero, u8 x) { }
+            void Inspect<T>(T hero, i16 x) { }
+            void Main() { Hero h; let z = Zig(h, 1); Inspect(h, z); }
+            """);
+        var bound = Bound.Of(file);
+
+        bound.FunctionAt(file, "Zig(h, 1)", "gb").Should().Be(Bound.Span(file, "Zig(this Either"));
+        bound.FunctionAt(file, "Zig(h, 1)", "nes").Should().Be(Bound.Span(file, "Zig(this Either", occurrence: 1));
+        bound.ReferencesOf(bound.SymbolAt(file, "Inspect<T>(T hero, u8")).Should().Equal(Bound.Span(file, "Inspect(h, z)"));
+    }
+
     // Members of one name that several interfaces a union conforms to declare are one member, which the first in
     // conformance order stands for when none writes a body: a call through the union names it.
     [Fact]

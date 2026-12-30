@@ -8,7 +8,7 @@ namespace RetroSharp.Language.Frontend;
 internal sealed partial class NameBinder
 {
     // The walk looked up method groups by name. With parameter types bound, each overload can now be declared
-    // once, including all its [target] variants. A call to a group of several leaves the choice to BoundTypes.
+    // once, including all its [target] variants. BoundTypes chooses among the declarations each target keeps.
     private void BindOverloads(ProgramSyntax program, NameBinding binding)
     {
         var signatures = EqualityComparer<FunctionSyntax>.Create(
@@ -31,14 +31,13 @@ internal sealed partial class NameBinder
             Bind(group.Select(member => (FunctionSyntax)member.Node), declarations => new StaticMethodSymbol(group.Key, declarations));
         }
 
-        // Even a lone method on the implicit receiver can leave another target an interface body.
-        // A lone receiver function also leaves lookup through the first argument to do: its type can
-        // offer another member, such as the requirement of an interface.
+        // A call through a value or the implicit receiver uses only its receiver's lookup. Other calls
+        // take a lexical group as well, even a group of one. Only pipeline names have no declaration to choose.
         foreach (var call in calls.Where(call => !call.ReceiverApart))
         {
-            if (call.Group?.Symbols is [var one] && !one.Declarations.Any(declaration => binding.TakesReceiver(declaration.Node)))
+            if (call.Group?.Symbols is [{ Declarations.Count: 0 } generated])
             {
-                symbols[call.Call] = one;
+                symbols[call.Call] = generated;
             }
             else if (call.Group is { } group)
             {

@@ -1871,11 +1871,11 @@ public sealed class NameBinding
         TypeParametersOf(generic).All(substitution.ContainsKey) ? TypeParametersOf(generic).Select(parameter => substitution[parameter]).ToList() : null;
 
     /// <summary>
-    /// What the node names, or the symbol it declares. A bare call through the implicit receiver names the
-    /// member all targets choose. Explicit value members and calls to overload groups use <see cref="MemberOf"/>.
+    /// What the node names, or the symbol it declares. A call names the overload all targets choose.
+    /// Explicit value members use <see cref="MemberOf"/>.
     /// </summary>
     public NameSymbol? SymbolOf(Syntax node) =>
-        DirectSymbolOf(node) ?? (IsOnReceiver(node) ? MemberOf(node) : null);
+        DirectSymbolOf(node) ?? (IsOnReceiver(node) || candidates.ContainsKey(node) ? MemberOf(node) : null);
 
     internal NameSymbol? DirectSymbolOf(Syntax node) => references.GetValueOrDefault(node) ?? declared.GetValueOrDefault(node);
 
@@ -1898,9 +1898,8 @@ public sealed class NameBinding
 
     /// <summary>
     /// The member a node reaches through a value, which the walk leaves to the value's type: the field of <c>p.x</c> or
-    /// <c>items[i].x</c>, and the method of a call on a value (<c>a.M()</c>, <c>items[i].M()</c>) or of a call the walk
-    /// names no function for because several share its name, by its first argument (<c>Move(actor, 3)</c>) or the
-    /// implicit receiver. A field is looked up after the walk, as
+    /// <c>items[i].x</c>, and the method of a call on a value (<c>a.M()</c>, <c>items[i].M()</c>), through the first
+    /// argument (<c>Move(actor, 3)</c>) or the implicit receiver. A field is looked up after the walk, as
     /// Roslyn's member lookup is, in the declaration of the type the rule gives the value
     /// (<see cref="TypeOf(ExpressionSyntax)"/>); a method is the symbol of the declarations the call names on every target
     /// (<see cref="FunctionOf(Syntax)"/>), when each names one and they are one symbol. Null where it names no one member. Class

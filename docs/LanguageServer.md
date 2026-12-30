@@ -250,10 +250,12 @@ with every declaration of the function the bind names, or of each function a
 call may name when several share its name. For `player.Show(` and `Show(player,`
 it includes the overloads available on the player's type. For example, passing
 an interface value first offers its member even when only one receiver function
-is in scope. Before the receiver is known, `Show(` offers the functions in scope.
+is in scope. Lookup considers each target separately. In function syntax the
+server includes ordinary helpers and, when the value offers no such member,
+receiver functions that can take the first argument by conversion. Before the
+receiver is known, `Show(` offers the functions in scope.
 Signature help marks the parameter the current argument fills, or the one a
-named argument such as `y:` names, and activates
-the overload chosen by the bind. When the call is incomplete or ambiguous,
+named argument such as `y:` names, and activates the overload chosen by the bind. When the call is incomplete or ambiguous,
 it falls back to the first overload with that parameter. A value written before the
 parentheses, as in `player.Hurt(` or `actors[i].Move(`, fills the receiver or
 the first parameter, so that parameter is not listed; in `Move(actor, 3)` the
