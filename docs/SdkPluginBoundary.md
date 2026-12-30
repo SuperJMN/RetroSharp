@@ -237,14 +237,18 @@ reads, on the merged program as written, for the build's target:
   and whether a member is `IsStatic`, a field or variable `IsArray` (with `ArrayLength` when its length
   is a compile-time constant integer), a `union` type's authored `CaseTypes` in declaration order,
   a function `IsExtensionPoint`, and a top-level variable the `Arguments` its declaration passes its
-  factory, as `Hero` and `"walk"` for `Animation.Clip(Hero, "walk")`. A type
-  (`SdkPluginTypeReference`) has its type arguments, a constant one by its value with no symbol,
-  such as the `4` of `ActorSlots<Enemy, 4>`, or of `ActorSlots<Enemy, MaxEnemies>` where the program
-  declares `MaxEnemies` as `4`; a constant of the target keeps its symbol. Each overload has its
+  factory, as `Hero` and `"walk"` for `Animation.Clip(Hero, "walk")`. Each overload has its
   own symbol. Its `[target]` variants share that symbol and the view shows the parameters and
   body for the build's target. `View.Find` gives the declarations of a
   namespace-qualified name, such as `RetroSharp.Portable2D.Screen.Play`; an analyzer recognizes a
   call by that symbol, so an author's own `Screen.Play` in another namespace is not the SDK's.
+- **Types.** Each view gives one `SdkPluginTypeReference` per resolved type, including its type
+  arguments. Compare references from the same view with `ReferenceEquals` across declarations,
+  union cases, call arguments and runs. An alias gives its target's reference. For example,
+  `ActorSlots<Enemy, MaxEnemies>` and `ActorSlots<Enemy, 4>` share a reference when the program
+  declares `MaxEnemies` as `4`. A constant argument gives its value with no symbol when known.
+  Each implicit type parameter has its own reference, distinct from its interface and from the
+  other parameters of that interface.
 - **Lookup.** `View.RunsNamed(type, name)` gives the runs a call `value.name(...)` through a value
   of the type enters, by the language's own lookup: the type's method (a struct's method or a
   struct's receiver function, with a receiver function over a type parameter whose constraints

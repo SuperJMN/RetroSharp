@@ -112,7 +112,7 @@ internal sealed class Portable2DSpawns
                 reporter.Report(edge.Call.Span, $"Call {edge.Callee.Function.Name} on an ActorSlots pool with a known actor type and capacity.");
                 continue;
             }
-            var group = groups.FirstOrDefault(each => each.Is(element, capacity));
+            var group = groups.FirstOrDefault(each => ReferenceEquals(each.Element, element) && ReferenceEquals(each.Capacity, capacity));
             if (group is null)
                 groups.Add(group = new Group(groups.Count, element, capacity));
             group.Calls.Add(edge);
@@ -559,10 +559,6 @@ internal sealed class Portable2DSpawns
 
         // The capacity's value, a literal or a named constant; null when it is neither.
         public int? Slots => Value(Capacity);
-
-        // The same element type, and the same capacity, a literal or a named constant compared by value.
-        public bool Is(SdkPluginTypeReference other, SdkPluginTypeReference otherCapacity) =>
-            Portable2DTypes.Same(Element, other) && (Value(Capacity) is { } value ? value == Value(otherCapacity) : Portable2DTypes.Same(Capacity, otherCapacity));
 
         private static int? Value(SdkPluginTypeReference capacity) =>
             int.TryParse(capacity.Name, NumberStyles.Integer, CultureInfo.InvariantCulture, out var literal) ? literal

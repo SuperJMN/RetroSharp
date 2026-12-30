@@ -497,6 +497,7 @@ public sealed class SdkPluginProgramViewTests : IDisposable
             struct Loud : ITick { u8 hp; u8 Tick() { return hp + 1; } }
             inline void Both(ITick a, ITick b) { a.Tick(); b.Tick(); }
             inline void Forward(ITick item) { Both(item, item); }
+            inline void Relay(ITick a, ITick b) { Forward(a); Forward(a); Forward(b); }
             inline void Once(ITick a) { }
             interface IPair { u8 One(); u8 Twice() { return One() + One(); } }
             struct Calm : IPair { u8 One() { return 1; } }
@@ -543,6 +544,18 @@ public sealed class SdkPluginProgramViewTests : IDisposable
         Assert.Equal([loudTick, loudTick], RunCalls(boths[1]).Select(call => call.Target));
         var ticks = calls.Where(call => call.Target?.Container?.Name == "ITick").ToList();
         Assert.Equal(ticks.Select(call => call.Target), RunCalls(view.Run(both, forwarded.TypeArguments!)).Select(call => call.Target));
+
+        var relay = view.Run(Assert.Single(view.Find("Relay")), []);
+        var relayed = RunCalls(relay).Select(call => Assert.Single(call.TypeArguments!)).ToArray();
+        Assert.Same(relayed[0], relayed[1]);
+        Assert.NotSame(relayed[0], relayed[2]);
+        Assert.NotSame(relayed[0], forward.Parameters[0].Type);
+        foreach (var argument in relayed)
+        {
+            var entered = view.Run(forward, [argument]);
+            Assert.Same(argument, Assert.Single(entered.TypeArguments));
+            Assert.All(Assert.Single(RunCalls(entered)).TypeArguments!, given => Assert.Same(argument, given));
+        }
     }
 
     // From Main, a call through an interface-typed parameter runs what its argument's type runs, and only that: a struct's
@@ -599,13 +612,15 @@ public sealed class SdkPluginProgramViewTests : IDisposable
             union Pair(Box<Fader>, Box<Calm>) : IStep;
             struct Slots<T, const N> { T items[N]; }
             const u8 Two = 2;
+            type PairOfFaders = Slots<Fader, Two>;
             void Count<T, const N>(ref Slots<T, N> slots) { if (N > 1) { Fade(); } else { Hush(); } }
             static class World
             {
                 static Pair pair;
                 static Slots<Fader, 2> a;
                 static Slots<Fader, 0x02> b;
-                static Slots<Fader, Two> c;
+                static PairOfFaders c;
+                static Slots<Fader, 3> other;
             }
             void Main()
             {
@@ -629,6 +644,22 @@ public sealed class SdkPluginProgramViewTests : IDisposable
         Assert.Equal(["Fader", "Calm"], steps.Select(run => Assert.Single(run.TypeArguments).Name));
         Assert.Equal([[fade], [hush]], steps.Select(run => run.Calls.SelectMany(call => call.Runs).SelectMany(Callees).ToArray()));
         var count = Assert.Single(runs, run => run.Function == Assert.Single(view.Find("Count")));
+        var slots = Assert.Single(view.Find("World.c")).Type!;
+        Assert.Same(slots, Assert.Single(view.Find("World.a")).Type);
+        Assert.NotSame(slots, Assert.Single(view.Find("World.other")).Type);
+        Assert.Same(count, view.Run(count.Function, slots.Arguments));
+        var counts = RunCalls(view.Main!).Where(call => call.Target == count.Function).ToList();
+        Assert.Equal(3, counts.Count);
+        foreach (var call in counts)
+        {
+            Assert.Same(slots, Assert.Single(call.Arguments).Type);
+            Assert.Same(slots.Arguments[0], call.TypeArguments![0]);
+            Assert.Same(slots.Arguments[1], call.TypeArguments[1]);
+        }
+        var cases = Assert.Single(view.Find("Pair")).CaseTypes;
+        Assert.NotSame(cases[0], cases[1]);
+        Assert.Same(slots.Arguments[0], Assert.Single(cases[0].Arguments));
+        Assert.Same(slots.Arguments[0], Assert.Single(steps[0].TypeArguments));
         Assert.Equal([true, false], Flatten(count.Body!).Where(flow => flow.Call?.Target == fade || flow.Call?.Target == hush).Select(flow => flow.IsReachable));
 
         const string grows = """
@@ -959,6 +990,38 @@ public sealed class SdkPluginProgramViewTests : IDisposable
         Assert.Equal(offset, Assert.Single(CallOf("Screen.Scroll").Target!.Parameters).Type!.Name);
         Assert.Equal(runs, Named(CallOf("IStep.Step").Runs));
         CallOf(hit);
+    }
+
+    // Generated trigger and spawn calls enter the same specialization as calls through the corresponding value.
+    [Fact]
+    public void Generic_handlers_take_the_same_receiver_type_through_lookup_calls_and_explicit_runs()
+    {
+        var source = ManualMain("Use();") + """
+
+            struct Player { u8 hp; }
+            interface IPlaced { void Place(); void Spawn(i16 x, i16 y) { Place(); } }
+            struct Door : IPlaced { u8 n; void Place() { n += 1; } }
+            void OnEnter<T>(this T self, ref Player player) where T : IPlaced { self.Place(); }
+            void Use() { Door door; Player player; door.OnEnter(ref player); door.Spawn(1, 2); }
+            """;
+        var view = Capture(("main.rcs", source));
+        var place = Assert.Single(view.Find("Game.Door.Place"));
+        var door = place.Parameters[0].Type!;
+        var use = view.Run(Assert.Single(view.Find("Game.Use")), []);
+        Assert.Equal(["OnEnter", "Spawn"], RunCalls(use).Select(call => call.Target!.Name));
+        foreach (var call in use.Calls)
+        {
+            var handler = Assert.Single(view.RunsNamed(door.Symbol!, call.Node.Call!.Target!.Name));
+            Assert.Same(door, Assert.Single(handler.TypeArguments));
+            Assert.Same(door, Assert.Single(call.Node.Call.TypeArguments!));
+            Assert.Same(handler, Assert.Single(call.Runs));
+            Assert.Same(handler, view.Run(handler.Function, [door]));
+            Assert.Same(place, Assert.Single(Callees(handler)));
+        }
+
+        var other = Capture(("main.rcs", source));
+        var foreign = Assert.Single(other.Find("Game.Door.Place")).Parameters[0].Type!;
+        Assert.Throws<SdkPluginContractException>(() => view.Run(Assert.Single(view.Find("Game.OnEnter")), [foreign]));
     }
 
     // A body a type takes from an interface runs once per conforming type, its receiver of that type: its receiver is an

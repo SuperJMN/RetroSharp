@@ -1,6 +1,5 @@
 namespace RetroSharp.Sdk;
 
-using System.Runtime.CompilerServices;
 using RetroSharp.Core;
 using RetroSharp.Language.Frontend;
 using RetroSharp.Parser;
@@ -43,8 +42,10 @@ public sealed class SdkPluginProgramViewBuilder
     // parameter.
     private readonly Dictionary<SdkPluginSymbol, SdkPluginSymbol> implicitOf = new(ReferenceEqualityComparer.Instance);
 
-    // The type each type reference the view handed out was projected from, which a run's type arguments stand for.
-    private readonly ConditionalWeakTable<SdkPluginTypeReference, ResolvedType> handed = new();
+    // The bind's type in both directions. Each implicit parameter has its own identity even when several
+    // parameters stand for the same interface in the bind.
+    private readonly Dictionary<(ResolvedType Type, SdkPluginSymbol? Symbol), SdkPluginTypeReference> references = [];
+    private readonly Dictionary<SdkPluginTypeReference, ResolvedType> handed = new(ReferenceEqualityComparer.Instance);
 
     // Where each node of the program is written, one span however many bodies project it.
     private readonly Dictionary<Syntax, SdkPluginSourceSpan> nodeSpans = new(ReferenceEqualityComparer.Instance);
@@ -62,7 +63,7 @@ public sealed class SdkPluginProgramViewBuilder
     // that needs itself, which the language reports after the analyzers run, projects no flow for it, so each one ends.
     private readonly HashSet<ParameterSyntax> defaulting = new(ReferenceEqualityComparer.Instance);
 
-    private static readonly IReadOnlyDictionary<NameSymbol, ResolvedType> Itself = new Dictionary<NameSymbol, ResolvedType>();
+    private static readonly IReadOnlyDictionary<NameSymbol, SdkPluginTypeReference> Itself = new Dictionary<NameSymbol, SdkPluginTypeReference>();
 
     // What the program's code writes, each call running what the bind chose for it, built when an argument first asks it.
     private FunctionEffects? effects;
@@ -132,31 +133,32 @@ public sealed class SdkPluginProgramViewBuilder
             .ToList(),
         RunsNamed,
         Main,
-        (function, typeArguments) => Enter(function, [.. typeArguments.Select(Resolved)], typeArguments, null)!);
+        (function, typeArguments) => Enter(function, [.. typeArguments], null)!);
 
     // The run of the program's entry, by the language's rule, of its declarations the one the build's target keeps.
     private SdkPluginRun? Main() =>
         program.Functions.Where(function => function.IsKeptFor(targetId) && LanguageFrontend.IsEntry(function))
             .Select(function => binding.SymbolOf(function) is { } symbol ? View(symbol) : null)
             .OfType<SdkPluginSymbol>().FirstOrDefault() is { } main
-            ? Enter(main, [], [], null)
+            ? Enter(main, [], null)
             : null;
 
     // The run of a function with these type arguments, the one object for that specialization: none for one whose type
     // arguments grow out of those of a run of the same function on the chain of runs that led to it, which the
     // specializer refuses (RS1304), so every walk of the runs ends. A run found again is the one found first.
-    private SdkPluginRun? Enter(SdkPluginSymbol function, IReadOnlyList<ResolvedType> arguments, IReadOnlyList<SdkPluginTypeReference> given, RunEntry? from)
+    private SdkPluginRun? Enter(SdkPluginSymbol function, IReadOnlyList<SdkPluginTypeReference> given, RunEntry? from)
     {
         if (!runs.TryGetValue(function, out var known))
         {
             runs[function] = known = [];
         }
 
-        if (known.FirstOrDefault(entry => entry.Arguments.SequenceEqual(arguments)) is { } found)
+        if (known.FirstOrDefault(entry => entry.Run.TypeArguments.SequenceEqual(given, ReferenceEqualityComparer.Instance)) is { } found)
         {
             return found.Run;
         }
 
+        var arguments = given.Select(Resolved).ToArray();
         for (var chain = from; chain is not null; chain = chain.From)
         {
             if (chain.Run.Function == function && LanguageFrontend.GrowsFrom(arguments, chain.Arguments))
@@ -166,14 +168,14 @@ public sealed class SdkPluginProgramViewBuilder
         }
 
         var entry = new RunEntry(arguments, from);
-        entry.Run = new SdkPluginRun(function, given, () => BodyOf(function, arguments), () => CallsOf(entry));
+        entry.Run = new SdkPluginRun(function, given, () => BodyOf(function, given), () => CallsOf(entry));
         known.Add(entry);
         return entry.Run;
     }
 
     // A function's body under type arguments: its own with none, else the flow the bind gives under the substitution of
     // its type parameters, its interface-typed parameters' included, or of an interface body's receiver.
-    private SdkPluginFlow? BodyOf(SdkPluginSymbol function, IReadOnlyList<ResolvedType> arguments)
+    private SdkPluginFlow? BodyOf(SdkPluginSymbol function, IReadOnlyList<SdkPluginTypeReference> arguments)
     {
         var (declaration, parameters) = arguments.Count == 0 || !bound.TryGetValue(function, out var symbol) ? (null, [])
             : DeclarationOf(symbol) switch
@@ -188,8 +190,11 @@ public sealed class SdkPluginProgramViewBuilder
         }
 
         var substitution = parameters.Zip(arguments).ToDictionary(pair => pair.First, pair => pair.Second);
-        return new FlowWalker(this, declaration, binding.Under(substitution), substitution).Body();
+        return new FlowWalker(this, declaration, Under(substitution), substitution).Body();
     }
+
+    private NameBinding Under(IReadOnlyDictionary<NameSymbol, SdkPluginTypeReference> substitution) =>
+        substitution.Count == 0 ? binding : binding.Under(substitution.ToDictionary(pair => pair.Key, pair => Resolved(pair.Value)));
 
     // A run's calls, each with the runs it enters, which lead from it.
     private IReadOnlyList<SdkPluginRunCall> CallsOf(RunEntry run) =>
@@ -197,7 +202,7 @@ public sealed class SdkPluginProgramViewBuilder
             ? []
             : Flows(body).Where(flow => flow.Call is not null)
                 .Select(node => new SdkPluginRunCall(node, enters[node]
-                    .Select(entered => Enter(entered.Function, [.. entered.TypeArguments.Select(Resolved)], entered.TypeArguments, run))
+                    .Select(entered => Enter(entered.Function, entered.TypeArguments, run))
                     .OfType<SdkPluginRun>().ToList()))
                 .ToList();
 
@@ -243,7 +248,7 @@ public sealed class SdkPluginProgramViewBuilder
             return [];
         }
 
-        var self = binding.TypeDeclaredBy(DeclarationOf(symbol));
+        var self = Reference(binding.TypeDeclaredBy(DeclarationOf(symbol)));
         return binding.MethodsNamed(symbol, name, member => member is not FunctionSyntax function || function.IsKeptFor(targetId))
             .Select(method => View(method) is { } function ? Enter(function, Through(DeclarationOf(method), self), null) : null)
             .OfType<SdkPluginRun>()
@@ -251,16 +256,13 @@ public sealed class SdkPluginProgramViewBuilder
     }
 
     // The type arguments a call through a value of the type gives a function its lookup finds.
-    private IReadOnlyList<ResolvedType> Through(Syntax method, ResolvedType self) => method switch
+    private IReadOnlyList<SdkPluginTypeReference> Through(Syntax method, SdkPluginTypeReference self) => method switch
     {
         InterfaceMethodSyntax { Body: not null } member when binding.TypeParametersOf(member) is [_] => [self],
         FunctionSyntax { Parameters: [{ IsReceiver: true, WrittenType: { } written }, ..] } function
             when TypeParameterSymbols(function) is [var parameter] && binding.TypeOf(written).Symbol == parameter => [self],
         _ => [],
     };
-
-    private SdkPluginRun? Enter(SdkPluginSymbol function, IReadOnlyList<ResolvedType> arguments, RunEntry? from) =>
-        Enter(function, arguments, [.. arguments.Select(Reference)], from);
 
     /// <summary>
     /// Where a plugin reports an error at an element of the view, for analyzers and policies alike: an RS1900 diagnostic
@@ -743,15 +745,17 @@ public sealed class SdkPluginProgramViewBuilder
     // arguments, a literal one with no symbol.
     private SdkPluginTypeReference? Type(TypeSyntax? written) => written is null ? null : Reference(binding.TypeOf(written));
 
-    private SdkPluginTypeReference Reference(ResolvedType type)
-    {
-        var symbol = type.Symbol is { } named ? View(named) : null;
-        return Handed(new SdkPluginTypeReference(symbol?.Name ?? type.Name, symbol, type.Arguments.Select(Reference).ToList()), type);
-    }
+    private SdkPluginTypeReference Reference(ResolvedType type) => Reference(type, type.Symbol is { } named ? View(named) : null);
 
-    private SdkPluginTypeReference Handed(SdkPluginTypeReference reference, ResolvedType type)
+    private SdkPluginTypeReference Reference(ResolvedType type, SdkPluginSymbol? symbol)
     {
-        handed.AddOrUpdate(reference, type);
+        if (!references.TryGetValue((type, symbol), out var reference))
+        {
+            reference = new SdkPluginTypeReference(symbol?.Name ?? type.Name, symbol, [.. type.Arguments.Select(Reference)]);
+            references.Add((type, symbol), reference);
+            handed.Add(reference, type);
+        }
+
         return reference;
     }
 
@@ -782,7 +786,7 @@ public sealed class SdkPluginProgramViewBuilder
     // the receiver of an interface body that the substitution does not give a type gives its own implicit type parameter,
     // which stands for a value of its interface; any other value its type, and a value of no known type the one given.
     private SdkPluginTypeReference ImplicitArgument(
-        ExpressionSyntax? value, bool onReceiver, ResolvedType otherwise, FunctionSyntax walked, NameBinding bind, IReadOnlyDictionary<NameSymbol, ResolvedType> substitution)
+        ExpressionSyntax? value, bool onReceiver, ResolvedType otherwise, FunctionSyntax walked, NameBinding bind, IReadOnlyDictionary<NameSymbol, SdkPluginTypeReference> substitution)
     {
         value = value switch
         {
@@ -792,19 +796,17 @@ public sealed class SdkPluginProgramViewBuilder
         };
         var symbol = value is IdentifierSyntax ? binding.SymbolOf(value) : null;
         if (onReceiver && bodies.TryGetValue(walked, out var member)
-            && binding.TypeParametersOf(member) is [var self] && !substitution.ContainsKey(self) && owners.GetValueOrDefault(member) is { } contract)
+            && binding.TypeParametersOf(member) is [var self] && owners.GetValueOrDefault(member) is { } contract)
         {
-            return Own(ImplicitOf(Receiver(member)), binding.TypeDeclaredBy(contract));
+            return substitution.GetValueOrDefault(self) ?? Reference(binding.TypeDeclaredBy(contract), ImplicitOf(Receiver(member)));
         }
 
-        if (symbol is { Kind: NameSymbolKind.Parameter, Declarations: [{ Node: ParameterSyntax forwarded }, ..] } && IsInterfaceTyped(forwarded) && !substitution.ContainsKey(symbol))
+        if (symbol is { Kind: NameSymbolKind.Parameter, Declarations: [{ Node: ParameterSyntax forwarded }, ..] } && IsInterfaceTyped(forwarded))
         {
-            return Own(ImplicitOf(Of(forwarded)), binding.TypeOf(forwarded.WrittenType!));
+            return substitution.GetValueOrDefault(symbol) ?? Reference(binding.TypeOf(forwarded.WrittenType!), ImplicitOf(Of(forwarded)));
         }
 
         return Reference(value is not null && bind.TypeOf(value) is { } type ? type : otherwise);
-
-        SdkPluginTypeReference Own(SdkPluginSymbol own, ResolvedType interfaceType) => Handed(new SdkPluginTypeReference(own.Name, own, []), interfaceType);
     }
 
     private static string NameOf(Syntax declaration) => declaration switch
@@ -853,7 +855,7 @@ public sealed class SdkPluginProgramViewBuilder
         SdkPluginProgramViewBuilder view,
         FunctionSyntax function,
         NameBinding bind,
-        IReadOnlyDictionary<NameSymbol, ResolvedType> substitution,
+        IReadOnlyDictionary<NameSymbol, SdkPluginTypeReference> substitution,
         IReadOnlyDictionary<NameSymbol, SdkPluginArgument>? arguments = null,
         bool reachable = true)
         : SyntaxWalker
@@ -1013,9 +1015,9 @@ public sealed class SdkPluginProgramViewBuilder
             var typeArguments = call.TypeArguments;
             var symbols = view.TypeParameterSymbols(callee);
             var substitution = typeArguments is not null && typeArguments.Count == symbols.Count && typeArguments.Count > 0
-                ? symbols.Zip(typeArguments).ToDictionary(pair => pair.First, pair => view.Resolved(pair.Second))
+                ? symbols.Zip(typeArguments).ToDictionary(pair => pair.First, pair => pair.Second)
                 : Itself;
-            var under = ReferenceEquals(substitution, Itself) ? view.binding : view.binding.Under(substitution);
+            var under = view.Under(substitution);
             var read = new Dictionary<NameSymbol, SdkPluginArgument>();
             var flows = new List<SdkPluginFlow>();
             for (var index = 0; index < callee.Parameters.Count; index++)
