@@ -225,20 +225,21 @@ public sealed class MasterSystemSceneRowsTests
         run.AssertSafe();
     }
 
-    // The row of a closing box takes one of the vertical blank's two jobs (MasterSystemVBlankBudget) and the redraw of
-    // the cell the game changes on every step once the box began to close the other, so the animated ground's tiles wait
-    // for the box; with the box gone, both fit in one blank.
+    // A closing box and a cell changing every step take both jobs of the vertical blank (MasterSystemVBlankBudget).
+    // The box must advance a row a frame even then. The animated ground waits until the box is gone.
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void While_a_box_closes_animated_tiles_wait_beside_a_redraw(bool gameGear)
+    [InlineData(false, 0)]
+    [InlineData(true, 0)]
+    [InlineData(false, 64)]
+    [InlineData(true, 64)]
+    public void While_a_box_closes_animated_tiles_wait_beside_a_redraw(bool gameGear, int y)
     {
         const int columns = 48;
         var rows = gameGear ? 9 : 12;
         object Named(string name) => new { name = "name", type = "string", value = name };
         var directory = CollectiblePrograms.Worlds(
             "collectibles", 16, columns, rows,
-            ("level.tmj", [.. Enumerable.Range(0, columns * rows).Select(cell => cell / columns == rows - 1 ? 2 : 1)],
+            ("level.tmj", [.. Enumerable.Range(0, columns * rows).Select(cell => cell % columns == 1 ? 3 : cell / columns == rows - 1 ? 2 : 1)],
             [
                 new { id = 0, properties = new[] { Named("sky") } },
                 new { id = 1, properties = new[] { Named("ground") }, animation = new[] { new { tileid = 1, duration = 50 }, new { tileid = 0, duration = 50 } } },
@@ -248,30 +249,54 @@ public sealed class MasterSystemSceneRowsTests
             Program
                 .Replace("ASSETS", "SceneAsset Level = Scene.Load(\"level.tmj\");", StringComparison.Ordinal)
                 .Replace("START", "walker.x = 16; walker.y = 96; Camera.Follow(walker);", StringComparison.Ordinal)
-                .Replace("if (frame == 20) { CHANGE }", "if (frame > 82) { if ((frame & 1) != 0) { Scene.SetTile(32, 0, \"coin\"); } else { Scene.SetTile(32, 0, \"sky\"); } }", StringComparison.Ordinal)
+                .Replace("if (frame == 20) { CHANGE }", $"if ((frame & 1) != 0) {{ Scene.SetTile(32, {y}, \"coin\"); }} else {{ Scene.SetTile(32, {y}, \"sky\"); }}", StringComparison.Ordinal)
                 .Replace("WALK", "", StringComparison.Ordinal),
             gameGear,
             directory);
 
-        // The frames up to the game's step LAST whose vertical blank wrote both the changed cell and the ground's tiles.
-        int FramesWithBoth(int last, int ground)
+        int Cell() => run.Screen.Cells(4, y / 8, 1)[0];
+
+        // Count frames and how often the same blank wrote both the changed cell and the ground's tiles.
+        (int Frames, int Both) Advance(int last, int ground)
         {
-            var (cell, tiles, both) = (run.Screen.Cells(4, 0, 1)[0], Convert.ToHexString(run.Run.SpritePatternBytes(ground)), 0);
+            var frames = 0;
+            var (cell, tiles, both) = (Cell(), Convert.ToHexString(run.Run.SpritePatternBytes(ground)), 0);
             run.FramesUntil("game.frame", last, () =>
             {
-                var (cellNow, tilesNow) = (run.Screen.Cells(4, 0, 1)[0], Convert.ToHexString(run.Run.SpritePatternBytes(ground)));
+                frames++;
+                var (cellNow, tilesNow) = (Cell(), Convert.ToHexString(run.Run.SpritePatternBytes(ground)));
                 both += cellNow != cell && tilesNow != tiles ? 1 : 0;
                 (cell, tiles) = (cellNow, tilesNow);
             });
-            return both;
+            return (frames, both);
         }
 
+        run.FramesUntil("game.frame", 38, () => { });
+        var even = Cell();
         run.FramesUntil("game.frame", 39, () => { });
+        var odd = Cell();
+        Assert.NotEqual(even, odd);
         var ground = run.Screen.Cells(0, (rows - 1) * 2, 1)[0] & 0x1FF;
-        run.FramesUntil("game.frame", 82, () => { });
-        Assert.Equal(0, FramesWithBoth(80 + run.Screen.Rows - 1, ground));
+
+        // A column of coins distinguishes every restored row from the blank box, even where the sky tile is blank.
+        int Marker(int row) => run.Screen.Cells(2, row, 1)[0];
+        var markers = Enumerable.Range(0, run.Screen.Rows).Select(Marker).ToArray();
+        Assert.DoesNotContain(0, markers);
+        run.FramesUntil("game.frame", 79, () => { });
+        Assert.Equal(0, run.Screen.PrintedCells(1));
+        run.FramesUntil("game.frame", 81, () => { });
+        for (var row = 1; row < run.Screen.Rows; row++)
+        {
+            Assert.Equal(0, Marker(row));
+            Assert.Equal((1, 0), Advance(81 + row, ground));
+            Assert.Equal(markers[row], Marker(row));
+        }
+
         run.FramesUntil("game.frame", 110, () => { });
-        Assert.NotEqual(0, FramesWithBoth(130, ground));
+        Assert.NotEqual(0, Advance(129, ground).Both);
+        Assert.Equal(odd, Cell());
+        run.FramesUntil("game.frame", 130, () => { });
+        Assert.Equal(even, Cell());
         run.AssertSafe();
     }
 }

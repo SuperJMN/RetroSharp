@@ -537,10 +537,9 @@ internal sealed class Portable2DMasterSystemScenePage
     // frame wait. The whole page asked for over a band drops the band and is published as over the scene: the name
     // table is cleared for it. Otherwise: a job still writing rows is left to; one that has written its last leaves
     // the name table with the band it built, or the scene; and when that is not what is asked for (another row, the
-    // scene, or a page a new use must blank) a job starts, once no redraw of a collected or changed cell waits to
-    // land on its rows: from the smaller of the row the name table's band starts at and the row asked for, the one
-    // there is when the other is none, to the playfield's last, blank from the row asked for and the scene's above
-    // it. One job so opens a box, closes it, blanks it for a new use, and moves its first row either way. While a
+    // scene, or a page a new use must blank) a job starts at the earlier of the old and requested first rows, or
+    // the only one present. It writes through the playfield's last row, blank from the row asked for and the scene's
+    // above it. One job so opens a box, closes it, blanks it for a new use, and moves its first row either way. While a
     // scene activation is pending the band's stage writes no row, so a job this starts then writes nothing until the
     // new scene is there (EmitClose).
     private void EmitPublishBand(string whole, Portable2DMasterSystemTileChanges? tileChanges)
@@ -626,9 +625,15 @@ internal sealed class Portable2DMasterSystemScenePage
         builder.Label(start);
         if (tileChanges is { UsesQueue: true })
         {
+            // Only a box needs protection from queued scene writes. On uncover the game can queue one every step.
+            var ready = builder.CreateLabel("page_band_ready");
+            builder.LoadAFromC();
+            builder.OrAFromA();
+            builder.JumpRelative(0x28, ready); // JR Z: restoring the scene
             builder.LoadA(tileChanges.QueueCount);
             builder.OrAFromA();
             builder.Emit(0xC0); // RET NZ
+            builder.Label(ready);
         }
 
         builder.LoadA(Ram.Band);

@@ -262,12 +262,14 @@ public sealed class MasterSystemSceneCoverTests
     // vertical blank's two jobs (MasterSystemVBlankBudget), so the chest's redraw waits, and the page the next step asks
     // for opens on it. The redraw lands before the page clears the name table, and the scene comes back with the chest open.
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void A_redraw_the_camera_left_waiting_lands_on_the_scene_and_not_on_the_page(bool gameGear)
+    [InlineData(false, 0)]
+    [InlineData(true, 0)]
+    [InlineData(false, 11)] // The box starts on the chest's first row, (240 - 136) / 8.
+    [InlineData(true, 5)]
+    public void A_redraw_the_camera_left_waiting_lands_on_the_scene_and_not_on_the_page(bool gameGear, int rows)
     {
         var run = PageRun.Start(
-            """
+            $$"""
             import RetroSharp.Portable2D;
 
             SceneAsset Zone = Scene.Load("assets/maps/zone.tmj");
@@ -284,7 +286,7 @@ public sealed class MasterSystemSceneCoverTests
                 while (true)
                 {
                     if (waits == 150) { x = 216; y = 136; set = Scene.SetTile(336, 240, "chest-open") ? 2 : 1; }
-                    if (waits == 151) { Scene.Cover(); }
+                    if (waits == 151) { Scene.Cover(rows: {{rows}}); }
                     if (waits == 170) { Scene.Uncover(); }
                     Camera.SetPosition(x, y);
                     Camera.Apply();
@@ -301,8 +303,9 @@ public sealed class MasterSystemSceneCoverTests
         var closed = run.Run.BackgroundCells[Chest];
         run.FramesUntil("waits", 151, () => { });
         Assert.Equal((2, closed), (run.Run.Byte("set"), run.Run.BackgroundCells[Chest]));
-        run.FramesUntil("waits", 152, () => { });
-        run.FramesUntil("waits", 170, () => Assert.Equal((true, 0), (run.Run.DisplayOn, run.Screen.PrintedCells())));
+        run.FramesUntil("waits", 152 + rows, () => { });
+        var first = rows == 0 ? 0 : run.Screen.Rows - rows;
+        run.FramesUntil("waits", 170, () => Assert.Equal((true, 0), (run.Run.DisplayOn, run.Screen.PrintedCells(first))));
         run.FramesUntil("waits", 190, () => { });
         Assert.NotEqual(closed, run.Run.BackgroundCells[Chest]);
         Assert.NotEqual(0, run.Run.BackgroundCells[Chest]);
@@ -1496,7 +1499,7 @@ internal sealed class MasterSystemScreen(ProgramRun run, MasterSystemUnderTest t
     public (int X, int Y) Corner => (profile.WindowX, MasterSystemRomBuilder.WindowScrollY(profile));
 
     /// <summary>The screen cells that show a tile other than the blank one.</summary>
-    public int PrintedCells() => target.ShownCells(run).Count(cell => cell != 0);
+    public int PrintedCells(int firstRow = 0) => target.ShownCells(run).Skip(firstRow * Columns).Count(cell => cell != 0);
 
     /// <summary>The entries of a screen row's cells.</summary>
     public int[] Row(int row) => Cells(0, row, Columns);

@@ -1423,9 +1423,10 @@ scroll registers keep the scene's scroll.
   in one step, and moves its first row either way; a box that shrinks gets
   the rows it leaves back with the lines the scene printed in them, which
   `text_patch_row` then reads from the copy the page keeps of them. The job
-  writes one row in each vertical blank, the camera's budgeted row. It
-  starts once no redraw of a collected or changed cell is still queued, so
-  none lands on the box. A box of `rows` rows is blank `rows` frames after
+  writes one row in each vertical blank, the camera's budgeted row. A job
+  that blanks rows waits for queued cell redraws to drain so none lands on
+  the box. Closing restores only scene rows and starts even when the game
+  queues a redraw every step. A box of `rows` rows is blank `rows` frames after
   the frame wait that finds it asked for, and the scene is back `rows`
   frames after the one that finds it gone.
 - **The prints.** The feed holds the page's prints until the job has written
