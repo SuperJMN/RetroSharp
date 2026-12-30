@@ -240,21 +240,6 @@ public sealed class StaticSetupTraversalCharacterizationTests
         Assert.Equal("[__rs_nes_authored]", error.Location.Document!.Text.Substring(error.Location.Start, error.Location.Length));
     }
 
-    [Theory]
-    [InlineData("Game Boy", "'Tilemap.Fill' arguments 1 and 3 must be between 1 and 32 on Game Boy.")]
-    [InlineData("NES", "'Tilemap.Fill' arguments 1 and 3 must be between 1 and 32 on NES.")]
-    public void Earlier_physical_step_precedes_a_later_deferred_diagnostic(string target, string expected)
-    {
-        const string source = "import RetroSharp.Portable2D;\nvoid Main() { u8 s = 0; Tilemap.Fill(31, 0, 2, 1, 0); Tilemap.Fill(s, 0, 1, 1, 0); }";
-
-        var exception = Assert.Throws<CompilerDiagnosticException>(() => PrepareVideoProgram(target, source));
-
-        Assert.Equal(expected, exception.Message);
-        var diagnostic = exception.Diagnostics[0];
-        Assert.Equal(DiagnosticCodes.SdkArgumentOutOfRange, diagnostic.Code);
-        Assert.Equal("Tilemap.Fill(31, 0, 2, 1, 0)", source.Substring(diagnostic.Location.Start, diagnostic.Location.Length));
-    }
-
     private static PreparedTargetProgram Prepare(
         string source,
         RetroSharp.Sdk.CompilerModel.TargetIntrinsicCatalog intrinsics,

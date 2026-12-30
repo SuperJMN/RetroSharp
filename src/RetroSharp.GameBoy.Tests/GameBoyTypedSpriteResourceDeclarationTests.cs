@@ -228,67 +228,6 @@ public sealed class GameBoyTypedSpriteResourceDeclarationTests
     }
 
     [Fact]
-    public void Typed_physical_overflow_takes_precedence_over_subsequent_legacy_deferred_diagnostic()
-    {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
-        var overflowMap = CreateUniqueWorldMap(directory, "stage_overflow", tileCount: 190);
-        var spriteName = CreateSpriteFrames(directory, "hero", tileCount: 200);
-
-        var localSource = $$"""
-                            import RetroSharp.Portable2D;
-
-                            SceneAsset Stage = Scene.Load("{{overflowMap}}");
-
-                            void Main()
-                            {
-                                Video.Init();
-                                SpriteAsset hero = Sprite.Asset("{{spriteName}}", 8, 16);
-                                Palette.Background(0, 0, 1, 2);
-                                Sprite.Draw(hero, 0, 0, 0);
-                                Sprite.Draw(hero, 16, 0, 0);
-                            }
-                            """;
-
-        var localException = DiagnosticAssert.ThrowsInFile(() =>
-            Compiler.PrepareVideoProgram(
-                localSource,
-                directory,
-                sdkLibraryRegistry: null,
-                sdkLibraryImports: [Portable2DTestLibrary.Import],
-                sdkPluginRegistry: null),
-            DiagnosticCodes.ResourceLimitExceeded,
-            Path.Combine(directory, overflowMap));
-
-        var globalSource = $$"""
-                             import RetroSharp.Portable2D;
-
-                             SpriteAsset Hero = Sprite.Asset("{{spriteName}}", 8, 16);
-                             SceneAsset Stage = Scene.Load("{{overflowMap}}");
-
-                             void Main()
-                             {
-                                 Video.Init();
-                                 Palette.Background(0, 0, 1, 2);
-                                 Sprite.Draw(Hero, 0, 0, 0);
-                                 Sprite.Draw(Hero, 16, 0, 0);
-                             }
-                             """;
-
-        var globalException = DiagnosticAssert.ThrowsInFile(() =>
-            Compiler.PrepareVideoProgram(
-                globalSource,
-                directory,
-                sdkLibraryRegistry: null,
-                sdkLibraryImports: [Portable2DTestLibrary.Import],
-                sdkPluginRegistry: null),
-            DiagnosticCodes.ResourceLimitExceeded,
-            Path.Combine(directory, overflowMap));
-
-        Assert.Equal(localException.Diagnostics[0].Message, globalException.Diagnostics[0].Message);
-    }
-
-    [Fact]
     public void Scenes_and_sprites_past_256_tiles_split_the_video_tile_regions_observable_in_hardware_oam()
     {
         var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));

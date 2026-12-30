@@ -6,8 +6,6 @@ namespace RetroSharp.Sdk.Portable2D;
 /// </summary>
 internal interface ISdkStaticSetupStepVisitor
 {
-    void Visit(SdkStaticSetupStep.DeferredDiagnostic step);
-
     void Visit(SdkStaticSetupStep.PluginRawPalette step);
 
     void Visit(SdkStaticSetupStep.LogicalPalette step);

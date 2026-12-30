@@ -144,8 +144,6 @@ internal sealed class SdkStaticSetupWalk : ISdkStaticSetupStepVisitor
         }
     }
 
-    public void Visit(SdkStaticSetupStep.DeferredDiagnostic step) => throw step.Error;
-
     public void Visit(SdkStaticSetupStep.PluginRawPalette step)
     {
         if (!palettesApplied)
@@ -228,14 +226,12 @@ internal sealed class SdkStaticSetupWalk : ISdkStaticSetupStepVisitor
 
     public void Visit(SdkStaticSetupStep.WorldStrip step) => target.LoadWorldStrip(step);
 
-    // The palette calls alone, for the pass before the others; a deferred error waits for the main pass, in code order.
+    // The palette calls alone, for the pass before the others.
     private sealed class PaletteSteps(SdkStaticSetupWalk walk) : ISdkStaticSetupStepVisitor
     {
         public void Visit(SdkStaticSetupStep.PluginRawPalette step) => walk.SetRawPaletteColor(step);
 
         public void Visit(SdkStaticSetupStep.LogicalPalette step) => walk.ApplyLogicalPalette(step);
-
-        public void Visit(SdkStaticSetupStep.DeferredDiagnostic step) { }
 
         public void Visit(SdkStaticSetupStep.SetTile step) { }
 

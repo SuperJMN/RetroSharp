@@ -316,6 +316,20 @@ public sealed class CheckCommandTests : IDisposable
         ReportErrorAt($"import RetroSharp.Portable2D;\nvoid Main()\n{{\n    Video.Init();\n    {setup}\n    {call};\n}}\n",
             call, "RS1700", advice, "gb", "nes", "sms", "gg", "md");
 
+    // A scene call that cannot be read is no reason to say that the program has no scene.
+    [Theory]
+    [InlineData("Scene.Load()", "Video.WaitVBlank()", "got 0", "gb", "nes", "sms", "gg", "md")]
+    [InlineData("Scene.Load()", "Camera.Init(0, 0, 0)", "got 0", "gb", "nes", "sms", "gg", "md")]
+    [InlineData("Scene.Load(\"a.tmj\", 1)", "Camera.Init(0, 0, 0)", "got 2", "gb", "nes", "sms", "gg", "md")]
+    [InlineData("Scene.Load()", "Scene.TileFlagsAt(0, 0)", "got 0", "gb", "nes", "sms", "gg", "md")]
+    [InlineData("Scene.Load()", "Scene.SetTile(0, 0, \"sky\")", "got 0", "gb", "nes", "sms", "gg", "md")]
+    [InlineData("Scene.Column()", "Camera.Init(0, 0, 0)", "at least one tile", "gb", "nes", "sms", "gg")]
+    [InlineData("Scene.Flags()", "Camera.Init(0, 0, 0)", "at least one flag value", "gb", "nes", "sms", "gg")]
+    public void An_incomplete_scene_call_is_reported_before_a_call_that_needs_the_scene(
+        string call, string needsScene, string advice, params string[] targets) =>
+        ReportErrorAt($"import RetroSharp.Portable2D;\nvoid Main()\n{{\n    Video.Init();\n    {call};\n    {needsScene};\n}}\n",
+            call, "RS1600", advice, targets);
+
     [Theory]
     [InlineData("Tilemap.Set(0, 0, Scene.TileKindAt(0, 0))", "Scene.TileKindAt(0, 0)", "Scene.Load")]
     [InlineData("Tilemap.SetScroll(Scene.TileKindAt(0, 0), 0)", "Scene.TileKindAt(0, 0)", "Scene.Load")]

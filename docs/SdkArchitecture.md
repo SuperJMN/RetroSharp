@@ -135,10 +135,9 @@ throwing; each target requires that preflight at its historical checkpoint.
 The setup plan is built after `FinalizeGeneratedProgram` from the same
 target-ready program that collectors and runtime emission consume. It has two
 strict phases: typed resources in binder order, followed by legacy setup steps
-in the existing direct-statement/helper-expansion order. Legacy binding,
-literal, arity, string, and path errors are positional deferred
-diagnostic steps, so typed physical failures and earlier physical legacy steps
-retain their prior precedence.
+in the existing direct-statement/helper-expansion order. Building it reports
+the first setup call whose form is wrong, so a plan has no invalid step and
+`ShowsScene` never takes an incomplete scene call for a missing one.
 
 Setup checks tile changes when binding their names and kinds. The walk of
 the operations a target emits checks camera movement and tile queries.
