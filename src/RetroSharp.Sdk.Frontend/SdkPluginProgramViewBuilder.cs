@@ -616,9 +616,9 @@ public sealed class SdkPluginProgramViewBuilder
 
     // A symbol's declaration: of a function declared for several targets, the one for the build's target.
     private Syntax DeclarationOf(NameSymbol symbol) =>
-        symbol.Declarations.Select(declaration => declaration.Node).OfType<FunctionSyntax>()
-            .FirstOrDefault(function => function.IsKeptFor(targetId))
-        ?? symbol.Declarations[0].Node;
+        symbol.Declarations[0].Node is FunctionSyntax
+            ? symbol.Declarations.Select(declaration => (FunctionSyntax)declaration.Node).Single(function => function.IsKeptFor(targetId))
+            : symbol.Declarations[0].Node;
 
     private SdkPluginSymbolFacts Facts(NameSymbol symbol, SdkPluginSymbol? owner)
     {
@@ -939,8 +939,8 @@ public sealed class SdkPluginProgramViewBuilder
 
         // A call as the walk's bind gives it: its target, the symbol of the function the bind chooses for it in a build for
         // the view's target (FunctionOf), else the one the walk names; its arguments, each with its place and the parameter
-        // of the chosen function that takes it (ParameterOf); its type arguments, the bind's when it chooses the
-        // declaration the view shows of its target, then the type each interface-typed parameter of its target takes, or
+        // of the chosen function that takes it (ParameterOf); its type arguments, the bind's for that declaration,
+        // then the type each interface-typed parameter of its target takes, or
         // for an interface body the type its receiver takes; and the functions it runs, those the bind finds through the
         // value for the view's target (ImplementationsOf), else the one the walk names, which it enters with its type
         // arguments, a union case's function with those the bind takes it with for that case.
@@ -961,7 +961,7 @@ public sealed class SdkPluginProgramViewBuilder
             {
                 null => null,
                 { Declarations.Count: 0 } => [],
-                _ => chosen is not null && ReferenceEquals(chosen, view.DeclarationOf(target)) ? bind.TypeArgumentsOf(call.Node, chosen) : null,
+                _ => chosen is not null ? bind.TypeArgumentsOf(call.Node, chosen) : null,
             };
             // An interface body's receiver is the value the call passes as its receiver.
             IReadOnlyList<SdkPluginTypeReference>? given = typeArguments is null ? null

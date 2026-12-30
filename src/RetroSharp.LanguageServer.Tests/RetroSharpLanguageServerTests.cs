@@ -179,6 +179,35 @@ public sealed class RetroSharpLanguageServerTests : IDisposable
         Assert.Equal([1, 4], references!.AsArray().Select(reference => reference!["range"]!["start"]!["line"]!.GetValue<int>()));
     }
 
+    [Fact]
+    public async Task Navigation_and_signature_help_identify_the_overload_chosen_by_argument_type()
+    {
+        await using var session = await Session.StartAsync(new FakeHost(new CheckReport([], null)));
+        var path = Write("main.rcs", """
+            struct Hero { u8 x; }
+            void Draw<T>(T value, u8 x) { }
+            void Draw<T>(T value, i16 x) { }
+            void Main()
+            {
+                Hero h;
+                u8 near = 0;
+                i16 far = 300;
+                Draw(h, near);
+                Draw(h, far);
+            }
+            """);
+        await session.OpenAsync(path);
+
+        Assert.Equal([(path, 2, 5)], await LocationsAsync(session, "textDocument/definition", path, 9, 4));
+        Assert.Equal([(path, 2, 5), (path, 9, 4)], await LocationsAsync(session, "textDocument/references", path, 2, 5));
+        var hover = await session.RequestAsync("textDocument/hover", path, new JsonObject { ["line"] = 9, ["character"] = 4 });
+        Assert.Contains("i16 x", hover!["contents"]!["value"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.DoesNotContain("u8 x", hover["contents"]!["value"]!.GetValue<string>(), StringComparison.Ordinal);
+        var help = await session.RequestAsync("textDocument/signatureHelp", path, new JsonObject { ["line"] = 9, ["character"] = 13 });
+        Assert.Equal(2, help!["signatures"]!.AsArray().Count);
+        Assert.Contains("i16 x", help["signatures"]![help["activeSignature"]!.GetValue<int>()]!["label"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
     // A type that does not write a member an interface gives a body for runs that body: a call through a value, and a
     // call a method of the type writes without one, go to it.
     [Fact]

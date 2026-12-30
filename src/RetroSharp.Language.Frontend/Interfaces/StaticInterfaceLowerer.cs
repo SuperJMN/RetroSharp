@@ -574,8 +574,9 @@ internal static class StaticInterfaceLowerer
             if (declaration is not null && binding.TakesReceiver(declaration))
             {
                 var receiver = ReceiverArgument(declaration, call);
-                var descriptor = ReceiverMethodOf(call, declaration, receiver is null ? null : TypeOf(receiver, scope), call.Name);
-                return LowerReceiverCall(BindReceiverMethod(descriptor, receiver is null ? null : InterfaceOf(receiver, scope), call, declaration), call, scope);
+                var method = BindReceiverMethod(call, declaration, receiver is null ? null : TypeOf(receiver, scope), call.Name,
+                    receiver is null ? null : InterfaceOf(receiver, scope));
+                return LowerReceiverCall(method, call, scope);
             }
 
             var first = call.Parameters.FirstOrDefault() is { } argument ? UnwrapArgument(argument) : null;
@@ -632,14 +633,18 @@ internal static class StaticInterfaceLowerer
 
         // The receiver method a call of the declaration runs on a receiver of the type, with the type arguments the bind
         // gives the call (LoweredCallees); a union's member that returns by ref has none (RejectUnionRefRequirement).
-        private ReceiverMethodDescriptor ReceiverMethodOf(Syntax call, Syntax declaration, string? receiverType, string called)
+        private ReceiverMethodCall BindReceiverMethod(Syntax call, Syntax declaration, string? receiverType, string called, string? receiverConstraint)
         {
             if (receiverType is null)
             {
                 throw site.Error(DiagnosticCodes.InterfaceReceiverCall, $"Cannot resolve direct receiver helper call '{spellings.Spell(called)}': the concrete receiver type is unknown.");
             }
 
-            if (callees.FunctionOf(call, declaration, receiverType) is not { } function)
+            // A receiver function takes a conversion of its receiver where the bind accepts it. As for an
+            // instance method, a type the receiver parameter refuses has no such member.
+            var refusal = RefusalOf(call, declaration);
+            if (callees.FunctionOf(call, declaration, receiverType) is not { } function
+                || refusal?.Arguments.Any(argument => argument.Parameter.IsReceiver) == true)
             {
                 var member = declaration is InterfaceMethodSyntax interfaceMember ? interfaceMember.Name : called;
                 RejectUnionRefRequirement(receiverType, member);
@@ -647,7 +652,7 @@ internal static class StaticInterfaceLowerer
             }
 
             return receivers.TryGet(function, out var descriptor)
-                ? descriptor
+                ? new ReceiverMethodCall(descriptor, receiverConstraint, DirectReceiverContract(descriptor, receiverConstraint), refusal)
                 : throw new InternalCompilerError($"Function '{function.Name}' takes a receiver but is no receiver method of the lowered program.");
         }
 
@@ -657,15 +662,6 @@ internal static class StaticInterfaceLowerer
         // A receiver method as its author spells it: its receiver's type and the name the author wrote, Plain.Touch.
         private string Spell(ReceiverMethodDescriptor descriptor) =>
             $"{spellings.TypeName(descriptor.Identity.ReceiverType)}.{descriptor.Identity.SourceName}";
-
-        // A receiver method a call runs through a value of a type, or of an interface that requires it, with the
-        // parameters the call is written against (DirectReceiverContract), and the bind's verdict on the call's arguments.
-        private ReceiverMethodCall BindReceiverMethod(
-            ReceiverMethodDescriptor descriptor,
-            string? receiverConstraint,
-            FunctionCall call,
-            Syntax declaration) =>
-            new(descriptor, receiverConstraint, DirectReceiverContract(descriptor, receiverConstraint), RefusalOf(call, declaration));
 
         // Why the bind does not take a call's arguments to the declaration the lowering reads for it
         // (LoweredCallees.DeclarationOf), as NameBinding.RefusalOf; null where it takes them, and for a call no bind holds,
@@ -804,9 +800,9 @@ internal static class StaticInterfaceLowerer
                 return call;
             }
 
-            var descriptor = ReceiverMethodOf(call, declaration, receiverType, call.Method);
+            var method = BindReceiverMethod(call, declaration, receiverType, call.Method, receiverConstraint);
             var receiverCall = new FunctionCall(call.Method, [receiverExpression, .. explicitArguments], hasExplicitReceiver: true).From(call).Rebuilt(call);
-            return LowerReceiverCall(BindReceiverMethod(descriptor, receiverConstraint, receiverCall, declaration), receiverCall, scope);
+            return LowerReceiverCall(method, receiverCall, scope);
         }
 
         // A union does not answer a ref requirement (UnionInterfaceProjectionLowerer), which its cases answer each with storage

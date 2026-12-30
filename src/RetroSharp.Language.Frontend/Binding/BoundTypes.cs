@@ -86,7 +86,7 @@ internal sealed partial class BoundTypes : NameTypes
         if (!members.TryGetValue(node, out var member))
         {
             members[node] = null;
-            members[node] = member = binding.SymbolOf(node) is null ? LookUp(node) : null;
+            members[node] = member = binding.DirectSymbolOf(node) is null ? LookUp(node) : null;
         }
 
         return member;
@@ -131,7 +131,7 @@ internal sealed partial class BoundTypes : NameTypes
         IEnumerable<(string Name, NameSymbol? Symbol)> members = named switch
         {
             AggregateSymbol owner => owner.Statics.Select(member => (member.Key, (NameSymbol?)member.Value))
-                .Concat(owner.StaticMethods.Select(member => (member.Key, (NameSymbol?)member.Value))),
+                .Concat(owner.StaticMethods.SelectMany(member => member.Value.Symbols.Select(symbol => (member.Key, (NameSymbol?)symbol)))),
             TypeSymbol enumeration => Declarations(enumeration).OfType<EnumSyntax>().SelectMany(declaration => declaration.Members)
                 .Select(member => (member.Name, binding.SymbolOf(member))),
             _ => TypeOf(target) is { } valueType
@@ -149,7 +149,7 @@ internal sealed partial class BoundTypes : NameTypes
     // The members a call through a value of the type names by that name, among the declarations counts keeps ([target]
     // variants of one function are one symbol): those of the first tier that names it (FirstTier), each symbol once.
     public IReadOnlyList<NameSymbol> MethodsNamed(NameSymbol type, string name, Func<Syntax, bool> counts) =>
-        FirstTier(TypeIdentity.Of(type), (name, true), counts).Select(binding.SymbolOf).OfType<NameSymbol>().Distinct().ToList();
+        FirstTier(MemberTiers(TypeIdentity.Of(type), (name, true)), counts).Select(binding.SymbolOf).OfType<NameSymbol>().Distinct().ToList();
 
     // Whether a call names a member: through a value, by its member name; directly, a receiver function by its
     // declaration's name, which composition resolved the call to, and any other member by the name the call's callee was

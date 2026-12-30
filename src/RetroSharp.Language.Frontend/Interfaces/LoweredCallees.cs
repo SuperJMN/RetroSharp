@@ -7,7 +7,7 @@ namespace RetroSharp.Language.Frontend;
 /// <c>Instance::resolve</c> takes the item the type checker chose to its instance after monomorphization: the declaration
 /// (<see cref="NameBinding.FunctionOf(Syntax, string)"/>), an interface member resolved for the receiver's concrete type
 /// by the bind's member lookup on that type (<see cref="NameBinding.MethodsNamed"/>), counting what implements it there or, on a union, to the projection made
-/// for it, then the lowered function that stands for that declaration with that receiver type and, for a template, the
+/// for it, then the lowered function that stands for that declaration with the receiver type it needs and, for a template, the
 /// type arguments the bind gives the call, as rustc's instance is its item and its substitution. A declaration has several
 /// such functions only as copies of an interface's body (one per type that takes it), receiver specializations of a
 /// generic struct's method (one per closed receiver type), and specializations of a template (one per type arguments);
@@ -18,7 +18,7 @@ internal sealed class LoweredCallees
     private readonly NameBinding binding;
     private readonly LoweredTypes types;
     private readonly UnionInterfaceProjectionLowerer.Projections projections;
-    private readonly Dictionary<(Syntax Declaration, string ReceiverType), List<(IReadOnlyList<ResolvedType> TypeArguments, FunctionSyntax Function)>> instances = [];
+    private readonly Dictionary<(Syntax Declaration, string? ReceiverType), List<(IReadOnlyList<ResolvedType> TypeArguments, FunctionSyntax Function)>> instances = [];
 
     public LoweredCallees(NameBinding binding, LoweredTypes types, UnionInterfaceProjectionLowerer.Projections projections)
     {
@@ -35,7 +35,8 @@ internal sealed class LoweredCallees
 
             var typeArguments = TemplateArguments(declaration, binding.InstanceOf(function)?.TypeArgumentsUnder(declaration))
                                 ?? throw new InternalCompilerError($"The specialization '{function.Name}' records no type arguments of its template.");
-            var same = instances.TryGetValue((declaration, receiver.Type), out var found) ? found : instances[(declaration, receiver.Type)] = [];
+            var key = InstanceKey(declaration, receiver.Type);
+            var same = instances.TryGetValue(key, out var found) ? found : instances[key] = [];
             if (same.Any(instance => instance.TypeArguments.SequenceEqual(typeArguments)))
             {
                 throw new InternalCompilerError($"Two functions of the lowered program stand for '{function.Name}' of '{receiver.Type}'.");
@@ -44,6 +45,12 @@ internal sealed class LoweredCallees
             same.Add((typeArguments, function));
         }
     }
+
+    // A receiver function declares the type of its 'this' parameter, closed by its type arguments. The value
+    // passed to it can need a conversion. Only a method of a type or an interface body needs the concrete
+    // receiver type to tell its instances apart.
+    private static (Syntax, string?) InstanceKey(Syntax declaration, string receiverType) =>
+        (declaration, declaration is FunctionSyntax { Parameters: [{ IsReceiver: true, IsImplicitReceiver: false }, ..] } ? null : receiverType);
 
     // The type arguments that tell a template's specializations for one receiver apart: those it was closed with, or those
     // a call gives it, null where they are missing; none for any other declaration, whose receiver type tells its
@@ -105,7 +112,7 @@ internal sealed class LoweredCallees
                                 ? (binding.InstanceOf(call) ?? binding).TypeArgumentsOf(bound, declaration)
                                 : null)
                             ?? throw new InternalCompilerError($"A call of '{((FunctionSyntax)declaration).Name}' gives its template no type arguments.");
-        return instances.GetValueOrDefault((declaration, receiverType))?.FirstOrDefault(instance => instance.TypeArguments.SequenceEqual(typeArguments)).Function;
+        return instances.GetValueOrDefault(InstanceKey(declaration, receiverType))?.FirstOrDefault(instance => instance.TypeArguments.SequenceEqual(typeArguments)).Function;
     }
 
     /// <summary>

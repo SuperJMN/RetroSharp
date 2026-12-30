@@ -240,8 +240,9 @@ reads, on the merged program as written, for the build's target:
   factory, as `Hero` and `"walk"` for `Animation.Clip(Hero, "walk")`. A type
   (`SdkPluginTypeReference`) has its type arguments, a constant one by its value with no symbol,
   such as the `4` of `ActorSlots<Enemy, 4>`, or of `ActorSlots<Enemy, MaxEnemies>` where the program
-  declares `MaxEnemies` as `4`; a constant of the target keeps its symbol. A function declared
-  for several targets has the body of the build's target. `View.Find` gives the declarations of a
+  declares `MaxEnemies` as `4`; a constant of the target keeps its symbol. Each overload has its
+  own symbol. Its `[target]` variants share that symbol and the view shows the parameters and
+  body for the build's target. `View.Find` gives the declarations of a
   namespace-qualified name, such as `RetroSharp.Portable2D.Screen.Play`; an analyzer recognizes a
   call by that symbol, so an author's own `Screen.Play` in another namespace is not the SDK's.
 - **Lookup.** `View.RunsNamed(type, name)` gives the runs a call `value.name(...)` through a value
@@ -274,8 +275,7 @@ reads, on the merged program as written, for the build's target:
   the value a call passes first (its receiver) first. Each argument has the
   parameter of the chosen function that takes it, as the bind took it when it chose the function
   (`NameBinding.ParameterOf`; a method's receiver is the method's `this`, `NameBinding.ReceiverValueOf`),
-  none for a call the bind chooses no function for; for a call to another overload of its target's name
-  than the declaration the view shows (#3094), that overload's parameter. Each argument also has
+  or none when the bind chooses no function. Each argument also has
   its constant value, the constant values it can take (each branch of a conditional or arm of a
   switch expression, when every one is constant), the declaration it names and its field path.
   A value over the target's constants is constant (`Viewport.Width / 2 - 16`, an author's
@@ -293,8 +293,7 @@ reads, on the merged program as written, for the build's target:
   parameter); a call of an interface member's body gives its receiver's type parameter the type of the
   value it passes as the receiver (in the body's own flow, its receiver gives its own), in the terms of the function it is written in (`T` stands for that function's `T`); empty for a
   call that is not generic, null for one whose type arguments are known only once the generic is
-  specialized, such as an argument through a member of a type parameter's value, and for one to
-  another overload of its target's name than the declaration the view shows (#3094).
+  specialized, such as an argument through a member of a type parameter's value.
 - **Runs.** What the program runs is given as the language compiles it, one specialization at a
   time (#2957). `View.Main` is the run (`SdkPluginRun`) of the program's entry, `Main` with no
   parameters by the language's rule, of its declarations the one for the build's target; a run is a

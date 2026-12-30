@@ -133,11 +133,11 @@ internal sealed class TypeSymbol : NameSymbol
 internal sealed class AggregateSymbol(
     IReadOnlyList<SymbolDeclaration> declarations,
     IReadOnlyDictionary<string, NameSymbol> statics,
-    IReadOnlyDictionary<string, StaticMethodSymbol> staticMethods) : NameSymbol(declarations)
+    IReadOnlyDictionary<string, MethodGroup> staticMethods) : NameSymbol(declarations)
 {
     public IReadOnlyDictionary<string, NameSymbol> Statics { get; } = statics;
 
-    public IReadOnlyDictionary<string, StaticMethodSymbol> StaticMethods { get; } = staticMethods;
+    public IReadOnlyDictionary<string, MethodGroup> StaticMethods { get; } = staticMethods;
 
     public override NameSymbolKind Kind => NameSymbolKind.Type;
 }
@@ -151,6 +151,19 @@ internal sealed class StaticValueSymbol(DeclarationSymbol entry, IReadOnlyList<S
     public DeclarationSymbol Entry { get; } = entry;
 
     public override NameSymbolKind Kind => Entry.Kind == DeclarationKind.StaticField ? NameSymbolKind.Field : NameSymbolKind.Constant;
+}
+
+/// <summary>A lexical lookup group. Its overloads are read after the bind has resolved parameter types.</summary>
+internal sealed class MethodGroup
+{
+    private readonly Lazy<IReadOnlyList<NameSymbol>> symbols;
+
+    public MethodGroup(IEnumerable<FunctionSyntax> methods, IReadOnlyDictionary<object, NameSymbol> declared) =>
+        symbols = new(() => methods.Select(method => declared[method]).Distinct().ToList());
+
+    public MethodGroup(NameSymbol single) => symbols = new(() => [single]);
+
+    public IReadOnlyList<NameSymbol> Symbols => symbols.Value;
 }
 
 /// <summary>A static method of a type: the function its entry names.</summary>
