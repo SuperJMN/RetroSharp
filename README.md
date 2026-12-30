@@ -538,7 +538,8 @@ room there takes `user-locals`. Each region's `breakdown` groups its bytes by wh
 in `pools`, each pool of a group a library declares, such as an `ActorSlots`
 pool, found by its type, with its `group`, `slots` and `bytesPerSlot`; in
 `states`, each variable of a group a library shows whole, such as the spawn
-state the SDK keeps for each pool type Tiled fills;
+state the SDK keeps for each pool type Tiled fills, and other library static
+fields under `SDK state`;
 the program's named variables, the temporaries of inlined calls, unnamed scratch, and `freeBytes`
 (`docs/Portable2DSdk.md`, "RAM per slot and how many slots fit"). Which
 function needed a temporary is not attributed. The `user-locals` and (when

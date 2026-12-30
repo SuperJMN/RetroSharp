@@ -42,6 +42,20 @@ public sealed class GameBoyCapacityReportTests : ProgramCapacityReportTests
     }
 
     [Fact]
+    public void The_trigger_flags_camera_follow_and_input_are_sdk_state()
+    {
+        var directory = TestRepository.Directory(TiledTriggersScenario.SampleDirectory);
+        var source = File.ReadAllText(Path.Combine(directory, TiledTriggersScenario.SourcePath));
+        var storage = Capacity(source, directory).PoolRegion;
+
+        // The player's scalars fit in locals. Only SDK fields use extended storage, including a byte of
+        // enter/exit flags per room.
+        Assert.True(storage.UsedBytes > 0, "The sample must keep state in extended storage.");
+        Assert.Equal(0, storage.Breakdown.VariableBytes);
+        Assert.Equal(storage.UsedBytes, storage.Breakdown.States.Where(state => state.Group == "SDK state").Sum(state => state.Bytes));
+    }
+
+    [Fact]
     public void A_pool_past_224_bytes_compiles_into_user_storage_and_reads_every_slot_back()
     {
         var build = Compile(ActorSlotsStorageCases.LargePoolRuntimeProgram());

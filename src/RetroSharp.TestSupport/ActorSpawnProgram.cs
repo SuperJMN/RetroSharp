@@ -1109,7 +1109,7 @@ internal static class ActorSpawnProgram
     // activation writes out, or the program no longer runs the reset's loops.
     internal static void AssertResetRunsItsLoops(UserStorageBreakdown breakdown, string target)
     {
-        var bytes = Xunit.Assert.Single(breakdown.States).Bytes;
+        var bytes = Xunit.Assert.Single(breakdown.States, state => state.Group == "Tiled spawn state").Bytes;
         Xunit.Assert.True(
             bytes > ActorSlotsEmptyingCases.LargestWrittenOutSpawnState,
             $"{target}: the pool keeps {bytes} bytes of spawn state, which an activation stores zero over byte by byte, so the test no longer runs ActorSpawning.Reset's loops.");

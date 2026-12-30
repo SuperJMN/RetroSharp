@@ -111,8 +111,8 @@ internal static class CapacityResources
     /// <summary>The note every capacity report gives about <see cref="UserLocalsCapacity.Breakdown"/>.</summary>
     internal const string UserLocalsBreakdownNote =
         "Each user RAM region's breakdown groups its used bytes by what they are for: in pools, each pool of a group a library " +
-        "declares with its slots and bytes per slot; in states, each variable of a group a library declares " +
-        "whole; the program's named variables, the temporaries of inlined calls and unnamed scratch; freeBytes " +
+        "declares with its slots and bytes per slot; in states, library static fields and variables in groups " +
+        "declared whole; the program's named variables, the temporaries of inlined calls and unnamed scratch; freeBytes " +
         "is what is left. A build past a user RAM region fails with an error that names the exhausted region " +
         "(user-locals or user-storage), its whole need, its capacity, how many bytes to free and the same groups " +
         "across the whole program, largest pools and library states first, in an author's words.";
@@ -120,7 +120,7 @@ internal static class CapacityResources
     private const string UserLocalsAttribution =
         "breakdown groups the bytes by what they are for: the slots of each variable or field whose type a " +
         "library declares as a pool, the pool's own fields beside its slots, each variable or field whose type a " +
-        "library declares in a group it shows whole, the program's named variables, and temporaries " +
+        "library declares in a group it shows whole, other library static fields as SDK state, the program's named variables, and temporaries " +
         "(the locals of inlined calls and those the compiler declares), which sibling blocks and inlined calls share. " +
         "A shared byte counts once, for a pool or a library's group first, then a variable. Which function needed a " +
         "temporary is not attributed here, and unnamed bytes are runtime scratch.";

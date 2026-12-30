@@ -26,7 +26,9 @@ internal static partial class ActorSlotsStorageCases
         Assert.Equal(SampleSlots, pool.Slots);
         Assert.Equal(BytesPerSlot, pool.BytesPerSlot);
         Assert.Equal(SampleSlots * BytesPerSlot, pool.Bytes);
-        Assert.Equal(SpawnStateBytes(SampleSlots), Assert.Single(poolRegion.Breakdown.States).Bytes);
+        var states = poolRegion.Breakdown.States;
+        Assert.Equal(SpawnStateBytes(SampleSlots), Assert.Single(states, state => state.Group == "Tiled spawn state").Bytes);
+        Assert.Contains(states, state => state.Group == "SDK state");
         Assert.Equal(PoolFieldBytes, pool.FieldBytes);
         Assert.True(reading.TotalVariableBytes > 0, "The game's own fields are named variables.");
         Assert.True(reading.TotalTemporaryBytes > 0, "The inlined calls' locals are temporaries.");
@@ -68,7 +70,7 @@ internal static partial class ActorSlotsStorageCases
         Assert.Equal(OversizeSlots, pool.Slots);
         Assert.Equal(BytesPerSlot, pool.BytesPerSlot);
         Assert.Equal(OversizeSlots * BytesPerSlot, pool.Bytes);
-        Assert.Equal(SpawnStateBytes(OversizeSlots), Assert.Single(storage.States).Bytes);
+        Assert.Equal(SpawnStateBytes(OversizeSlots), Assert.Single(storage.States, state => state.Group == "Tiled spawn state").Bytes);
         var usedBytes = (int)exception.Capacity - storage.FreeBytes;
         AssertAddsUp(storage, usedBytes, (int)exception.Capacity);
         Assert.Contains(

@@ -2471,35 +2471,26 @@ hardware stack `$01C0-$01FF`). Each region's `breakdown` lists each pool in `poo
 fields, the `start` byte), the spawn state of each pool type Tiled fills in
 `states` (group `Tiled spawn state`), the scenes' memory of remembered cells
 and spawns in `states` too (group `scene memory`, a byte a cell and a bit a
-spawn), named variables (`variableBytes`),
-temporaries of inlined calls (`temporaryBytes`), unnamed scratch and
-`freeBytes`. These add up to `usedBytes`, the high-water mark of that region:
-locals whose lifetimes do not overlap share bytes, and a shared byte counts
-once, for a pool or spawn state first, then a variable, then a temporary. For
-the `actor-slots-spawn` sample on Game Boy:
+spawn), and other static fields owned by a library under `SDK state`.
+These include input, camera follow and the enter/exit flags of Tiled triggers.
+The game's own static fields count towards `variableBytes` with its other
+named variables. The remaining groups are temporaries of inlined calls
+(`temporaryBytes`) and unnamed scratch. The groups add up to `usedBytes`,
+the high-water mark of that region. Locals whose lifetimes do not overlap
+share bytes. Each byte counts once, for a pool or state first, then a
+variable, then a temporary. The remaining capacity is `freeBytes`.
 
-```json
-"locals": {
-  "breakdown": {
-    "pools": [],
-    "states": [],
-    "variableBytes": 8,
-    "temporaryBytes": 20,
-    "unnamedBytes": 0,
-    "freeBytes": 196
-  }
-},
-"userStorage": {
-  "breakdown": {
-    "pools": [ { "group": "ActorSlots pool", "name": "game.enemies", "slots": 4, "bytesPerSlot": 10, "bytes": 40, "fieldBytes": 1 } ],
-    "states": [ { "group": "Tiled spawn state", "name": "RetroSharp_Portable2D___rs_spawns_State::g0", "bytes": 16 } ],
-    "variableBytes": 20,
-    "temporaryBytes": 0,
-    "unnamedBytes": 0,
-    "freeBytes": 4576
-  }
-}
-```
+For the `actor-slots-spawn` sample on Game Boy, in bytes:
+
+| Region | Pool including its own fields | Tiled spawn state | SDK state | Named variables | Temporaries | Used | Free |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `locals` | 0 | 0 | 0 | 8 | 0 | 8 | 216 |
+| `userStorage` | 41 | 16 | 18 | 4 | 0 | 79 | 6690 |
+| `fastLocals` | 0 | 0 | 0 | 0 | 20 | 20 | 37 |
+
+The 18 bytes of `SDK state` cover input (10), camera follow (6) and the
+spawn window's Y coordinate (2). The pool's four slots take 10 bytes each
+and its start index takes one more.
 
 Each slot more takes `bytesPerSlot`, plus 1 of spawn state for a pool Tiled
 fills, from `userStorage.breakdown.freeBytes` (falling back to `locals.breakdown.freeBytes`
@@ -2507,8 +2498,8 @@ when a pool or state outgrows `user-storage`, as happens on NES past 185 bytes),
 struct-array cap per pool (`floor(255 / bytesPerSlot)` slots). The compiler finds a pool by its type, `ActorSlots<T, N>`, as a field
 or a local, so a game's own array that happens to be called `slots` is not one,
 and the spawn state by its type, the `ActorSpawns` the SDK declares in a static
-field. The report keeps the SDK's internal names in `states`; the build error
-below counts them as Tiled spawn state.
+field. The report keeps individual field names in `states`. A build error
+adds up the bytes of each group under its display name.
 
 The largest `N` that fits for one pool, each game as it is today:
 
@@ -2543,7 +2534,7 @@ main.rcs: error RS1801: NES user-storage is exhausted: the program needs 308 byt
 capacity is 185 bytes (123 bytes to free; user-locals holds 34 bytes of 222
 bytes, 188 bytes left; 342 bytes across both regions). In all, 342 bytes are
 needed: ActorSlots pool 'game.enemies' 25 slots × 10 bytes = 250 bytes plus 1
-byte of its own fields; Tiled spawn state 37 bytes; named variables 28 bytes;
+byte of its own fields; Tiled spawn state 37 bytes; SDK state 18 bytes; named variables 10 bytes;
 temporaries of inlined calls 26 bytes. The first request past the limit, 250
 bytes for the 25 slots of 10 bytes of the ActorSlots pool 'game.enemies', did
 not fit. ...
