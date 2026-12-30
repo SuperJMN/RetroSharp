@@ -23,6 +23,7 @@ When GitHub cannot be reached, claim by hand:
    branch of its number (`git fetch --prune`, `git worktree list`,
    `git branch -a`).
 2. Label the issue `agent:claimed` and comment with the branch and worktree.
+   Put `<!-- claim -->` alone on the first line so the gate can identify replies.
    Abandoned work loses its label, worktree, branches and `$TMP` via
    `issue.py cleanup <issue> --release` (add `--met <file>` when `master`
    already satisfies the issue).
@@ -47,6 +48,15 @@ whose acceptance the change's tests satisfy). It merges `origin/master`, runs
 the serialized merge gate unless the version's `gate-<v>` passed on that code
 with that master, pushes, adds net production lines to the PR body,
 squash-merges, and closes the issue. Never merge by hand.
+
+The version gate shows comments posted on the issue since its latest claim.
+It skips the claimant's marked design and the roadmap state. Ordinary replies
+from the same GitHub account still count. After the final gate, even a reused
+pass, `publish` checks again before pushing. Unread comments stop it with
+**exit 5**. Read the feedback in the job log or with `issue.py read <n>`.
+After addressing it, repeat `publish` with `--ack-feedback`. This acknowledges
+only the comment versions shown by the previous publication attempt. A new
+reply or edit stops publication again.
 
 Once no subagent works in the worktree, run `issue.py cleanup <issue>` from
 outside the worktree to remove the worktree, branches and `$TMP`, and
