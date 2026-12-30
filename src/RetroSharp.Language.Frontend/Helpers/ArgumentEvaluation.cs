@@ -104,13 +104,8 @@ internal sealed class ArgumentEvaluation(ProgramSyntax program, NameBinding bind
 
     protected override ExpressionSyntax Value(Site site, FunctionCall written, FunctionCall call, FunctionSyntax? callee)
     {
-        // A missing aggregate result still needs a place when nested, just like a value helper
-        // that would build it there. The lowerer keeps the call at the point that would fill it.
-        var type = call.MissingVariant?.ResultType is { } missing && Types.IsAggregate(missing)
-            ? missing
-            : callee is not null && InlineValueStatementContract.IsStatementBodiedValueHelper(callee, Names) ? callee.Type : null;
         if (judged?.Contains(written) == false
-            || type is null
+            || InlineValueStatementContract.StatementValueType(call, callee, Types, Names) is not { } type
             || InlineValueStatementContract.FillsInPlace(
                 site.Statement,
                 written,

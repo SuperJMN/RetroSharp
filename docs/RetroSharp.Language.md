@@ -2195,9 +2195,11 @@ library's own namespace. A call whose candidates all have variants only for
 other targets gives the same error in direct and receiver syntax (`Draw(h)`
 and `h.Draw()`), including generic calls. A function of the same name outside
 the call's candidates does not supply a variant. The call's arguments still
-count when checking a pure function. A local declared with `let` can take the
-result type if the variants agree on one. Otherwise, give the local an
-explicit type, even in a branch the compiler folds away. The error appears where
+count when checking a pure function. Inferring a missing call's result for
+`let` requires all variants to agree on a type, even in a branch the compiler
+folds away. Give the local an explicit type if the variants disagree. For a
+returned struct or union, use a mutable local such as `Box<Hero> x = Draw(h);`.
+The missing variant error appears where
 `Main`, or what it reaches, calls the function, placed at that call and
 naming the function as its author calls it and the function that calls it
 (`'Colors.Apply' has no variant for target 'gb', called in function 'Main'`):

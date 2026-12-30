@@ -139,6 +139,10 @@ public sealed class BuildErrorOutputTests : IDisposable
     private const string ReceiverVariant = "struct Hero { u8 x; }\ntype Player = Hero;\n[target(\"nes\")] void Draw(this Player h) { }\n";
     private const string PureVariant = "struct Hero { u8 x; }\npure [target(\"nes\")] u8 Draw(this Hero h) { return 7; }\n";
     private const string StructVariant = "struct Hero { u8 x; }\n[target(\"nes\")] Hero Draw(this Hero h) { Hero result; result.x = h.x; return result; }\n";
+    private const string Box = "struct Hero { u8 x; }\nstruct Box<T> { T item; }\n";
+    private const string BoxVariant = Box + "[target(\"nes\")] Box<Hero> Draw(this Hero h) { Box<Hero> result; result.item = h; return result; }\n";
+    private const string BoxTemplate = Box + "[target(\"nes\")] Box<T> Draw<T>(this T h) { Box<T> result; result.item = h; return result; }\n";
+    private const string UnionVariant = "struct Hero { u8 x; }\nstruct None { u8 marker; }\nunion Opt<T>(T, None);\n[target(\"nes\")] Opt<Hero> Draw(this Hero h) { Opt<Hero> result; result = h; return result; }\n";
 
     // Another Draw survives selection, but on a different type, outside this call's candidates.
     private const string GenericVariants = """
@@ -172,6 +176,17 @@ public sealed class BuildErrorOutputTests : IDisposable
     [InlineData(StructVariant + "void Main() { Hero h; let a = h.Draw(); }", "Draw", 3, 31)]
     [InlineData(StructVariant + "void Main() { Hero h; Hero a; a = h.Draw(); }", "Draw", 3, 35)]
     [InlineData(StructVariant + "void Main() { Hero h; u8 a = h.Draw().x; }", "Draw", 3, 30)]
+    [InlineData(BoxVariant + "void Main() { Hero h; let x = h.Draw(); }", "Draw", 4, 31)]
+    [InlineData(BoxVariant + "void Main() { Hero h; Hero x; x = Draw(h).item; }", "Draw", 4, 35)]
+    [InlineData(BoxVariant + "void Main() { Hero h; Box<Hero> y; let x = Draw(h); }", "Draw", 4, 44)]
+    [InlineData(BoxTemplate + "void Main() { Hero h; let x = h.Draw(); }", "Draw", 4, 31)]
+    [InlineData(BoxTemplate + "void Main() { Hero h; let x = Draw<Hero>(h); }", "Draw", 4, 31)]
+    [InlineData(BoxTemplate + "void Run<T>(T value) { T x; x = Draw(value).item; }\nvoid Main() { Hero h; Run(h); }", "Draw", 4, 33, "Run")]
+    [InlineData(UnionVariant + "void Main() { Hero h; let x = h.Draw(); }", "Draw", 5, 31)]
+    [InlineData(UnionVariant + "void Main() { Hero h; Opt<Hero> x = Draw(h); }", "Draw", 5, 37)]
+    [InlineData(UnionVariant + "void Main() { Hero h; Opt<Hero> x; x = h.Draw(); }", "Draw", 5, 40)]
+    [InlineData(UnionVariant + "struct Board { Opt<Hero> value; }\nvoid Main() { Hero h; Board b; b.value = h.Draw(); }", "Draw", 6, 42)]
+    [InlineData(UnionVariant + "void Take(Opt<Hero> a) { }\nvoid Main() { Hero h; Take(Draw(h)); }", "Draw", 6, 28)]
     public void A_call_of_a_function_without_a_variant_for_the_target_is_placed_at_the_call(string text, string name, int line, int column, string caller = "Main")
     {
         var source = Write("bad.rcs", text);
@@ -188,6 +203,9 @@ public sealed class BuildErrorOutputTests : IDisposable
     [InlineData(ReceiverVariant + "void Main() { Hero h; Draw(h); h.Draw(); }")]
     [InlineData(GenericVariants + "\nvoid Main() { Hero h; Draw(h); Draw<Hero>(h); }")]
     [InlineData(StructVariant + "void Main() { Hero h; Hero a = Draw(h); a = h.Draw(); }")]
+    [InlineData(BoxVariant + "void Main() { Hero h; Hero x; x = Draw(h).item; }")]
+    [InlineData(BoxTemplate + "void Main() { Hero h; Box<Hero> x = Draw<Hero>(h); x = h.Draw(); }")]
+    [InlineData(UnionVariant + "void Main() { Hero h; Opt<Hero> x = Draw(h); }")]
     [InlineData(PureVariant + "pure u8 Update(Hero h) { return h.Draw(); }\nvoid Main() { Hero h; u8 x = Update(h); }")]
     public void A_call_with_a_variant_for_the_target_compiles(string text)
     {
@@ -290,6 +308,8 @@ public sealed class BuildErrorOutputTests : IDisposable
     [InlineData(ReceiverVariant + "void Main() { Hero h; if (false) { h.Draw(); } }")]
     [InlineData(PureVariant + "pure u8 Update(Hero h) { return h.Draw(); }\nvoid Main() { }")]
     [InlineData(StructVariant + "void Main() { Hero h; if (false) { let a = h.Draw(); } }")]
+    [InlineData(BoxVariant + "void Main() { Hero h; if (false) { let a = h.Draw(); } }")]
+    [InlineData(UnionVariant + "void Main() { Hero h; if (false) { Opt<Hero> x = h.Draw(); } }")]
     [InlineData("import RetroSharp.Portable2D;\nvoid Main() { Video.Init(); if (Viewport.Width == 256) { ApplyColors(); } }\ninline [target(\"nes\")] void ApplyColors() { }\n")]
     [InlineData("import RetroSharp.Portable2D;\nvoid Setup() { if (Viewport.Width == 160) { return; } ApplyColors(); }\nvoid Main() { Video.Init(); Setup(); }\ninline [target(\"nes\")] void ApplyColors() { }\n")]
     public void Dead_code_that_calls_a_function_of_another_target_still_compiles(string text)

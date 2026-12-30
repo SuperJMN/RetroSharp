@@ -558,7 +558,7 @@ internal static class GenericSpecializationLowerer
                 BlockSyntax nestedBlock => RewriteBlock(nestedBlock, under, substitutions),
                 ConstDeclarationSyntax constant => RewriteConstant(constant, under, substitutions),
                 DeclarationSyntax declaration => RewriteDeclaration(declaration, under, substitutions),
-                ExpressionStatementSyntax expression => new ExpressionStatementSyntax(RewriteExpression(expression.Expression, under, substitutions)),
+                ExpressionStatementSyntax expression => new ExpressionStatementSyntax(RewriteExpression(expression.Expression, under, substitutions, discarded: true)),
                 IfElseSyntax conditional => new IfElseSyntax(
                     RewriteExpression(conditional.Condition, under, substitutions),
                     RewriteBlock(conditional.ThenBlock, under, substitutions),
@@ -684,9 +684,20 @@ internal static class GenericSpecializationLowerer
         private ExpressionSyntax RewriteExpression(
             ExpressionSyntax expression,
             NameBinding under,
-            IReadOnlyDictionary<string, ClosedTypeReference> substitutions)
+            IReadOnlyDictionary<string, ClosedTypeReference> substitutions,
+            bool discarded = false)
         {
             using var _ = site.At(expression);
+            // A call can be the only use of a closed type once target selection drops its function.
+            // Close the type its value needs, already substituted by the bind, without the function.
+            if (!discarded && expression is FunctionCall or QualifiedCallSyntax
+                && binding.BoundNodeOf(expression) is ExpressionSyntax call && under.MissingVariant(call) is not null
+                && under.TypeOf(call) is { Arguments.Count: > 0, IsArray: false } result)
+            {
+                var none = new Dictionary<string, ClosedTypeReference>(StringComparer.Ordinal);
+                Types.RecordResult(result, CloseTypeReference(Projected(result), none, "result of a call", true).CanonicalName);
+            }
+
             return RewriteExpressionCore(expression, under, substitutions).From(expression);
         }
 
