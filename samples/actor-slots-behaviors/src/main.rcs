@@ -5,8 +5,8 @@ import RetroSharp.Kinematics;
 // and fires on a Cadence into a second pool, whose Drops fall on a FlyerMotion. The Hounds run after
 // the scout on a ChaserMotion. The scout walks the room and back, and the camera follows it.
 
-SpriteAsset Hero = Sprite.Asset("../shared/managed-world/hero.png", 16, 16);
-SpriteAsset HoundArt = Sprite.Asset("../shared/platformer-assets/sprites/crawler.png", 16, 16);
+SpriteAsset Hero = Sprite.Asset("../shared/managed-world/hero.png");
+SpriteAsset HoundArt = Sprite.Asset("../shared/platformer-assets/sprites/crawler.aseprite");
 SpriteAsset Marker = Sprite.Asset("../shared/four-slot-fixed-collection/slot.png");
 BackgroundPalette Background = Palette.Background(0, 0, 1, 2, 3);
 SpritePalette Sprites = Palette.Sprite(0, 0, 0, 1, 3);

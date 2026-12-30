@@ -3,7 +3,7 @@ import RetroSharp.Portable2D;
 // Assets are declared at the top level and are compile-time resources, not
 // objects: nothing is loaded while the game runs. Each target takes the variant
 // of the file that fits it (`hero.gb.png`, `hero.nes.png`) and falls back to this name.
-SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);
+SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png");
 
 // The game's scene: a Tiled map whose `scene` layer is the background. Every
 // game has one, and the SDK draws it behind the sprites.

@@ -546,7 +546,7 @@ public sealed class GameBoyTiledAnimationTests
     {
         var directory = TestRepository.Directory("validation/fixtures/diagonal-scroll-v1");
         const string source = """
-            SpriteAsset Player = Sprite.Asset("assets/pilot-player.png", 18, 32);
+            SpriteAsset Player = Sprite.Asset("assets/pilot-player.aseprite");
             void Main()
             {
                 Video.Init();

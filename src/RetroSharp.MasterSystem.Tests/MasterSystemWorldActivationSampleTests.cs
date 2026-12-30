@@ -22,8 +22,7 @@ public sealed class MasterSystemWorldActivationSampleTests(ITestOutputHelper out
     private const string Stage2Map = "samples/shared/world-activation/stage2.tmj";
 
     // The crawler's art: with no Master System art, the target takes the NES art (ADR 0010).
-    private const string CrawlerArt = "samples/shared/platformer-assets/sprites/crawler.nes.png";
-    private const int CrawlerSize = 16;
+    private const string CrawlerArt = "samples/shared/platformer-assets/sprites/crawler.nes.aseprite";
 
     // Stage1's authored crawler, at (32, 96) in its "actors" layer.
     private const int AuthoredX = 32;
@@ -267,7 +266,7 @@ public sealed class MasterSystemWorldActivationSampleTests(ITestOutputHelper out
     {
         private readonly MasterSystemTiledWorld stage1 = MasterSystemTiledWorldImporter.Import(MasterSystemProfile.MasterSystem, TestRepository.Path(Stage1Map));
         private readonly MasterSystemTiledWorld stage2 = MasterSystemTiledWorldImporter.Import(MasterSystemProfile.MasterSystem, TestRepository.Path(Stage2Map));
-        private readonly SpriteArt crawler = SpriteArt.Load(TestRepository.Path(CrawlerArt), CrawlerSize, CrawlerSize);
+        private readonly SpriteArt crawler = SpriteArt.Load(CrawlerArt);
 
         public FunctionalFrameExpectation ExpectedFrame(int frame)
         {

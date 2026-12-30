@@ -10,8 +10,8 @@ static class Level
 }
 
 SceneAsset ActorWorld = Scene.Load("assets/actors.tmj");
-SpriteAsset ActorMarker = Sprite.Asset("assets/actor.png");
-AnimationClip ActorWalk = Animation.Clip(0, 16);
+SpriteAsset ActorMarker = Sprite.Asset("assets/actor.aseprite");
+AnimationClip ActorWalk = Animation.Clip(ActorMarker, "walk");
 
 // What every kind of the pool does each frame, beside what the pool asks (IActor) and the box the
 // tile checks read.

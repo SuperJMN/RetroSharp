@@ -20,11 +20,11 @@ public sealed class MasterSystemRunnerScenarioTests(ITestOutputHelper output)
     private const string Stage1Map = $"{Project}/assets/maps/stage1.tmx";
 
     // With no Master System art, the target takes the NES art (ADR 0010).
-    private const string PilotArt = $"{Project}/assets/pilot-player.nes.png";
-    private const string CrawlerArt = $"{Project}/assets/crawler.nes.png";
+    private const string PilotArt = $"{Project}/assets/pilot-player.nes.aseprite";
+    private const string CrawlerArt = $"{Project}/assets/crawler.nes.aseprite";
 
     // These mirror the copy's src/main.rcs, for the sprite oracle: ActorSlots<Crawler, 2>,
-    // CrawlerWalk = Animation.Clip(0, 16, 16), and frame 2 while a stomped Crawler counts down.
+    // CrawlerWalk, two frames of 16 ticks, and frame 2 while a stomped Crawler counts down.
     private const int CrawlerSlots = 2;
     private const int CrawlerWalkTicks = 16;
     private const int CrawlerDefeatedFrame = 2;
@@ -85,9 +85,9 @@ public sealed class MasterSystemRunnerScenarioTests(ITestOutputHelper output)
 
     private static ManagedFrame Step(MasterSystemTestMachine machine) => MasterSystemManagedGame.Step(machine, QuietLine);
 
-    private static SpriteArt Pilot() => SpriteArt.Load(TestRepository.Path(PilotArt), PilotWidth, PilotHeight);
+    private static SpriteArt Pilot() => SpriteArt.Load(PilotArt);
 
-    private static SpriteArt Crawler() => SpriteArt.Load(TestRepository.Path(CrawlerArt), 16, 16);
+    private static SpriteArt Crawler() => SpriteArt.Load(CrawlerArt);
 
     // Pilot's draw may flip, so its site reserves the widest frame plain or mirrored.
     private static int PilotSlots()

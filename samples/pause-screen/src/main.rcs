@@ -6,10 +6,10 @@ import RetroSharp.Portable2D;
 SceneAsset Zone = Scene.Load("assets/maps/zone.tmj");
 // The hero's sheet: walk down (0, 1), walk up (2, 3), walk right (4, 5), strike down (6), up (7), right (8).
 // Facing left is the right-facing frame flipped. The sword's: pointing right (0), up (1), down (2).
-SpriteAsset Hero = Sprite.Asset("../top-down-rooms/assets/sprites/hero.png", 16, 16);
-SpriteAsset Sword = Sprite.Asset("../top-down-rooms/assets/sprites/sword.png", 16, 16);
-SpriteAsset SlimeArt = Sprite.Asset("../shared/emberwick/assets/sprites/slime.png", 16, 16);
-SpriteAsset GemArt = Sprite.Asset("../shared/emberwick/assets/sprites/heart.png", 8, 8);
+SpriteAsset Hero = Sprite.Asset("../top-down-rooms/assets/sprites/hero.aseprite");
+SpriteAsset Sword = Sprite.Asset("../top-down-rooms/assets/sprites/sword.aseprite");
+SpriteAsset SlimeArt = Sprite.Asset("../shared/emberwick/assets/sprites/slime.aseprite");
+SpriteAsset GemArt = Sprite.Asset("../shared/emberwick/assets/sprites/heart.png");
 SpriteAsset Cursor = Sprite.Asset("../shared/four-slot-fixed-collection/slot.png");
 FontAsset Ui = Font.Asset("../shared/emberwick/assets/fonts/font.png", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,!?'-:>");
 

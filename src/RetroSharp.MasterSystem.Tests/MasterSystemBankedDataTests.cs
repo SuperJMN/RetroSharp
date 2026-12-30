@@ -172,7 +172,7 @@ public sealed class MasterSystemBankedDataTests
     public void Boot_uploads_the_drawn_name_table_and_sprite_tiles_from_data_banks()
     {
         var directory = NewTempDirectory();
-        File.Copy(TestRepository.Path("samples/sprite-draw/assets/sprites/hero.png"), Path.Combine(directory, "hero.png"));
+        File.Copy(TestRepository.Path("samples/sprite-draw/assets/sprites/hero.aseprite"), Path.Combine(directory, "hero.aseprite"));
         var flat = BootImage(Compile(SpriteProgram(), directory).Rom);
         var bankedBuild = MasterSystemBankCrossing.Compile(SpriteProgram(), directory);
         MasterSystemBankCrossing.AssertMainInCodeBank(bankedBuild);
@@ -292,7 +292,7 @@ public sealed class MasterSystemBankedDataTests
     {
         var source = new StringBuilder();
         source.AppendLine("import RetroSharp.Portable2D;");
-        source.AppendLine("SpriteAsset Hero = Sprite.Asset(\"hero.png\", 16, 16);");
+        source.AppendLine("SpriteAsset Hero = Sprite.Asset(\"hero.aseprite\");");
         source.AppendLine("void Main()");
         source.AppendLine("{");
         source.AppendLine("    Video.Init();");

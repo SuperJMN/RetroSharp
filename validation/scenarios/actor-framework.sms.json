@@ -61,7 +61,7 @@
   },
   "budgetEvidence": {
     "hardwareTimingRationale": "One frame interrupt per frame gives one VBlank, where Camera.Apply streams the edge column the step brings into view and the frame wait uploads the SAT shadow the previous loop drew; the fixed-pool activation, simulation and draw continue once per frame without unsafe writes, and the explicitly disabled spawn is never drawn.",
-    "productionTraceRationale": "The exact actors.sms crosses the 256-pixel activation window with i16 world positions, retains actors through the 16-pixel margin, rearms a live spawn only after its authored origin leaves, restores its Tiled fields on return, and keeps defeated or disabled spawns consumed. actor.png has one frame, so the defeated Bat's frame 1 draws nothing on the Master System."
+    "productionTraceRationale": "The exact actors.sms crosses the 256-pixel activation window with i16 world positions, retains actors through the 16-pixel margin, rearms a live spawn only after its authored origin leaves, restores its Tiled fields on return, and keeps defeated or disabled spawns consumed. actor.aseprite has one frame, so the defeated Bat's frame 1 draws nothing on the Master System."
   },
   "budgets": {
     "minimumGameplayTickRatio": 0.95,

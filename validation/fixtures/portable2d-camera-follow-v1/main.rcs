@@ -35,19 +35,19 @@ enum CollisionFlag
 
 // Portable asset names select their .gb or .nes sibling automatically.
 // Sprite dimensions are part of the collision and actor contracts below.
-SpriteAsset PlayerSprite = Sprite.Asset("assets/sprites/player.png", 18, 32);
+SpriteAsset PlayerSprite = Sprite.Asset("assets/sprites/player.aseprite");
 BackgroundPalette Background = Palette.Background(0, 0, 1, 2, 3);
 SpritePalette Sprites = Palette.Sprite(0, 0, 0, 1, 3);
 // Frame zero is idle, frames one through three are the walk cycle, and frame
 // four is the airborne pose. Each walk frame remains visible for six ticks.
-AnimationClip PlayerWalk = Animation.Clip(1, 6, 6, 6);
-AnimationClip WalkerWalk = Animation.Clip(0, 16, 16);
+AnimationClip PlayerWalk = Animation.Clip(PlayerSprite, "walk");
+AnimationClip WalkerWalk = Animation.Clip(WalkerSprite, "walk");
 MusicAsset AdventureTheme = Music.Asset("assets/music/adventure.vgz");
 SfxAsset JumpSfx = Sfx.Asset("assets/sfx/jump.vgm");
 SfxAsset StompSfx = Sfx.Asset("assets/sfx/stomp.vgm");
 // This typed declaration makes the sole Tiled scene active at startup.
 SceneAsset Adventure = Scene.Load("assets/maps/level.tmx");
-SpriteAsset WalkerSprite = Sprite.Asset("assets/sprites/walker.png", 16, 16);
+SpriteAsset WalkerSprite = Sprite.Asset("assets/sprites/walker.aseprite");
 
 // A Walker of the `actors` layer of level.tmx. pool.SpawnLayer builds it from its zero value and
 // calls Spawn. It paces one pixel a step, starting right and turning round on every 255th step,

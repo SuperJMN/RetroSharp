@@ -2,7 +2,7 @@ import RetroSharp.Portable2D;
 
 // A face that walks with Left and Right and blinks every eight frames, beside two still faces
 // that show each frame of the same asset.
-SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);
+SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.aseprite");
 
 void Main()
 {

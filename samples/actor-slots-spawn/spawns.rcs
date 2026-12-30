@@ -5,7 +5,7 @@ import RetroSharp.Portable2D;
 // it. The scout stomps the Walkers it touches, which never come back; the Bats it passes leave once
 // they are out of view and come back each time the scout returns.
 
-SpriteAsset Hero = Sprite.Asset("../shared/managed-world/hero.png", 16, 16);
+SpriteAsset Hero = Sprite.Asset("../shared/managed-world/hero.png");
 SpriteAsset Marker = Sprite.Asset("../shared/four-slot-fixed-collection/slot.png");
 BackgroundPalette Background = Palette.Background(0, 0, 1, 2, 3);
 SpritePalette Sprites = Palette.Sprite(0, 0, 0, 1, 3);

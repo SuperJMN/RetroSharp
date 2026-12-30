@@ -208,7 +208,7 @@ public sealed class GameBoyBankedRoutinesTests
         }
 
         File.Copy(TestRepository.Path("samples/hud/assets/fonts/font.png"), Path.Combine(directory, "font.png"));
-        const string swordAsset = "SpriteAsset Sword = Sprite.Asset(\"assets/sprites/sword.png\", 16, 16);";
+        const string swordAsset = "SpriteAsset Sword = Sprite.Asset(\"assets/sprites/sword.aseprite\");";
         const string activation = "Scene.Activate(Hall);";
         var sample = File.ReadAllText(TestRepository.Path("samples/top-down-rooms/src/main.rcs"));
         Assert.True(

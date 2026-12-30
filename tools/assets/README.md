@@ -14,8 +14,14 @@ python3 tools/test/suite.py focus --project tools/assets
 ## Graphics
 
 `graphics.json` describes each distinct workload once and lists its output
-paths. It contains palette and tile budgets, with no source images. Width and
-height describe the PNG. The horizontal grid restarts every `frame` pixels
+paths. It contains palette and tile budgets, with no source images. A path
+ending in `.png` is one picture of that width and height. One ending in
+`.aseprite` is a character whose frames, each `frame` pixels wide, lie side
+by side in the sheet. `characters.json` gives a character's tags, each with
+its first frame and the milliseconds of every frame, and its box. The files
+of one character share them: `hero.gb.aseprite` is `hero` there.
+
+The horizontal grid restarts every `frame` pixels
 so that a sprite 18 pixels wide, for example, ends with a two-pixel strip
 before the next frame begins. The optional `seed` varies the facet positions
 to control colour adjacency for target palette planning.

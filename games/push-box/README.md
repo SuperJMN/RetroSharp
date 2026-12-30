@@ -138,16 +138,16 @@ grid solver; that measurement guides progression and is not a runtime gate.
 | 19 | `Three Boxes 2` | 70 |
 | 20 | `Three Boxes 12` | 71 |
 
-`assets/sprites/hero.png` is the compiled source for the 16x16 player frames for down,
+`assets/sprites/hero.aseprite` is the compiled source for the 16x16 player frames for down,
 left, and up; right mirrors the left frame. It resolves target-specific sprite variants
-(`hero.gb.png` and `hero.nes.png`) at compile time; with no `.sms` variant,
-Master System takes `hero.png` itself.
+(`hero.gb.aseprite` and `hero.nes.aseprite`) at compile time; with no `.sms` variant,
+Master System takes `hero.aseprite` itself.
 
-`assets/sprites/stage.png` is the compiled source for the 16x16 solid block, movable
+`assets/sprites/stage.aseprite` is the compiled source for the 16x16 solid block, movable
 package, and destination tiles, in that order. It resolves target-specific sprite variants
-(`stage.gb.png` and `stage.nes.png`) at compile time; Master System takes
-`stage.png` itself. Transparent destination pixels become color zero, revealing
-the floor, and NES uses a matching colored background palette. Both PNG assets cap NES to one palette slot so their extra
+(`stage.gb.aseprite` and `stage.nes.aseprite`) at compile time; Master System takes
+`stage.aseprite` itself. Transparent destination pixels become color zero, revealing
+the floor, and NES uses a matching colored background palette. Both assets cap NES to one palette slot so their extra
 source colors are quantized without overlay sprites, keeping the bounded redraw
 inside VBlank.
 

@@ -18,7 +18,7 @@ public sealed class NesActorProjectileFunctionalAcceptanceTests(ITestOutputHelpe
     {
         const string source = """
                               import RetroSharp.Portable2D;
-                              SpriteAsset Marker = Sprite.Asset("assets/sprites/actor.png");
+                              SpriteAsset Marker = Sprite.Asset("assets/sprites/actor.aseprite");
                               void Main() {
                                   Video.Init();
                                   u8 x = 12;
@@ -63,7 +63,7 @@ public sealed class NesActorProjectileFunctionalAcceptanceTests(ITestOutputHelpe
     {
         const string source = """
                               import RetroSharp.Portable2D;
-                              SpriteAsset Marker = Sprite.Asset("assets/sprites/actor.png");
+                              SpriteAsset Marker = Sprite.Asset("assets/sprites/actor.aseprite");
                               void Main() {
                                   Video.Init();
                                   while (true) {
@@ -94,7 +94,7 @@ public sealed class NesActorProjectileFunctionalAcceptanceTests(ITestOutputHelpe
                 $"Sprite.Draw(Marker, 8, {index * 7}, 0, false, 0);"));
         var source = $$"""
                        import RetroSharp.Portable2D;
-                       SpriteAsset Marker = Sprite.Asset("assets/sprites/actor.png");
+                       SpriteAsset Marker = Sprite.Asset("assets/sprites/actor.aseprite");
                        void Main() {
                            Video.Init();
                            u8 frame = 0;

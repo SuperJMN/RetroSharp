@@ -207,7 +207,7 @@ public sealed class MasterSystemCollisionTests
     {
         var directory = Path.Combine(Path.GetTempPath(), "retrosharp-sms-collision-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
-        File.Copy(TestRepository.Path("samples/sprite-draw/assets/sprites/hero.png"), Path.Combine(directory, "hero.png"));
+        File.Copy(TestRepository.Path("samples/sprite-draw/assets/sprites/hero.aseprite"), Path.Combine(directory, "hero.aseprite"));
         var machine = RunSource($$"""
             u8 b0 = 0;
             u8 b1 = 0;
@@ -227,7 +227,7 @@ public sealed class MasterSystemCollisionTests
                 b3 = (u8)Scene.AabbHitTop(8, 0, 8, 8, 1);
             }
             """,
-            prelude: "SpriteAsset Hero = Sprite.Asset(\"hero.png\", 16, 16);",
+            prelude: "SpriteAsset Hero = Sprite.Asset(\"hero.aseprite\");",
             directory: directory);
 
         // A 16-pixel-wide box from x 4 reaches the hazard in column 1.

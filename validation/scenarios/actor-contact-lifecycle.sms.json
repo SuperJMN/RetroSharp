@@ -42,7 +42,7 @@
   },
   "budgetEvidence": {
     "hardwareTimingRationale": "One frame interrupt per frame gives one VBlank, where the frame wait uploads the SAT shadow. The source captures contacts and draws first in its loop, so the screen shows the state the loop before left one frame after that loop's draw. The first loop draws the crawlers Main set up before it, which no frame boundary samples, so the measurement starts with the second.",
-    "productionTraceRationale": "The exact lifecycle.sms keeps two overlapping crawlers from crawler.nes.png, refuses stale and unauthorized defeats, defeats the first index once, shows its defeated frame for its three steps and then frees its slot, while the second crawler keeps walking."
+    "productionTraceRationale": "The exact lifecycle.sms keeps two overlapping crawlers from crawler.nes.aseprite, refuses stale and unauthorized defeats, defeats the first index once, shows its defeated frame for its three steps and then frees its slot, while the second crawler keeps walking."
   },
   "budgets": {
     "minimumGameplayTickRatio": 0.95,

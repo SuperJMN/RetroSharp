@@ -21,8 +21,8 @@ If you move the floor the player starts on, update `Player.StartY` so that
 
 - The screen is 160×144 on Game Boy and 256×240 on NES; the scene scrolls
   behind it, following the player (`Camera.Follow(player)` in `Start`).
-- Art and sound exist per target: the compiler picks `player.gb.png` or
-  `player.nes.png`, `adventure.gb.vgz` or `adventure.nes.vgz`, next to the
+- Art and sound exist per target: the compiler picks `player.gb.aseprite` or
+  `player.nes.aseprite`, `adventure.gb.vgz` or `adventure.nes.vgz`, next to the
   portable name used in the code. An unsuffixed file serves as the fallback.
 - Each sprite and each background palette has few colors; the compiler reports
   an asset that does not fit before it writes a ROM.

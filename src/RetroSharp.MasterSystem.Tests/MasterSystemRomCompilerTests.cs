@@ -210,7 +210,7 @@ public sealed class MasterSystemRomCompilerTests
 
                               SceneAsset Stage1 = Scene.Load("../shared/world-activation/stage1.tmj");
                               SceneAsset Stage2 = Scene.Load("../shared/world-activation/stage2.tmj");
-                              SpriteAsset Hero = Sprite.Asset("../shared/platformer-assets/sprites/crawler.png", 16, 16);
+                              SpriteAsset Hero = Sprite.Asset("../shared/platformer-assets/sprites/crawler.aseprite");
 
                               struct Runner : ICameraTarget
                               {

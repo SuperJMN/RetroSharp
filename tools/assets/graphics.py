@@ -2,6 +2,7 @@
 """Build original geometric test art from tile counts, palette budgets and flip relations."""
 
 import json
+import re
 import struct
 import zlib
 from pathlib import Path
@@ -19,6 +20,44 @@ def png(width, height, rows):
     data = b"".join(b"\0" + b"".join(row) for row in rows)
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
             + chunk(b"IDAT", zlib.compress(data, 9)) + chunk(b"IEND", b""))
+
+
+def aseprite(frames, tags=None, box=None):
+    """An Aseprite file of one layer: each frame a list of rows of RGBA pixels, shown for the time its tag gives it."""
+    def text(name):
+        return struct.pack("<H", len(name.encode())) + name.encode()
+
+    def chunk(kind, data):
+        return struct.pack("<IH", 6 + len(data), kind) + data
+
+    height, width = len(frames[0]), len(frames[0][0])
+    colors = [bytes(4), *dict.fromkeys(pixel for rows in frames for row in rows for pixel in row if pixel[3])]
+    index = {color: i for i, color in enumerate(colors)}
+    milliseconds = [100] * len(frames)
+    for first, *times in (tags or {}).values():
+        milliseconds[first:first + len(times)] = times
+    setup = [
+        chunk(0x2019, struct.pack("<III8x", len(colors), 0, len(colors) - 1)
+              + b"".join(bytes(2) + color for color in colors)),
+        chunk(0x2004, struct.pack("<HHHHHHB3x", 3, 0, 0, 0, 0, 0, 255) + text("character")),
+    ]
+    if tags:
+        setup.append(chunk(0x2018, struct.pack("<H8x", len(tags)) + b"".join(
+            struct.pack("<HHBH10x", first, first + len(times) - 1, 0, 0) + text(name)
+            for name, (first, *times) in tags.items())))
+    if box:
+        setup.append(chunk(0x2022, struct.pack("<III", 1, 0, 0) + text("box") + struct.pack("<IiiII", 0, *box)))
+    body = b""
+    for number, rows in enumerate(frames):
+        pixels = bytes(index.get(pixel, 0) for row in rows for pixel in row)
+        # Stored, not deflated, so that every zlib writes the same bytes.
+        cel = chunk(0x2005, struct.pack("<HhhBHh5xHH", 0, 0, 0, 255, 2, 0, width, height) + zlib.compress(pixels, 0))
+        chunks = [*(setup if number == 0 else []), cel]
+        data = b"".join(chunks)
+        body += struct.pack("<IHHH2xI", 16 + len(data), 0xF1FA, len(chunks), milliseconds[number], len(chunks)) + data
+    header = struct.pack("<IHHHHHIH8xB3xHBBhhHH84x", 128 + len(body), 0xA5E0, len(frames), width, height, 8, 1, 100,
+                         0, len(colors), 1, 1, 0, 0, 16, 16)
+    return header + body
 
 
 def flip(tile, axis):
@@ -97,7 +136,7 @@ def font(sheet, colors):
                     rows[y][column] = colors[1]
                     if len(colors) == 3:
                         rows[y + 1][column + 1] = colors[2]
-    return png(sheet["width"], 8, rows)
+    return rows
 
 
 def render(sheet):
@@ -124,16 +163,27 @@ def render(sheet):
             tiles.append(tile)
             strip.append(tile)
         rows.extend(sum(line, ()) for line in zip(*strip, strict=True))
-    return png(width, height, rows)
+    return rows
+
+
+def encode(rows, sheet, path, characters):
+    if path.endswith(".png"):
+        return png(sheet["width"], sheet["height"], rows)
+    # hero.gb.aseprite and hero.aseprite are files of one character.
+    character = characters.get(re.sub(r"(\.\w+)+$", "", path), {})
+    frame = sheet["frame"]
+    frames = [[row[x:x + frame] for row in rows] for x in range(0, sheet["width"], frame)]
+    return aseprite(frames, character.get("tags"), character.get("box"))
 
 
 def generate(root):
+    characters = json.loads((HERE / "characters.json").read_text())
     for sheet in json.loads((HERE / "graphics.json").read_text()):
-        data = render(sheet)
+        rows = render(sheet)
         for path in sheet["paths"]:
             target = root / path
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(data)
+            target.write_bytes(encode(rows, sheet, path, characters))
 
 
 if __name__ == "__main__":

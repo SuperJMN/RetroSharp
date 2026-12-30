@@ -1886,7 +1886,7 @@ screen Pilot follows from the left part of it.
 `bin/push-box.sms`); its board origin and camera follow from `Viewport` and the
 board size, so the 12x10 board sits centered at tile 4,2 with a fixed camera,
 and only its stage-art cell offsets and the empty NES backdrop setup keep
-`[target("sms")]` functions. It draws `hero.png` and `stage.png`, which have no
+`[target("sms")]` functions. It draws `hero.aseprite` and `stage.aseprite`, which have no
 `.sms` variant (ADR 0010). The board's runtime `Tilemap.Set` writes name the
 stage art's tiles from 6, which show as background in the sprite palette
 (ADR 0012), and its theme, step effect and clear fanfare play from their NES

@@ -525,7 +525,7 @@ internal static class CameraSpriteTopSpeedScenario
     private const string Source = """
                                   import RetroSharp.Portable2D;
 
-                                  SpriteAsset Marker = Sprite.Asset("SPRITE", 16, 16);
+                                  SpriteAsset Marker = Sprite.Asset("SPRITE");
                                   SceneAsset Level = Scene.Load("MAP");
 
                                   struct PanGame : IGame
@@ -613,8 +613,8 @@ internal static class CameraSpriteTopSpeedScenario
     {
         var (map, sprite) = game switch
         {
-            "runner" => ("assets/maps/stage1.tmx", "assets/crawler.png"),
-            "runner-lift" => ("assets/maps/Part2.tmx", "assets/shared/sprites/crawler.png"),
+            "runner" => ("assets/maps/stage1.tmx", "assets/crawler.aseprite"),
+            "runner-lift" => ("assets/maps/Part2.tmx", "assets/shared/sprites/crawler.aseprite"),
             _ => throw new ArgumentException($"No frozen scene for '{game}'.", nameof(game)),
         };
         var directory = PerceptionGame.Get(game).Directory;

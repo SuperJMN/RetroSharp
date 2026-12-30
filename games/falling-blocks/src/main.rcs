@@ -2,7 +2,7 @@
 BackgroundPalette FallingBlocksBackground = Palette.Background(0, 0, 1, 2, 3);
 SpritePalette FallingBlocksSprite = Palette.Sprite(0, 0, 1, 2, 3);
 // Frame 0 is the block; frame 1 is the meter art the Game Boy draws.
-SpriteAsset Block = Sprite.Asset("assets/sprites/block.png", 8, 8);
+SpriteAsset Block = Sprite.Asset("assets/sprites/block.aseprite");
 // The glyphs of GAME OVER, LINES and the line count: samples/text-print's letters, and digits drawn in their style.
 FontAsset Ui = Font.Asset("assets/fonts/font.png", "0123456789AEGILMNORSV");
 
