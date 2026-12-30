@@ -138,7 +138,8 @@ strict phases: typed resources in binder order, followed by legacy setup steps
 in the existing direct-statement/helper-expansion order. Building it reports
 the first setup call whose form is wrong, so a plan has no invalid step. The
 argument counts of scene statements are judged earlier, before the analyzers,
-so no check takes an incomplete scene call for a missing scene.
+so no check takes an incomplete scene call for a missing scene; a text sink's
+calls, which the analyzers do not see, are judged with the plan.
 
 Setup checks tile changes when binding their names and kinds. The walk of
 the operations a target emits checks camera movement and tile queries.
