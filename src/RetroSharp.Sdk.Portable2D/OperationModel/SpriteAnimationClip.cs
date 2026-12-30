@@ -107,21 +107,32 @@ public sealed record SpriteAnimationClip
 
     /// <summary>
     /// The clip whose timeline answers <paramref name="call"/>: the one it names among <paramref name="clips"/>, or, for
-    /// Animation.Pose, that one's drawings by their position. Refuses a clip the program never declared, which the binder
-    /// has already rejected.
+    /// Animation.Pose, that one's drawings by their position: each for a tick, then, held, none, so that Animation.Frame
+    /// of it is the pose at a position. Refuses a clip the program never declared, which the binder has already rejected.
     /// </summary>
     public static SpriteAnimationClip For(IReadOnlyDictionary<string, SpriteAnimationClip> clips, SdkSpriteValue call)
     {
-        if (!clips.TryGetValue(call.Asset, out var clip))
-        {
-            throw new InternalCompilerError($"Unknown animation clip '{call.Asset}'. Declare it with Animation.Clip(...).");
-        }
-
-        return call.Kind == SdkSpriteOperations.Kind.AnimationPose ? clip.Posed(call.Written) : clip;
+        var clip = Named(clips, call.Asset);
+        return call.Kind == SdkSpriteOperations.Kind.AnimationPose
+            ? new(clip.Name, [.. clip.tag.Poses.Append(NoFrame).Select(frame => (frame, 1))], SdkPluginAnimationRepeat.Once, clip.sheet, clip.tag)
+            : clip;
     }
 
-    // Each drawing for a tick, then, held, none: Animation.Frame of this clip is the pose at a position.
-    private SpriteAnimationClip Posed(ResolvedTargetIntrinsicCall call)
+    private static SpriteAnimationClip Named(IReadOnlyDictionary<string, SpriteAnimationClip> clips, string symbol) =>
+        clips.TryGetValue(symbol, out var clip)
+            ? clip
+            : throw new InternalCompilerError($"Unknown animation clip '{symbol}'. Declare it with Animation.Clip(...).");
+
+    /// <summary>
+    /// Refuses <paramref name="call"/>, an Animation.Pose of the program's plan, when the art of the clip it names among
+    /// <paramref name="clips"/> cannot answer it: a tag with other drawings in another file of the character, a constant
+    /// position the tag does not have, or a position computed at run time in a file with no number left for "none".
+    /// </summary>
+    public static void CheckPose(IReadOnlyDictionary<string, SpriteAnimationClip> clips, ResolvedTargetIntrinsicCall call) =>
+        Named(clips, call.CompileTimeOperands.Single().Identifier
+            ?? throw new InternalCompilerError("An Animation.Pose reached its plan without its clip.")).CheckPose(call);
+
+    private void CheckPose(ResolvedTargetIntrinsicCall call)
     {
         var (named, position) = (call.Argument(0), call.Argument(1));
         if (tag.Files.DistinctBy(file => file.Poses).Count() > 1)
@@ -145,8 +156,6 @@ public sealed record SpriteAnimationClip
                 $"{position} asks for drawing {index} of animation clip '{Name}', which has {DiagnosticText.Count(tag.Poses.Count, "drawing")}. "
                 + (tag.Poses.Count == 1 ? "Choose drawing 0." : $"Choose one from 0 to {tag.Poses.Count - 1}."));
         }
-
-        return new(Name, [.. tag.Poses.Append(NoFrame).Select(frame => (frame, 1))], SdkPluginAnimationRepeat.Once, sheet, tag);
     }
 
     /// <summary>The tick Animation.Advance gives after <paramref name="tick"/>: the next, then the first (a looping clip) or the last (a one-pass clip) at the end.</summary>

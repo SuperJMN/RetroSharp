@@ -22,6 +22,7 @@ public static partial class Portable2DAnalysis
         private readonly List<SdkCollisionStreamItem> mainCollisionItems = [];
         private readonly Dictionary<string, IReadOnlyList<SdkCollisionStreamItem>> subroutineCollisionStreams = new(StringComparer.Ordinal);
         private readonly List<SdkTileChangeStreamItem> mainTileChangeItems = [];
+        private readonly List<ResolvedTargetIntrinsicCall> poses = [];
         private readonly Dictionary<string, IReadOnlyList<SdkTileChangeStreamItem>> subroutineTileChangeStreams = new(StringComparer.Ordinal);
         // The `for` loops around the statement being collected, which band its draws (DrawLoops); a loop that
         // does not wait for a frame then rejects, once walked, any draw of its body that its own band does not
@@ -67,7 +68,7 @@ public static partial class Portable2DAnalysis
 
         public SdkTileChangeProgram TileChangeProgram => new(mainTileChangeItems, subroutineTileChangeStreams);
 
-        public Sdk2DProgram Program => new(mainItems, subroutineStreams, CameraProgram, CollisionProgram, TileChangeProgram);
+        public Sdk2DProgram Program => new(mainItems, subroutineStreams, CameraProgram, CollisionProgram, TileChangeProgram) { Poses = poses };
 
         // Refuses the program when a draw of it has no band of its pass.
         public void RequireBands()
@@ -106,6 +107,8 @@ public static partial class Portable2DAnalysis
 
         protected override void TileChangeOperation(SdkTileChangeOperation operation) =>
             currentTileChangeItems.Add(new SdkTileChangeStreamItem.Op(operation));
+
+        protected override void AnimationPose(ResolvedTargetIntrinsicCall pose) => poses.Add(pose);
 
         protected override void LoopBody(StatementSyntax loop, BlockSyntax body) => _ = Block(body);
 

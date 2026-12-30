@@ -258,14 +258,8 @@ public sealed class SdkRuntimeTilemapSets
     /// (#3235), whose digits are known only then, or one in setup position with a cell that a run-time write may set
     /// before it, or in the HUD's rows, as a tilemap_set (see the class summary), which takes in every Hud.Print.
     /// </summary>
-    public bool IsRuntimePrint(SdkTextPrint print, Sdk2DCallSite site, bool inSetupPosition)
-    {
-        if (print.Begin is EvaluatedCall begin)
-        {
-            print = print with { Begin = begin.Bound };
-        }
-        return !inSetupPosition || print.HasNumbers || PrintCells(print) is not { } cells || cells.Any(cell => IsLate(new(site, cell.X, cell.Y)));
-    }
+    public bool IsRuntimePrint(SdkTextPrint print, Sdk2DCallSite site, bool inSetupPosition) =>
+        !inSetupPosition || print.HasNumbers || PrintCells(print) is not { } cells || cells.Any(cell => IsLate(new(site, cell.X, cell.Y)));
 
     // The cells of a Text.Print whose column and row are constants, one a character of its text or a cell of its
     // numbers from the column along the row; null for one whose column or row is not.
@@ -308,10 +302,6 @@ public sealed class SdkRuntimeTilemapSets
     // still visits the original arguments in source order before binding them.
     internal static FunctionCall PlanOperands(FunctionCall call, ProgramFunctions functions)
     {
-        if (call is EvaluatedCall evaluated)
-        {
-            return evaluated.Bound;
-        }
         if (!functions.TryGetValue(call.Name, out var function) ||
             call.Parameters.Count() == function.Parameters.Count && !call.Parameters.Any(argument => argument is NamedArgumentSyntax))
         {
@@ -353,10 +343,6 @@ public sealed class SdkRuntimeTilemapSets
     /// </summary>
     public static void Validate(FunctionCall call, int rows, TargetIntrinsicCatalog target, int scale)
     {
-        if (call is EvaluatedCall evaluated)
-        {
-            call = evaluated.Bound;
-        }
         var invocation = new SdkInvocation(call, target);
         SdkCallReader.RequireArity(call, 3, invocation.Name);
         Check(0, SceneTileTable.GridCells(32, scale) - 1);

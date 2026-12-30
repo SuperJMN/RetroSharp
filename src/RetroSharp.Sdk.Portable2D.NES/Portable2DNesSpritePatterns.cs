@@ -40,6 +40,8 @@ internal sealed class Portable2DNesSpritePatterns : INesObjectPatterns
     internal SdkSpriteEffectPalette Effects { get; private set; } = SdkSpriteEffectPalette.None;
     internal SdkKeptCells KeptCells { get; }
 
+    private readonly SpriteArt art;
+
     internal Portable2DNesSpritePatterns(NesObjectPatternSetup setup, Portable2DPlans plans)
     {
         this.setup = setup;
@@ -48,8 +50,7 @@ internal sealed class Portable2DNesSpritePatterns : INesObjectPatterns
         drawnSpriteIds = plans.Program.ReachableOperations
             .Select(draw => draw.SpriteId)
             .ToHashSet(StringComparer.Ordinal);
-        var art = SpriteArt.Read(plans.Setup, NesTarget.Intrinsics.TargetName, "nes", setup.BaseDirectory);
-        AnimationClips = art.Clips;
+        art = SpriteArt.Read(plans.Setup, NesTarget.Intrinsics.TargetName, "nes", setup.BaseDirectory);
         foreach (var (sprite, sheet) in art.Sprites)
         {
             ApplySpriteAsset(sprite, sheet);
@@ -77,7 +78,11 @@ internal sealed class Portable2DNesSpritePatterns : INesObjectPatterns
 
     internal IReadOnlyDictionary<string, int> LogicalWidths => logicalWidths;
 
-    internal IReadOnlyDictionary<string, SpriteAnimationClip> AnimationClips { get; }
+    /// <summary>The clips of the program selected last (<see cref="Select"/>).</summary>
+    internal IReadOnlyDictionary<string, SpriteAnimationClip> AnimationClips { get; private set; } = new Dictionary<string, SpriteAnimationClip>();
+
+    /// <summary>Takes <paramref name="operations"/> for the plan the build emits, whose poses the art answers.</summary>
+    internal void Select(Sdk2DProgram operations) => AnimationClips = art.ClipsOf(operations);
 
     /// <summary>The unified Portable2D sprite tile and residency plan for this program (#4568).</summary>
     internal SpriteTilePlan TilePlan => tilePlan;

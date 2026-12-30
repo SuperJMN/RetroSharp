@@ -608,6 +608,46 @@ public abstract class SdkSpriteLoweringTests
             run.ShownSprites.Select(cell => $"{cell.X},{cell.Y}").Order(StringComparer.Ordinal));
     }
 
+    // A draw argument the compiler works out after the draw's plan read it as a run-time value, here a parameter its
+    // helper writes, draws as that value in a local would (#375, #412): a frame past the last shows nothing, and a
+    // position keeps its sign and its high byte.
+    [Theory]
+    [InlineData("Show(77, 32);", "")]
+    [InlineData("Show(0, 72);", "80,64")]
+    [InlineData("Show(0, -20);", "")]
+    [InlineData("Left(48);", "40,96")]
+    [InlineData("Left(-4);", "")]
+    public void A_draw_argument_worked_out_after_its_plan_draws_as_a_run_time_value(string call, string expected)
+    {
+        var source = $$"""
+                       import RetroSharp.Portable2D;
+                       SpriteAsset Box = Sprite.Asset("box.aseprite");
+                       SpriteAsset Ball = Sprite.Asset("ball.aseprite");
+                       void Show(u8 n, i16 x) { n = n + 1; x = x + 8; Sprite.Draw(Box, x, 64, n); }
+                       void Left(i8 x) { x = x - 8; Sprite.Draw(Box, x, 96, 1); }
+                       void Main() {
+                           Video.Init();
+                           while (true) {
+                               Sprite.Draw(Ball, 120, 120, 0);
+                               {{call}}
+                               Video.WaitVBlank();
+                           }
+                       }
+                       """;
+
+        var directory = WriteSprite(
+            "box.aseprite",
+            [.. Enumerable.Repeat(new string('1', 16), 16)],
+            [.. Enumerable.Repeat(new string('1', 8) + new string('0', 8), 8), .. Enumerable.Repeat(new string('0', 16), 8)]);
+        File.Copy(Path.Combine(directory, "box.aseprite"), Path.Combine(directory, "ball.aseprite"));
+        var run = Target.Run(source, directory);
+        run.RunFrames(10);
+
+        Assert.Equal(
+            $"120,120 120,128 128,120 128,128 {expected}".Split(' ', StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal),
+            run.ShownSprites.Select(cell => $"{cell.X},{cell.Y}").Order(StringComparer.Ordinal));
+    }
+
     // A site that drew in one frame and not in the next leaves the screen, whatever the sites around it do (#4516):
     // five draws in a column and a sixth beside it, and the game draws both, then only the sixth, then only the
     // five, then none, 64 frames each from its first wait, a few frames after power-on. So a site stops while one

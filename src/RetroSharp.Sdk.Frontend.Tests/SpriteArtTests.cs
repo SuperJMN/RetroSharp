@@ -267,7 +267,7 @@ public sealed class SpriteArtTests : IDisposable
         Frames(200, 200).Tag("walk", 0, 1).Write(directory, "hero.aseprite");
         Frames(100, 150, 90, 60).Tag("walk", 0, 3).Write(directory, "hero.sms.aseprite");
 
-        var clips = new[] { "nes", "sms", "gg" }.Select(platform => Read(platform).Clips.Values.Single()).ToArray();
+        var clips = new[] { "nes", "sms", "gg" }.Select(platform => Read(platform).ClipsOf(NoPoses).Values.Single()).ToArray();
 
         Assert.Equal([2, 4, 4], clips.Select(clip => clip.FrameCount));
         Assert.All(clips, clip => Assert.Equal(24, clip.DurationTicks));
@@ -280,7 +280,7 @@ public sealed class SpriteArtTests : IDisposable
     public void A_declared_file_with_a_suffix_of_its_own_is_read_and_compared(string declared)
     {
         Frames(100, 100).Tag("walk", 0, 1).Write(directory, declared);
-        Assert.Equal(12, Read("md", file: declared).Clips.Values.Single().DurationTicks);
+        Assert.Equal(12, Read("md", file: declared).ClipsOf(NoPoses).Values.Single().DurationTicks);
 
         Frames(100).Tag("walk", 0, 0).Write(directory, "hero.gb.aseprite");
         DiagnosticAssert.ThrowsInFile(() => Read("md", file: declared), DiagnosticCodes.ResourceContentInvalid, Path.Combine(directory, declared));
@@ -453,7 +453,7 @@ public sealed class SpriteArtTests : IDisposable
     private SpriteAnimationClip Clip(TestAseprite art)
     {
         art.Write(directory, "hero.aseprite");
-        return Read("gb").Clips.Values.Single();
+        return Read("gb").ClipsOf(NoPoses).Values.Single();
     }
 
     private string ClipError(TestAseprite art)
@@ -470,6 +470,8 @@ public sealed class SpriteArtTests : IDisposable
 
     private CompilerDiagnosticException InFile(string code) =>
         DiagnosticAssert.ThrowsInFile(() => Read("gb", clip: false), code, Path.Combine(directory, "hero.aseprite"));
+
+    private static readonly Sdk2DProgram NoPoses = new([], new Dictionary<string, IReadOnlyList<SpriteStreamItem>>());
 
     // The asset Hero, and the clip HeroWalk of its tag walk.
     private SpriteArt Read(string platform, bool clip = true, string file = "hero.aseprite", (string Over, string Under, int First)? over = null)

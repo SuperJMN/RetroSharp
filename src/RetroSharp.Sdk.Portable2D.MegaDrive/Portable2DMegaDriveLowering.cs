@@ -61,7 +61,6 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         var useArt = plans.Setup.UsesSpriteTilesAsBackground(BuiltinTilePatterns.Count);
         var sheets = new List<SpriteSheet>();
         var art = SpriteArt.Read(plans.Setup, Target.Name, Capabilities.Name, program.BaseDirectory);
-        clips = art.Clips;
         foreach (var (_, sheet) in art.Sprites)
         {
             widths.Add(sheet.Symbol, sheet.Box.Width);
@@ -69,6 +68,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         }
 
         var operations = Portable2DAnalysis.CollectProgram(index.Main!.Block, index.Functions, Capabilities, bodies, options, plans.Program.FrameRegions, plans.Setup, plans.Setup.Camera);
+        clips = art.ClipsOf(operations);
         setup = new(path => SdkCallReader.ResolveHostPath(path, program.BaseDirectory));
         plans.Setup.ApplyTo(setup);
         kept = plans.KeptCells(Capabilities.ScreenTiles, setup.TextCells);

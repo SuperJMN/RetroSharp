@@ -72,7 +72,14 @@ internal sealed partial class NesRuntimeCompiler
     {
         if (value is EvaluatedArgument argument)
         {
-            builder.LoadA(VariableAddress(argument.Location));
+            if (KnownArgument.Read(new SdkByteExpression.Variable(argument.Location)) is SdkByteExpression.Constant known)
+            {
+                builder.LoadAImmediate(known.Value);
+            }
+            else
+            {
+                builder.LoadA(VariableAddress(argument.Location));
+            }
         }
         else if (operands.TryConstant(value, out var bits))
         {
@@ -88,7 +95,14 @@ internal sealed partial class NesRuntimeCompiler
     {
         if (value is EvaluatedArgument argument)
         {
-            EmitCopyToWordStorage(VariableAddress(argument.Location), VariableStorageType(argument.Location), address);
+            if (KnownArgument.Read(argument.Word) is SdkWordExpression.Constant known)
+            {
+                EmitStoreWordImmediate(address, known.Value);
+            }
+            else
+            {
+                EmitCopyToWordStorage(VariableAddress(argument.Location), VariableStorageType(argument.Location), address);
+            }
         }
         else if (operands.TryConstant(value, out var bits))
         {

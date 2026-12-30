@@ -10,7 +10,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
     {
         if (expression is EvaluatedArgument argument)
         {
-            builder.LoadA(VariableAddress(argument.Location));
+            EmitSdkByteExpressionToA(new SdkByteExpression.Variable(argument.Location));
         }
         else if (Operands.TryConstant(expression, out var number))
         {
@@ -38,15 +38,21 @@ internal sealed partial class Z80FamilyLanguageCompiler
         }
     }
 
-    internal ushort VariableAddress(SdkStorageLocation location) => EmitAddress(
-        location is ArgumentStorage argument ? argument.Address : locals.Declarations.ResolveSdkStorage(location).Address);
+    internal ushort VariableAddress(SdkStorageLocation location) => EmitAddress(location switch
+    {
+        ArgumentStorage argument => argument.Address,
+        KnownArgument => throw new InternalCompilerError("A value the compiler worked out has no address; load it through an SDK expression."),
+        _ => locals.Declarations.ResolveSdkStorage(location).Address,
+    });
 
     /// <summary>Where the bytes of the storage a value names lie (<see cref="LocalDeclarations.StorageRuns"/>).</summary>
     internal IReadOnlyList<(int Address, int Length)> StorageRuns(RetroSharp.Parser.ExpressionSyntax storage, string type) =>
         locals.Declarations.StorageRuns(storage, type);
 
     private string VariableStorageType(SdkStorageLocation location) =>
-        location is ArgumentStorage argument ? argument.Type : locals.Declarations.ResolveSdkStorage(location).Type;
+        location is ArgumentStorage argument ? argument.Type
+        : location is KnownArgument known ? known.Type
+        : locals.Declarations.ResolveSdkStorage(location).Type;
 
     /// <summary>Whether the storage <paramref name="location"/> names holds a word.</summary>
     internal bool IsSdkWordStorage(SdkStorageLocation location) => RetroSharp.Sdk.LocalStorageTypes.IsWordBackedType(VariableStorageType(location));
