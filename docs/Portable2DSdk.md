@@ -2503,7 +2503,7 @@ adds up the bytes of each group under its display name.
 
 The largest `N` that fits for one pool, each game as it is today:
 
-| Pool | Game Boy | NES (portable ceiling) | Master System | Game Gear |
+| Pool | Game Boy | NES (internal RAM only) | Master System | Game Gear |
 | --- | --- | --- | --- | --- |
 | Sample enemies, 10 bytes + 1 spawn byte | 25 | 17 | 25 | 25 |
 | Hopper enemies, 17 bytes + 1 spawn byte | 15 | 10 | 15 | 15 |
@@ -2512,11 +2512,11 @@ The largest `N` that fits for one pool, each game as it is today:
 
 These maximums are indicative: on Game Boy, Master System and Game Gear a single
 pool reaches the 255-byte struct-array cap long before `user-storage` fills, and
-several pools share the remaining kilobytes; on NES the two regions total up to 433
+several pools share the remaining kilobytes. On NES the two internal regions total up to 433
 bytes (up to 248 bytes of zero page plus 185 bytes in page 1, behind the build-time
 64-byte stack bound), so a single pool past 185 bytes spills into zero page while
-spawn state and smaller arrays stay in page 1, and NES remains the portable ceiling
-for a game targeting every machine. Another
+spawn state and smaller arrays stay in page 1. The build can move user storage
+to cartridge PRG-RAM when internal RAM runs out. Another
 budget can bind first: a fifth enemy of the snowball game needs more hardware
 sprites in one frame than any of these targets has, though RAM would hold it.
 
@@ -2527,17 +2527,16 @@ for temporaries or scalars), its whole need, its capacity, how many bytes to
 free, both regions' figures, the whole-program breakdown (largest pools and
 library states first), the first request past the limit and the remedy. Because
 the failure belongs to the whole program, it is reported as a coded diagnostic
-(`RS1801`) at the program's file path, with no line or column:
+(`RS1801`) at the program's file path, with no line or column. For example,
+a library with 31 static arrays of 255 bytes each yields this diagnostic on Game Boy.
 
 ```text
-main.rcs: error RS1801: NES user-storage is exhausted: the program needs 308 bytes, but its
-capacity is 185 bytes (123 bytes to free; user-locals holds 34 bytes of 222
-bytes, 188 bytes left; 342 bytes across both regions). In all, 342 bytes are
-needed: ActorSlots pool 'game.enemies' 25 slots × 10 bytes = 250 bytes plus 1
-byte of its own fields; Tiled spawn state 37 bytes; SDK state 18 bytes; named variables 10 bytes;
-temporaries of inlined calls 26 bytes. The first request past the limit, 250
-bytes for the 25 slots of 10 bytes of the ActorSlots pool 'game.enemies', did
-not fit. ...
+oversize.retrosharp.json: error RS1801: Game Boy user-storage is exhausted:
+the program needs 7,905 bytes, but its capacity is 7,113 bytes (792 bytes to
+free; user-locals holds 0 bytes of 224 bytes, 224 bytes left; 7,905 bytes
+across both regions). In all, 7,905 bytes are needed: SDK state 7,905 bytes.
+The first request past the limit, 255 bytes for 255 elements of 1 byte of
+the SDK state, did not fit. ...
 ```
 
 On a two-region target with multiple pools past `user-storage`, every pool and
