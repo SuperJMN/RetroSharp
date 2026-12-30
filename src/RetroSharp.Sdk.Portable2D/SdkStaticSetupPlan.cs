@@ -1014,7 +1014,7 @@ internal static class SdkStaticSetupPlanner
 
     // The scene's load, column and flags calls take argument lists the bind leaves to the SDK. Those the program view gives
     // are judged before the analyzers, so no check of the program's scene takes an incomplete call for a missing one; the
-    // plan judges every one it reads, which a text sink's calls reach first there.
+    // plan judges every one it reads, a text sink's included, which the view does not give.
     internal static void RequireSceneArguments(SdkPluginProgramViewBuilder program)
     {
         foreach (var (at, function, resource, count) in program.ResourceCalls())
