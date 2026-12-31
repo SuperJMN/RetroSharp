@@ -232,8 +232,8 @@ public sealed record AsepriteLayer(
     /// <summary>Whether it is the group of the points, or inside it.</summary>
     public bool IsPoint => Parent?.IsPoint ?? (Kind == AsepriteLayerKind.Group && Name == PointsGroup);
 
-    /// <summary>The name of the point a layer of that group is: its path inside the group.</summary>
-    internal string PointName => Path[(PointsGroup.Length + 1)..];
+    /// <summary>The names of the groups that hold it, from the outermost, and its own.</summary>
+    internal IEnumerable<string> Names => (Parent?.Names ?? []).Append(Name);
 
     /// <summary>
     /// The part of the character it is of: the top-level layer or group that holds it, or for a point the one its name
@@ -258,7 +258,7 @@ public sealed record AsepriteLayer(
     internal bool ShownBy(Func<AsepriteLayer, bool> visible) => visible(this) && !IsReference && !IsPoint && Parent?.ShownBy(visible) != false;
 
     /// <summary>Its name after those of the groups that hold it, such as <c>body/arm</c>.</summary>
-    public string Path => Parent is null ? Name : $"{Parent.Path}/{Name}";
+    public string Path => string.Join('/', Names);
 }
 
 /// <summary>
@@ -271,8 +271,13 @@ public sealed record AsepritePoint(AsepriteLayer Layer, AsepriteLayer? Variant, 
     /// <summary>The name a game reads it by, the same whichever variant it is of: <c>sword/tip</c>.</summary>
     public string Name => NameOf(Layer, Variant);
 
-    internal static string NameOf(AsepriteLayer layer, AsepriteLayer? variant) =>
-        variant is null ? layer.PointName : $"{variant.Part}{layer.PointName[variant.Path.Length..]}";
+    /// <summary>Its path inside the group 'points', or inside the group of its variant there: <c>tip</c>.</summary>
+    internal string InnerPath => InnerPathOf(Layer, Variant);
+
+    internal static string NameOf(AsepriteLayer layer, AsepriteLayer? variant) => (variant is null ? "" : $"{variant.Part}/") + InnerPathOf(layer, variant);
+
+    // A variant's group is in that of its part: points/sword/long.
+    private static string InnerPathOf(AsepriteLayer layer, AsepriteLayer? variant) => string.Join('/', layer.Names.Skip(variant is null ? 1 : 3));
 }
 
 /// <summary>A frame: how long it shows and its drawings from back to front, those of hidden layers included.</summary>
