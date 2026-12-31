@@ -217,6 +217,8 @@ In static setup planning and target materialization:
     split decision and in the background's room. Where such a program passes
     that room, the error is the glyphs' own, naming the fonts and the scenes;
     without glyphs it names the scenes and the sprite tiles that take the room.
+    Beside more than 128 sprite tiles the glyphs must also end by background
+    tile 127, or the error names them and their fonts.
   * When sprite tiles pass the pattern window, the VRAM index range error RS3302
     (`"Game Boy sprite asset '{name}' exceeds the 256 tile VRAM index range together with the tiles placed before it."`)
     is raised in the file of the first sprite asset that crosses tile 256, with

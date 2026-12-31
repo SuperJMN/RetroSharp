@@ -92,7 +92,9 @@ without a runtime adapter fails multiple typed scenes or activation operations
 with an explicit missing-adapter diagnostic before target scene materialization
 or emission.
 
-All five targets lower these operations.
+All five targets lower these operations, except `WorldPrepared` and
+`WorldCommit`, which only NES needs and lowers: it publishes a finished transfer
+at the next NMI.
 
 ## Actor Ownership
 

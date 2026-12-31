@@ -326,7 +326,7 @@ channel left free resumes the current music or falls silent if music stopped.
 A program shows one scene: the one a `Scene.Map`, a statement-form
 `Scene.Load` or a `Scene.Strip` gives it, or the `SceneAsset` scenes it
 declares, which it activates. A second scene source fails the build at its
-call, on every target. Mega Drive builds the last two, not `Scene.Map`.
+call, on every target. Mega Drive builds all of them but `Scene.Map`.
 
 When a scene has more animated tiles than the target can refresh during its
 shortest animation frame, that frame may never appear. Warning `RS2004` points
@@ -3175,8 +3175,8 @@ The image is a grid of 8x8 cells, each cell one glyph, and `characters` names
 one character for each cell: `Font.Asset("assets/font.png", "0123456789ABC")`
 needs an image of 13 cells, such as 104x8 pixels. Each character appears once
 and is a Latin-1 character (U+0000 to U+00FF), one byte for each when text is
-printed. A target variant beside the file, such as `font.gb.png`, `font.nes.png`,
-`font.sms.png` or `font.md.png`, replaces it on that target, and the Master System and Game Gear
+printed. A target variant beside the file, ending in `.gb.png`, `.nes.png`,
+`.sms.png` or `.md.png`, replaces it on that target, and the Master System and Game Gear
 fall back to other targets' art as for sprites. Each target checks the art it
 would load: a glyph count that differs from the number of characters, an image
 whose width or height is not a multiple of 8, a repeated character, a
@@ -3778,7 +3778,8 @@ capacity report.
   finds no room stays for a later call, and a scene keeps at most 25 changes.
 - `Tilemap.Set`, `Tilemap.Fill` and `Tilemap.SetScroll` draw a board on a plane
   of 256x256 pixels, in a program without a scene.
-- `Scene.Strip` scrolls vertically only and has no tile queries.
+- `Scene.Strip` scrolls vertically only, and has no tile queries, `Camera.Y` or
+  `Camera.ScreenY`.
 
 ## Failure Modes
 
