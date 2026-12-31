@@ -127,9 +127,9 @@ def in_checkouts(root: Path, names: list[str], workers: int, stop: Stop) -> Iter
             with stop.lock:
                 stop.stopped = True
             suite.stop_strays()
-            # A suite.py it killed left the temporary directory of its tests.
+            # The suite.py runs it killed left the temporary directories of their tests.
             for checkout in checkouts.values():
-                shutil.rmtree(suite.temporary_directory(results(checkout)), ignore_errors=True)
+                suite.delete_temporary_directories(results(checkout))
             raise
         finally:
             pool.shutdown(cancel_futures=True)

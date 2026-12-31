@@ -504,14 +504,13 @@ def execute(
     try:
         heavy = args.gate and not all(is_cheap(name) for name in selection)
         with test_locks(out, machine=heavy, lock_file=lock_file):
-            temporary = temporary_directory(out)
-            # A killed run of this checkout may have left it, with processes that still write there: this one deletes it.
-            temporary.mkdir(exist_ok=True)
+            temporary = Path(tempfile.mkdtemp(prefix=temporary_prefix(out)))
             try:
-                return run(root, projects, selection, python_modules, out, args)
+                return run(root, projects, selection, python_modules, out, args, temporary)
             finally:
                 stop_strays()
-                shutil.rmtree(temporary, ignore_errors=True)
+                # Its own, and those that killed runs of this checkout left.
+                delete_temporary_directories(out)
     except OSError as error:
         print(f"Could not start: {error}")
         return 2
@@ -520,11 +519,21 @@ def execute(
         return 1
 
 
-def temporary_directory(out: Path) -> Path:
-    """The temporary directory of the tests of the run that holds the lock of `out`: their processes, which may be
-    killed before they delete what they created, share it, and the run deletes it. The name is short, because the path of
-    a socket a test's process opens in it holds 107 characters."""
-    return Path(tempfile.gettempdir()) / f"retrosharp-run-{hashlib.sha256(str(out).encode()).hexdigest()[:8]}"
+def temporary_prefix(out: Path) -> str:
+    """What the names of the temporary directories of the runs that write their results to `out` start with. Each run has
+    a new one, which the processes of its tests share. The name is short, because the path of a socket a test's process
+    opens in it holds 107 characters."""
+    return f"retrosharp-run-{hashlib.sha256(str(out).encode()).hexdigest()[:8]}-"
+
+
+def delete_temporary_directories(out: Path) -> None:
+    """Deletes the temporary directories of the runs of `out`, whose lock the caller holds or whose runs have ended, and
+    says which it could not delete."""
+    for directory in sorted(Path(tempfile.gettempdir()).glob(temporary_prefix(out) + "*")):
+        errors: list[BaseException] = []
+        shutil.rmtree(directory, onexc=lambda _function, _path, error: errors.append(error))
+        if errors:
+            print(f"Could not delete the temporary directory {directory}: {errors[0]}", flush=True)
 
 
 def stop_on_signals() -> None:
@@ -588,6 +597,7 @@ def run(
     python_modules: list[str],
     out: Path,
     args: argparse.Namespace,
+    temporary: Path,
 ) -> int:
     started = time.monotonic()
     durations = recorded_durations()
@@ -608,10 +618,10 @@ def run(
             write_summary(out, [], errors)
             return 2
     at_once, share = shares(args.cores, args.jobs, len(selection))
-    starts = [(name, partial(start_project, root, projects[name], out, args, share)) for name in selection]
+    starts = [(name, partial(start_project, root, projects[name], out, args, share, temporary)) for name in selection]
     if python_modules:
         pattern = args.filter if PYTHON_RESULT in args.narrowed else None
-        starts.insert(0, (PYTHON_RESULT, partial(start_python_tests, root, python_modules, out, pattern, args.hang_minutes)))
+        starts.insert(0, (PYTHON_RESULT, partial(start_python_tests, root, python_modules, out, temporary, pattern, args.hang_minutes)))
     if selection:
         python = ", and the Python tests beside them" if python_modules else ""
         print(f"Running {len(selection)} test project(s), {at_once} at a time on {share} core(s) each{python}.", flush=True)
@@ -1324,7 +1334,7 @@ def test_command(project: Project, results: Path, args: argparse.Namespace, shar
     return [*command, "--", f"xUnit.MaxParallelThreads={share}"]
 
 
-def start_project(root: Path, project: Project, out: Path, args: argparse.Namespace, share: int) -> Running:
+def start_project(root: Path, project: Project, out: Path, args: argparse.Namespace, share: int, temporary: Path) -> Running:
     results = out / project.name
     if results.exists():
         for stale in results.rglob("*"):
@@ -1334,7 +1344,7 @@ def start_project(root: Path, project: Project, out: Path, args: argparse.Namesp
     output = open(results / "test.log", "w", encoding="utf-8")
     try:
         process = subprocess.Popen(
-            test_command(project, results, args, share), cwd=root, stdout=output, stderr=subprocess.STDOUT, env=test_environment(args.memory_gb, share, temporary_directory(out))
+            test_command(project, results, args, share), cwd=root, stdout=output, stderr=subprocess.STDOUT, env=test_environment(args.memory_gb, share, temporary)
         )
     except BaseException:
         output.close()
@@ -1458,7 +1468,7 @@ def indented(entry: str, prefix: str) -> list[str]:
     return [prefix + first, *(prefix + "    " + line for line in rest)]
 
 
-def start_python_tests(root: Path, modules: list[str], out: Path, pattern: str | None = None, hang_minutes: float = 10) -> Running:
+def start_python_tests(root: Path, modules: list[str], out: Path, temporary: Path, pattern: str | None = None, hang_minutes: float = 10) -> Running:
     """Starts the Python test modules through PYTHON_RUNNER, each top-level alternative of pattern selecting the tests it
     names, in the environment of this script, apart from the temporary directory, which is that of the run's tests: their
     fixtures build the CLI, which a test process's heap limit does not suit. Their run's seconds do not join DURATIONS_FILE, since the
@@ -1470,7 +1480,7 @@ def start_python_tests(root: Path, modules: list[str], out: Path, pattern: str |
     command = [sys.executable, "-c", PYTHON_RUNNER, str(state), str(written), str(test_seconds), str(PYTHON_FIXTURE_SECONDS), json.dumps(alternatives(pattern) if pattern else []), str(Path(__file__).resolve().parent), *modules]
     output = open(log, "w", encoding="utf-8")
     try:
-        env = {**os.environ, "TMPDIR": str(temporary_directory(out))}
+        env = {**os.environ, "TMPDIR": str(temporary)}
         env.pop("RETROSHARP_PRIVATE_DIR", None)
         process = subprocess.Popen(command, cwd=root, stdout=output, stderr=subprocess.STDOUT, env=env)
     except BaseException:

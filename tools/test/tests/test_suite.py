@@ -429,7 +429,7 @@ class ToolPackageProjectTests(unittest.TestCase):
             for name, text in (modules or {}).items():
                 Path(directory, f"{name}.py").write_text(text)
             with mock.patch.dict(os.environ, {"PYTHONPATH": directory}):
-                job = suite.start_python_tests(Path(directory), ["sample_tests"], Path(directory), pattern, hang_minutes)
+                job = suite.start_python_tests(Path(directory), ["sample_tests"], Path(directory), Path(directory), pattern, hang_minutes)
                 job.process.wait()
                 return job.finish()
 
@@ -1350,7 +1350,8 @@ class CoreTests(unittest.TestCase):
 # while it runs; with "server" it leaves one behind under the compiler server's
 # name, started by a test, and with "build-server" one started as the run's build
 # starts it, outside the run's temporary directory. In its temporary directory it
-# leaves a directory of its name, and notes both.
+# leaves a directory of its name with a file, and notes both, and what a project
+# named Stuck left there before.
 FAKE_PROJECT = """# fake test project
 import os, subprocess, sys, time
 from pathlib import Path
@@ -1364,7 +1365,9 @@ note("threads", threads)
 note("start")
 note("filter", filter)
 left = Path(os.environ["TMPDIR"], "retrosharp-left-by-" + name)
+note("found", ",".join(sorted(path.name for path in left.parent.glob("*Stuck*"))) or "nothing")
 left.mkdir()
+(left / "file").touch()
 note("temporary", left)
 if extra in ("orphan", "child"):
     note(extra, subprocess.Popen([sys.executable, "-c", "import time; time.sleep(300)"], env={} if extra == "orphan" else None).pid)
@@ -1706,17 +1709,37 @@ class RunTests(unittest.TestCase):
         self.assertEqual(1, len({path.parent for path in left}), "the run's processes do not share its temporary directory")
         self.assertEqual([], list(self.temporary.iterdir()))
 
-    def test_a_run_deletes_what_a_killed_run_of_its_checkout_left(self) -> None:
+    def leave_with_a_killed_run(self) -> Path:
+        """Kills a run of the checkout outright, and returns the directory its project left in its temporary directory."""
         killed = self.start({"Stuck.Tests": {"seconds": waits.UNTIL_STOPPED, "extra": "child"}})
         self.wait_for_note("child", killed)
         self.end_group(killed.pid)
         self.finish(killed)
-        self.assertNotEqual([], list(self.temporary.iterdir()), "the killed run left nothing to delete")
+        left = Path(dict(self.notes("temporary"))["Stuck.Tests"])
+        self.assertTrue((left / "file").exists(), "the killed run left nothing to delete")
+        return left
+
+    def test_a_run_deletes_what_a_killed_run_of_its_checkout_left_and_its_tests_do_not_see_it(self) -> None:
+        self.leave_with_a_killed_run()
 
         code, output = self.finish(self.start({"A.Tests": {"seconds": 0.2}}))
 
         self.assertEqual(0, code, output)
+        self.assertEqual("nothing", dict(self.notes("found"))["A.Tests"])
+        self.assertNotIn("Could not delete", output)
         self.assertEqual([], list(self.temporary.iterdir()))
+
+    def test_a_run_says_which_temporary_directory_it_could_not_delete_and_its_tests_do_not_see_it(self) -> None:
+        left = self.leave_with_a_killed_run()
+        left.chmod(0o500)
+        self.addCleanup(left.chmod, 0o700)
+
+        code, output = self.finish(self.start({"A.Tests": {"seconds": 0.2}}))
+
+        self.assertEqual(0, code, output)
+        self.assertEqual("nothing", dict(self.notes("found"))["A.Tests"])
+        self.assertIn(f"Could not delete the temporary directory {left.parent}: ", output)
+        self.assertEqual([left.parent], list(self.temporary.iterdir()), "the run left its own directory")
 
     def end(self, pid: int) -> None:
         with contextlib.suppress(ProcessLookupError):

@@ -54,9 +54,9 @@ publishing again.
   `subprocess.run(timeout=...)`, which kills only the script.
 - Do not edit a worktree while a test run in it is in progress: some tests copy
   the working tree.
-- The tests of a run write to one temporary directory, their `TMPDIR`, which
-  the run deletes when it ends. A run killed outright leaves it to the next run
-  of the checkout.
+- The tests of a run write to one new temporary directory, their `TMPDIR`,
+  which the run deletes when it ends. The next run of the checkout deletes the
+  one that a run killed outright left.
 - Concurrency belongs to xUnit: no threads, `Parallel.ForEach` or background
   loops inside tests.
 
