@@ -79,7 +79,7 @@ public sealed class AILookActorsTests
             TestFixtures.LoadEmberManifest(includeDialogue: false, includeBark: false, includePerception: true) with { Placed = Placed },
             ram,
             new EpisodicMemoryStore(clock: clock),
-            Path.GetTempPath(),
+            TestTemp.Root,
             clock: clock);
     }
 

@@ -64,8 +64,7 @@ public sealed class MasterSystemPerSceneSpritesTests : PerSceneSpritesTests
     // The hero in both rooms, with a foe of its own in each.
     private void TwoRooms(Func<int, int, (byte R, byte G, byte B)?> hero, Action<string> writeFoeA, Action<TargetBuild, ProgramRun> check)
     {
-        var directory = Path.Combine(Path.GetTempPath(), $"retrosharp-sms-scene-colors-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("sms-scene-colors").FullName;
         try
         {
             TestPng.Write(Path.Combine(directory, "tiles.png"), 8, 8, (_, _) => ((byte)0, (byte)85, (byte)0));
@@ -123,8 +122,7 @@ public sealed class MasterSystemPerSceneSpritesTests : PerSceneSpritesTests
     [InlineData(true)]
     public void Multi_scene_program_exceeding_512_total_sprite_tiles_compiles_statically_across_multiple_rom_banks(bool gameGear)
     {
-        var directory = Path.Combine(Path.GetTempPath(), $"retrosharp-sms-multibank-sprites-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("sms-multibank-sprites").FullName;
         try
         {
             // 16 resident + 5 scenes x 120 unique scene tiles = 616 total sprite tiles (> 512 single-bank cap, #4567),
@@ -222,8 +220,7 @@ public sealed class MasterSystemPerSceneSpritesTests : PerSceneSpritesTests
     [Fact]
     public void Constant_frame_flipped_draw_mirrors_only_that_frame_and_renders_mirrored_pixels()
     {
-        var directory = Path.Combine(Path.GetTempPath(), $"retrosharp-sms-flipped-frame-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("sms-flipped-frame").FullName;
         try
         {
             // 3 asymmetric frames of 16x16 = 12 authored tiles; mirroring only frame 0 adds 4 tiles (= 16),
@@ -278,8 +275,7 @@ public sealed class MasterSystemPerSceneSpritesTests : PerSceneSpritesTests
     [Fact]
     public void Runtime_frame_flipped_draw_mirrors_all_frames_and_renders_each_mirrored_frame()
     {
-        var directory = Path.Combine(Path.GetTempPath(), $"retrosharp-sms-runtime-flip-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("sms-runtime-flip").FullName;
         try
         {
             // 3 asymmetric frames of 16x16 = 12 authored tiles; a runtime-frame flipped draw must mirror all 3 frames (= 24 tiles).
@@ -331,8 +327,7 @@ public sealed class MasterSystemPerSceneSpritesTests : PerSceneSpritesTests
     [Fact]
     public void Per_scene_sprite_palettes_update_under_screen_effects()
     {
-        var directory = Path.Combine(Path.GetTempPath(), $"retrosharp-sms-screen-effect-pal-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("sms-screen-effect-pal").FullName;
         try
         {
             var heroColors = new ThreeColors((255, 255, 255), (170, 170, 170), (85, 85, 85));
@@ -401,8 +396,7 @@ public sealed class MasterSystemPerSceneSpritesTests : PerSceneSpritesTests
     [Fact]
     public void Multi_scene_program_with_busiest_scene_over_192_tiles_pages_hero_keeping_scene_sets_and_overflow_hint()
     {
-        var directory = Path.Combine(Path.GetTempPath(), $"retrosharp-sms-paged-scene-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("sms-paged-scene").FullName;
         try
         {
             var heroColors = new ThreeColors((255, 255, 255), (170, 170, 170), (85, 85, 85));

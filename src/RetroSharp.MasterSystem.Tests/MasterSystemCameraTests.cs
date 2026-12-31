@@ -491,8 +491,7 @@ public sealed class MasterSystemCameraTests
     [Fact]
     public void Staged_column_streaming_stays_accurate_across_wraps_edges_and_changed_tiles()
     {
-        var directory = Path.Combine(Path.GetTempPath(), $"retrosharp-sms-vstage-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("sms-vstage").FullName;
         try
         {
             var fieldMap = TestRepository.Path("samples/top-down-rooms/assets/maps/field.tmj").Replace("\\", "/", StringComparison.Ordinal);
@@ -723,8 +722,7 @@ public sealed class MasterSystemCameraTests
     [InlineData(true)]
     public void Staged_horizontal_only_column_streaming_shows_every_band_row(bool multipleWorldSizes)
     {
-        var directory = Path.Combine(Path.GetTempPath(), $"retrosharp-sms-honly-stage-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("sms-honly-stage").FullName;
         try
         {
             var tileset = TestRepository.Path("samples/top-down-rooms/assets/tilesets/rooms.tsj");

@@ -355,7 +355,7 @@ public sealed class AITextDialogueAndBarkTests
             TestFixtures.LoadEmberManifest(includeDialogue: false),
             ram,
             new EpisodicMemoryStore(),
-            Path.GetTempPath(),
+            TestTemp.Root,
             clock: new FakeAIHostClock());
         await runtime.ConnectAsync();
         await runtime.Session.ShowBarkAsync("Wand on B");

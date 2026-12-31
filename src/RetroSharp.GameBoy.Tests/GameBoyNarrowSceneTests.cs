@@ -2151,8 +2151,7 @@ public sealed class GameBoyNarrowSceneTests
     // Their doors go. Each keeps an open chest at its cell (1, 1) (TopDownRoomsReference).
     private static string Rooms()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-narrow-scene-tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("narrow-scene-tests").FullName;
         TopDownRoomsReference.CopyTo(directory);
 
         Crop(Path.Combine(directory, "tower.tmj"), Path.Combine(directory, "tall.tmj"), rows: 30, heart: true);

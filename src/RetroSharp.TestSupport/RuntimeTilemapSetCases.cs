@@ -151,7 +151,7 @@ internal static class RuntimeTilemapSetCases
     // samples/text-print's font beside an 8x8 sprite of two colors.
     private static readonly Lazy<string> PrintBesideSprite = new(() =>
     {
-        var directory = System.IO.Directory.CreateTempSubdirectory("retrosharp-text-print-").FullName;
+        var directory = TestTemp.NewDirectory("text-print").FullName;
         System.IO.File.Copy(TestRepository.Path("samples/text-print/assets/fonts/font.png"), Path.Combine(directory, "font.png"));
         TestPng.Write(Path.Combine(directory, "hero.png"), 8, 8, (x, y) =>
             (x + (2 * y)) % 3 == 0 ? ((byte R, byte G, byte B)?)((byte)0, (byte)0, (byte)255) : ((byte)255, (byte)0, (byte)0));
@@ -161,7 +161,7 @@ internal static class RuntimeTilemapSetCases
     // samples/world-strip's corridor beside samples/scrolling-hud's font and face.
     private static readonly Lazy<string> CorridorWithHudFont = new(() =>
     {
-        var directory = System.IO.Directory.CreateTempSubdirectory("retrosharp-repeating-hud-").FullName;
+        var directory = TestTemp.NewDirectory("repeating-hud").FullName;
         System.IO.File.Copy(TestRepository.Path("samples/world-strip/assets/backgrounds/corridor.png"), Path.Combine(directory, "corridor.png"));
         System.IO.File.Copy(TestRepository.Path("samples/scrolling-hud/assets/fonts/font.png"), Path.Combine(directory, "font.png"));
         System.IO.File.Copy(TestRepository.Path("samples/scrolling-hud/assets/icons/face.png"), Path.Combine(directory, "face.png"));
@@ -172,7 +172,7 @@ internal static class RuntimeTilemapSetCases
     // row, the number after its place in the font, in bits, and the diagonals and a bottom bar some of them share.
     private static readonly Lazy<string> NumberFont = new(() =>
     {
-        var directory = System.IO.Directory.CreateTempSubdirectory("retrosharp-text-numbers-").FullName;
+        var directory = TestTemp.NewDirectory("text-numbers").FullName;
         TestPng.Write(Path.Combine(directory, "font.png"), 8 * NumberCharacters.Length, 8, (x, y) =>
         {
             var (glyph, column) = (x / 8, x % 8);

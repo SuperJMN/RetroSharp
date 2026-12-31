@@ -142,10 +142,7 @@ public sealed class TestArtifactCacheTests
     {
         public TemporaryDirectory()
         {
-            Path = System.IO.Path.Combine(
-                System.IO.Path.GetTempPath(),
-                "retrosharp-test-artifact-cache-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(Path);
+            Path = TestTemp.NewDirectory("test-artifact-cache").FullName;
         }
 
         public string Path { get; }

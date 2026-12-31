@@ -17,7 +17,7 @@ public sealed class SdkPluginPackageTests : IDisposable
                       "targetFramework": "net10.0", "entryPoint": "Entry", "dependencies": [] } }
         """;
 
-    private readonly string directory = Directory.CreateTempSubdirectory("retrosharp-package-tests-").FullName;
+    private readonly string directory = TestTemp.NewDirectory("package-tests").FullName;
 
     public void Dispose() => Directory.Delete(directory, recursive: true);
 

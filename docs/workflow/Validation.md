@@ -54,6 +54,9 @@ publishing again.
   `subprocess.run(timeout=...)`, which kills only the script.
 - Do not edit a worktree while a test run in it is in progress: some tests copy
   the working tree.
+- The tests of a run write to one temporary directory, their `TMPDIR`, which
+  the run deletes when it ends. A run killed outright leaves it to the next run
+  of the checkout.
 - Concurrency belongs to xUnit: no threads, `Parallel.ForEach` or background
   loops inside tests.
 
@@ -122,8 +125,9 @@ checks a detail.
   `src/RetroSharp.TestSupport/` (`ITargetUnderTest`, the abstract classes of
   `LanguageTests/`); each project keeps only what its hardware shows its own
   way. A test sprite goes through `TestSprite`, other art through `TestPng` or
-  `TestAseprite`, and repository paths through `TestRepository`, which every
-  test project links.
+  `TestAseprite`, repository paths through `TestRepository`, and what a test
+  writes to a directory of `TestTemp`, which deletes it; every test project
+  links the last two.
 - A change to what `tools/agent/batch.py` decides (which issue a lane starts, a
   resume, a backlog pick, a design review, a stop, or session supervision) adds
   its case to `tools/agent/tests/test_batch.py`, which runs `BatchRunner` with

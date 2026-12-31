@@ -183,7 +183,7 @@ public sealed class McpProtocolAndResourcesTests
         var cancelObserved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var clock = new BlockingDelayClock(enteredDelay, cancelObserved);
 
-        await using var runtime = new AIHostRuntime(manifest, ram, new EpisodicMemoryStore(clock: clock), Path.GetTempPath(), clock: clock);
+        await using var runtime = new AIHostRuntime(manifest, ram, new EpisodicMemoryStore(clock: clock), TestTemp.Root, clock: clock);
         await runtime.ConnectAsync();
         await using var mcp = await McpStdioClient.ServeAsync(runtime, ram);
 

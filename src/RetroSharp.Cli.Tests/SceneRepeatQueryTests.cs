@@ -12,7 +12,7 @@ using Xunit;
 /// </summary>
 public sealed class SceneRepeatQueryTests : IDisposable
 {
-    private readonly DirectoryInfo workspace = Directory.CreateTempSubdirectory("retrosharp-scene-repeat-query-");
+    private readonly DirectoryInfo workspace = TestTemp.NewDirectory("scene-repeat-query");
 
     public void Dispose() => workspace.Delete(recursive: true);
 

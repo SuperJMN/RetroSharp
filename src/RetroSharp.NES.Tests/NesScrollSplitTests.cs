@@ -100,7 +100,7 @@ public sealed class NesScrollSplitTests
     [Fact]
     public void A_background_layer_past_the_scene_keeps_its_rows_from_the_split()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-split-slice-");
+        var directory = TestTemp.NewDirectory("split-slice");
         try
         {
             var sample = TestRepository.Directory("samples/scrolling-hud");
@@ -137,7 +137,7 @@ public sealed class NesScrollSplitTests
     [Fact]
     public void A_short_scene_whose_background_layer_fills_to_the_hud_starts_centred()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-split-bg-start-");
+        var directory = TestTemp.NewDirectory("split-bg-start");
         try
         {
             var sample = TestRepository.Directory("samples/scrolling-hud");
@@ -205,7 +205,7 @@ public sealed class NesScrollSplitTests
     [Fact]
     public void A_followed_short_scene_whose_background_layer_fills_to_the_hud_shows_centred()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-split-bg-follow-");
+        var directory = TestTemp.NewDirectory("split-bg-follow");
         try
         {
             var sample = TestRepository.Directory("samples/scrolling-hud");
@@ -309,7 +309,7 @@ public sealed class NesScrollSplitTests
     [InlineData(27, -32)]
     public void A_short_scene_under_a_hud_shows_one_hud_row_the_hero_and_its_camera_limits(int zoneTiles, int expectedCameraY)
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-hud-short-scene-");
+        var directory = TestTemp.NewDirectory("hud-short-scene");
         try
         {
             var source = RoomsUnderHud(directory, zoneTiles);
@@ -421,7 +421,7 @@ public sealed class NesScrollSplitTests
     [Fact]
     public void A_camera_placed_over_a_short_scene_under_a_hud_hides_only_the_lines_above_row_zero()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-hud-short-scene-");
+        var directory = TestTemp.NewDirectory("hud-short-scene");
         try
         {
             var source = RoomsUnderHud(directory, zoneTiles: 29)
@@ -535,7 +535,7 @@ public sealed class NesScrollSplitTests
     [InlineData(27, -16)]
     public void A_full_width_short_scene_under_a_hud_keeps_its_camera_limits_and_sprites(int zoneTiles, int expectedCameraY)
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-hud-lair-scene-");
+        var directory = TestTemp.NewDirectory("hud-lair-scene");
         try
         {
             var sample = TestRepository.Directory("samples/top-down-rooms");

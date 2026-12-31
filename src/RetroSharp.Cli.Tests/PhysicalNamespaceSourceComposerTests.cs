@@ -438,7 +438,7 @@ public sealed class PhysicalNamespaceSourceComposerTests
             new SdkLibrary("Lib.Base", _ => "u8 BaseValue() { return 1; }\n"),
             new SdkLibrary("Lib.Plain", _ => plainSource),
         ]);
-        var main = Path.Combine(Path.GetTempPath(), "retrosharp-merge-plain", "main.rcs");
+        var main = Path.Combine(TestTemp.Root, "retrosharp-merge-plain", "main.rcs");
         const string authored = "import Lib.Plain;\nu8 Main() { return PlainValue(); }\n";
 
         var merged = Merge(Plain(main, authored), registry);
@@ -838,9 +838,9 @@ public sealed class PhysicalNamespaceSourceComposerTests
     private static SdkLibraryMergeResult MergeWithLibrary(string name, IReadOnlyList<(string Path, string Source)> files, SdkProjectSources consumer) =>
         Merge(consumer, Registry(Physical("Lib", LibraryRoot(name), [.. files])));
 
-    private static string Root(string name) => Path.Combine(Path.GetTempPath(), $"retrosharp-physical-{name}", "src");
+    private static string Root(string name) => Path.Combine(TestTemp.Root, $"retrosharp-physical-{name}", "src");
 
-    private static string LibraryRoot(string name) => Path.Combine(Path.GetTempPath(), $"retrosharp-merge-{name}", "src");
+    private static string LibraryRoot(string name) => Path.Combine(TestTemp.Root, $"retrosharp-merge-{name}", "src");
 
     private static ExpressionSyntax Returned(SdkLibraryMergeResult merged, string function) =>
         merged.Program.Functions.Single(declaration => declaration.Name == function).Block.Statements

@@ -470,7 +470,7 @@ public sealed class NesSceneBoxTests
     [Fact]
     public void A_box_opens_and_closes_over_a_plain_camera_scene()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-nes-box-").FullName;
+        var directory = TestTemp.NewDirectory("nes-box").FullName;
         try
         {
             TopDownRoomsReference.CopyTo(directory);
@@ -513,7 +513,7 @@ public sealed class NesSceneBoxTests
     [Fact]
     public void A_box_opens_and_closes_over_a_fixed_scene()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-nes-box-").FullName;
+        var directory = TestTemp.NewDirectory("nes-box").FullName;
         try
         {
             TopDownRoomsReference.CopyTo(directory);
@@ -1032,7 +1032,7 @@ public sealed class NesSceneBoxTests
     [Fact]
     public void A_split_cover_over_a_short_scene_keeps_the_top_hidden_and_turns_off_only_the_HUD_split()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-nes-split-hides-").FullName;
+        var directory = TestTemp.NewDirectory("nes-split-hides").FullName;
         try
         {
             TopDownRoomsReference.CopyTo(directory);
@@ -1171,7 +1171,7 @@ public sealed class NesSceneBoxTests
     [Fact]
     public void A_split_cover_restores_HUD_rows_in_upper_and_right_name_tables()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-nes-split-place-").FullName;
+        var directory = TestTemp.NewDirectory("nes-split-place").FullName;
         try
         {
             TopDownRoomsReference.CopyTo(directory);
@@ -1426,7 +1426,7 @@ public sealed class NesSceneBoxTests
     [Fact]
     public void A_two_row_split_HUD_four_row_box_fits_the_video_safe_window_and_restores_attributes_across_the_nametable_boundary()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-nes-band-2hud-").FullName;
+        var directory = TestTemp.NewDirectory("nes-band-2hud").FullName;
         try
         {
             TopDownRoomsReference.CopyTo(directory);
@@ -1528,7 +1528,7 @@ public sealed class NesSceneBoxTests
     [InlineData(true)]
     public void A_box_over_a_narrow_centred_scene_clears_and_restores_both_margins_on_uncover_and_reopen(bool withHud)
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-nes-narrow-box-").FullName;
+        var directory = TestTemp.NewDirectory("nes-narrow-box").FullName;
         try
         {
             TopDownRoomsReference.CopyTo(directory);

@@ -69,7 +69,7 @@ public sealed class AIManifestLoaderTests
     [Fact]
     public void LoadFromFile_reads_and_parses_manifest_from_disk()
     {
-        var dir = Directory.CreateTempSubdirectory("retrosharp-ai-host-manifest-");
+        var dir = TestTemp.NewDirectory("ai-host-manifest");
         try
         {
             var manifestPath = Path.Combine(dir.FullName, AIGameBundle.ManifestFileName);

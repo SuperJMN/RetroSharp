@@ -12,7 +12,7 @@ using Xunit;
 /// </summary>
 public sealed class PhysicalReceiverFunctionTests : IDisposable
 {
-    private readonly DirectoryInfo directory = Directory.CreateTempSubdirectory("retrosharp-physical-receiver-");
+    private readonly DirectoryInfo directory = TestTemp.NewDirectory("physical-receiver");
 
     public void Dispose() => directory.Delete(recursive: true);
 

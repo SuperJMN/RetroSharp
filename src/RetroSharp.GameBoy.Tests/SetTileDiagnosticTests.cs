@@ -296,8 +296,7 @@ public sealed class SetTileDiagnosticTests
             height = 1;
         }
 
-        directory ??= Path.Combine(Path.GetTempPath(), "retrosharp-settile-diagnostics", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        directory ??= TestTemp.NewDirectory("settile-diagnostics").FullName;
         var art = $"tiles{size}.png";
         GameBoyTestSupport.WriteTiledTilesheetPng(directory, art, size, size, 0, 1, 2, 3, 1, 2, 3);
         const int columns = 7;

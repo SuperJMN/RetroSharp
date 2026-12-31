@@ -9,7 +9,7 @@ using static RetroSharp.TestSupport.TestAseprite;
 /// <summary>What <c>retrosharp-art</c> answers about small art files, through its own entry point: output, exit code and pictures.</summary>
 public sealed class ArtToolTests : IDisposable
 {
-    private readonly string directory = Directory.CreateTempSubdirectory("retrosharp-art").FullName;
+    private readonly string directory = TestTemp.NewDirectory("art").FullName;
 
     public void Dispose() => Directory.Delete(directory, recursive: true);
 

@@ -39,7 +39,7 @@ internal static class TilePieceRulesProgram
 
     private static string WriteWorld()
     {
-        var root = Path.Combine(Path.GetTempPath(), "retrosharp-tile-pieces-" + Guid.NewGuid().ToString("N"));
+        var root = TestTemp.NewDirectory("tile-pieces").FullName;
         var directory = Path.Combine(root, "samples", "tile-pieces");
         var shared = Path.Combine(root, "samples", "shared", "tile-pieces");
         var maps = Path.Combine(directory, "assets", "maps");

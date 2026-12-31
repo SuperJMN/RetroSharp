@@ -169,8 +169,7 @@ public abstract class SpriteTableTests
     /// </summary>
     protected void AssertSceneBackdrop(string backgroundColor, bool light, bool activated)
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.TestSupport", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.TestSupport").FullName;
         try
         {
             WriteEmptyRoom(directory, "room.tmj", backgroundColor);
@@ -481,8 +480,7 @@ public abstract class SpriteTableTests
     [Fact]
     public void Sprite_entry_set_is_cleared_by_scene_activation()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.TestSupport", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.TestSupport").FullName;
         try
         {
             WriteEmptyRoom(directory, "one.tmj", "#ffffff");

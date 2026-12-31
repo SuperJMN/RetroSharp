@@ -50,7 +50,7 @@ public sealed class BuildOutputWriterTests
     [Fact]
     public void Resolve_project_output_path_keeps_a_rooted_output_as_is()
     {
-        var rooted = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "elsewhere", "game.nes"));
+        var rooted = Path.GetFullPath(Path.Combine(TestTemp.Root, "elsewhere", "game.nes"));
 
         var resolved = BuildOutputWriter.ResolveProjectOutputPath("/project", rooted);
 

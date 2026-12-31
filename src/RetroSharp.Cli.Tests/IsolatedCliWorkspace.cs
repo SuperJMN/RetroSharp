@@ -19,7 +19,7 @@ internal sealed class IsolatedCliWorkspace : IDisposable
                 hash = ComputeBundledInputHash(checkoutRoot);
                 InputHashes.Add(checkoutRoot, hash);
             }
-            var cacheDir = Path.Combine(Path.GetTempPath(), "retrosharp-bundled-cache", hash, "publish");
+            var cacheDir = Path.Combine(TestTemp.OfRun("retrosharp-bundled-cache"), hash, "publish");
             var expectedSdkSource = Path.Combine(checkoutRoot, "sdk", "RetroSharp.Portable2D");
             if (IsValidBundledPublishedDirectory(cacheDir, expectedSdkSource))
             {
@@ -37,7 +37,7 @@ internal sealed class IsolatedCliWorkspace : IDisposable
             using var workspace = new IsolatedCliWorkspace(checkoutRoot);
             hash = ComputeBundledInputHash(workspace.Root);
             InputHashes[checkoutRoot] = hash;
-            cacheDir = Path.Combine(Path.GetTempPath(), "retrosharp-bundled-cache", hash, "publish");
+            cacheDir = Path.Combine(TestTemp.OfRun("retrosharp-bundled-cache"), hash, "publish");
             expectedSdkSource = Path.Combine(workspace.Root, "sdk", "RetroSharp.Portable2D");
             if (IsValidBundledPublishedDirectory(cacheDir, expectedSdkSource))
             {
@@ -129,8 +129,7 @@ internal sealed class IsolatedCliWorkspace : IDisposable
     public IsolatedCliWorkspace(string checkoutRoot)
     {
         CheckoutRoot = checkoutRoot;
-        Root = Path.Combine(Path.GetTempPath(), "retrosharp-isolated-workspace-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(Root);
+        Root = TestTemp.NewDirectory("isolated-workspace").FullName;
         try
         {
             foreach (var project in ProjectNames)

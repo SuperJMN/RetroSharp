@@ -65,8 +65,7 @@ internal static class TileAnimationScenario
     /// <summary>Writes the scenario's world, <c>animated.tmj</c>, its tile set and its art into a new directory.</summary>
     public static string WriteWorld()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-tile-animation", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("tile-animation").FullName;
         TestPng.Write(
             Path.Combine(directory, "animated.png"),
             Tiles * 8,
@@ -138,8 +137,7 @@ internal static class TileAnimationScenario
     /// </summary>
     public static string WriteAnimatedMap(int frameCount, int lastFrameDurationMs = 16, int roots = 1, int tileSize = 8)
     {
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-tile-animation", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("tile-animation").FullName;
         byte[] tileColors = [.. Enumerable.Range(0, roots).SelectMany(_ => new byte[] { 1, 2 })];
         (byte R, byte G, byte B, byte A)[] palette = [(0xFF, 0xFF, 0xFF, 0xFF), (0xB8, 0xB8, 0xB8, 0xFF), (0x68, 0x68, 0x68, 0xFF), (0x00, 0x00, 0x00, 0xFF)];
         TestPng.Write(Path.Combine(directory, "animated.png"), tileSize * tileColors.Length, tileSize, (x, _) => palette[tileColors[x / tileSize]]);

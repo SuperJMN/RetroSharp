@@ -14,7 +14,7 @@ public sealed class Portable2DTiledMapTests : IDisposable
 {
     private static readonly SdkPluginSymbol Room = new(SdkPluginSymbolKind.Global, "Room", "", () => throw new NotSupportedException());
 
-    private readonly DirectoryInfo workspace = Directory.CreateTempSubdirectory("retrosharp-tiled-reading-");
+    private readonly DirectoryInfo workspace = TestTemp.NewDirectory("tiled-reading");
 
     public void Dispose() => workspace.Delete(recursive: true);
 

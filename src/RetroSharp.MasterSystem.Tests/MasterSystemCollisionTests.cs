@@ -205,8 +205,7 @@ public sealed class MasterSystemCollisionTests
     [Fact]
     public void Byte_destinations_and_sprite_width_boxes_answer_like_words()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-sms-collision-tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("sms-collision-tests").FullName;
         File.Copy(TestRepository.Path("samples/sprite-draw/assets/sprites/hero.aseprite"), Path.Combine(directory, "hero.aseprite"));
         var machine = RunSource($$"""
             u8 b0 = 0;

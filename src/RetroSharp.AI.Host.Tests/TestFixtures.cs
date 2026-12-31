@@ -982,7 +982,7 @@ internal static class TestFixtures
 
     public static string CreateTempEmberAssetsDir()
     {
-        var root = Path.Combine(Path.GetTempPath(), $"retrosharp-ai-test-{Guid.NewGuid():N}");
+        var root = TestTemp.NewDirectory("ai-test").FullName;
         Directory.CreateDirectory(Path.Combine(root, "maps"));
         Directory.CreateDirectory(Path.Combine(root, "tilesets"));
         Directory.CreateDirectory(Path.Combine(root, "prompts"));

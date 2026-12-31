@@ -17,7 +17,7 @@ using Xunit;
 /// </summary>
 public sealed class CliWorkspaceHostTests : IDisposable
 {
-    private readonly DirectoryInfo workspace = Directory.CreateTempSubdirectory("retrosharp-host-tests-");
+    private readonly DirectoryInfo workspace = TestTemp.NewDirectory("host-tests");
     private readonly CliWorkspaceHost host = new("dotnet", [Path.Combine(AppContext.BaseDirectory, "RetroSharp.Cli.dll")]);
 
     public void Dispose() => workspace.Delete(recursive: true);

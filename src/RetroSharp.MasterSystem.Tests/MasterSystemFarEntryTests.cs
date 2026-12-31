@@ -297,7 +297,7 @@ public sealed class MasterSystemFarEntryTests
     // the first rows of its field, both without their objects. Returns the directory, which the caller deletes.
     private static string WriteShaftAndRooms()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-far-down-").FullName;
+        var directory = TestTemp.NewDirectory("far-down").FullName;
         var sample = TestRepository.Path("samples/top-down-rooms/assets");
         foreach (var file in new[] { "hall.tmj", "field.tmj" })
         {

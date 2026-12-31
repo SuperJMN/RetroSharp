@@ -206,8 +206,7 @@ public abstract class SpriteResidencyGuardTests
 
     private static string FixtureDirectory()
     {
-        var directory = Path.Combine(Path.GetTempPath(), $"retrosharp-residency-guard-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("residency-guard").FullName;
         TestPng.Write(Path.Combine(directory, "tiles.png"), 8, 8, (_, _) => ((byte)40, (byte)120, (byte)60));
         TestPng.Write(Path.Combine(directory, "hero.png"), 8, 8, (x, y) => x is >= 1 and <= 6 && y is >= 1 and <= 6 ? ((byte)240, (byte)240, (byte)240) : null);
         TestPng.Write(Path.Combine(directory, "slime.png"), 8, 8, (x, y) => x is >= 2 and <= 5 && y is >= 2 and <= 5 ? ((byte)80, (byte)220, (byte)80) : null);

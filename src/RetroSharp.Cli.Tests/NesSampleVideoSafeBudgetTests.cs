@@ -122,7 +122,7 @@ public sealed class NesSampleVideoSafeBudgetTests(ITestOutputHelper output)
             var entry = ManifestBuilds.Samples()
                 .Concat(ManifestBuilds.Benchmarks())
                 .FirstOrDefault(candidate => string.Equals(candidate.Path, path, StringComparison.Ordinal));
-            var workDir = Directory.CreateTempSubdirectory("retrosharp-nes-vblank-");
+            var workDir = TestTemp.NewDirectory("nes-vblank");
             var romPath = Path.Combine(workDir.FullName, "sample.nes");
             try
             {

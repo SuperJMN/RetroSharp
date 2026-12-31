@@ -443,7 +443,7 @@ public sealed class TimelineToolTests
     private static SampleBuild Build(string target)
     {
         var sample = ManifestBuilds.Samples().Single(entry => entry.Id == SampleId);
-        var output = Directory.CreateTempSubdirectory("retrosharp-timeline-build-");
+        var output = TestTemp.NewDirectory("timeline-build");
         try
         {
             var pluginPaths = ManifestBuilds.StagePlugins(sample, Path.Combine(output.FullName, "plugins"));
@@ -464,7 +464,7 @@ public sealed class TimelineToolTests
         string target, byte[] rom, string timeline, int frames, params string[] options)
     {
         var build = Sample(target);
-        var directory = Directory.CreateTempSubdirectory("retrosharp-timeline-");
+        var directory = TestTemp.NewDirectory("timeline");
         try
         {
             var romPath = Path.Combine(directory.FullName, SampleId + SupportedTargets.Find(target)!.RomExtension);

@@ -14,7 +14,7 @@ using Zafiro.MegaDrive.Debug.Emulator;
 
 public sealed class PsgPlaybackTests : IDisposable
 {
-    private readonly DirectoryInfo folder = Directory.CreateTempSubdirectory();
+    private readonly DirectoryInfo folder = TestTemp.NewDirectory("psg-playback");
     public void Dispose() => folder.Delete(true);
 
     [Fact]

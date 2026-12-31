@@ -10,7 +10,7 @@ using Xunit;
 public sealed class SdkPackageCompositionTests : IDisposable
 {
     private static readonly RestoredSourceLibraries NothingRestored = new([], []);
-    private readonly string directory = Directory.CreateTempSubdirectory("retrosharp-composition-tests-").FullName;
+    private readonly string directory = TestTemp.NewDirectory("composition-tests").FullName;
 
     public void Dispose() => Directory.Delete(directory, recursive: true);
 

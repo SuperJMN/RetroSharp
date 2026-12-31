@@ -76,7 +76,7 @@ public sealed class Portable2DMusicAssetBaselineTests
     [Fact]
     public void Music_file_diagnostics_follow_host_binding_diagnostics()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-music-qualification-").FullName;
+        var directory = TestTemp.NewDirectory("music-qualification").FullName;
         File.WriteAllText(Path.Combine(directory, "broken.json"), "{");
         var hostFailure = DiagnosticAssert.ThrowsCode(() => Compile("import RetroSharp.Portable2D; MusicAsset theme = Music.Asset(\"broken.json\"); void Main() { }", directory), DiagnosticCodes.ResourceDeclaration);
         Assert.Contains("Resource symbol 'theme'", hostFailure.Message, StringComparison.Ordinal);

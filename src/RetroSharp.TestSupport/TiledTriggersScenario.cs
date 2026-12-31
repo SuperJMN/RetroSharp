@@ -402,8 +402,7 @@ internal static class TiledTriggersScenario
     public static (string Source, string Directory) Scaled(string repository, int objects, bool mixed)
     {
         var sample = Path.Combine(repository, SampleDirectory);
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-tiled-triggers-scaled", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("tiled-triggers-scaled").FullName;
         foreach (var (room, other, music) in new[] { ("a", "b", "ThemeB"), ("b", "a", "ThemeA") })
         {
             var map = JsonNode.Parse(File.ReadAllText(Path.Combine(repository, $"samples/shared/tiled-triggers/room-{room}.tmj")))!;

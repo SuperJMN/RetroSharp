@@ -12,7 +12,7 @@ using Xunit;
 /// </summary>
 public sealed class AISceneViewTests : IDisposable
 {
-    private readonly DirectoryInfo work = Directory.CreateTempSubdirectory("retrosharp-ai-scene-view-");
+    private readonly DirectoryInfo work = TestTemp.NewDirectory("ai-scene-view");
 
     public void Dispose() => work.Delete(recursive: true);
 

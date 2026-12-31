@@ -20,7 +20,7 @@ public sealed class NesSdkSpriteLoweringTests : SdkSpriteLoweringTests
     [Fact]
     public void A_frame_past_the_last_of_300_hides_every_hardware_sprite()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-nes-past").FullName;
+        var directory = TestTemp.NewDirectory("nes-past").FullName;
         Enumerable.Range(0, 300)
             .Aggregate(new TestAseprite(8, 16).Layer("only"), (art, _) => art.Frame(100, TestAseprite.Cel.Of(0, 0, 5, "1", "1", "1", "1", "1", "1", "1", "1")))
             .Write(directory, "hero.aseprite");

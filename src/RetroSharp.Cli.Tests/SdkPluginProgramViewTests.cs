@@ -23,7 +23,7 @@ public sealed class SdkPluginProgramViewTests : IDisposable
         }
         """;
 
-    private readonly DirectoryInfo workspace = Directory.CreateTempSubdirectory("retrosharp-program-view-");
+    private readonly DirectoryInfo workspace = TestTemp.NewDirectory("program-view");
 
     public void Dispose() => workspace.Delete(recursive: true);
 

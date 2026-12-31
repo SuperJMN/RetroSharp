@@ -17,9 +17,7 @@ using RetroSharp.Sdk.Portable2D.NES;
 [LongRunning]
 public sealed class NesWorldLoadTests : IDisposable
 {
-    private readonly string directory = Path.Combine(Path.GetTempPath(), "retrosharp-nes-worldload-" + Guid.NewGuid().ToString("N"));
-
-    public NesWorldLoadTests() => Directory.CreateDirectory(directory);
+    private readonly string directory = TestTemp.NewDirectory("nes-worldload").FullName;
 
     public void Dispose() => Directory.Delete(directory, recursive: true);
 

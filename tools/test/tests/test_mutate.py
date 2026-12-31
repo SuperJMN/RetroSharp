@@ -429,8 +429,11 @@ class MutateTests(unittest.TestCase):
             return True
         return False
 
-    def test_sigterm_stops_the_run_and_leaves_no_process_or_checkout_and_the_checkout_never_held_the_mutant(self) -> None:
+    def test_sigterm_stops_the_run_and_leaves_no_process_or_directory_and_the_checkout_never_held_the_mutant(self) -> None:
+        temporary = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.checkout.environment["TMPDIR"] = str(temporary)
         process = self.start_hung_mutation()
+        self.assertNotEqual([], list(temporary.glob("retrosharp-run-*")), "the run stopped below has no temporary directory to leave")
         self.assertEqual(CALC, self.checkout.text("tools/sample/calc.py"))
 
         process.send_signal(signal.SIGTERM)
@@ -441,6 +444,7 @@ class MutateTests(unittest.TestCase):
         # A process of the run that outlives it, the mutant's loop, leaves this wait to the runner's limit.
         waits.until(lambda: self.group_ended(process), what="the end of every process of the run")
         self.assertEqual([], self.checkout.other_checkouts())
+        self.assertEqual([], list(temporary.iterdir()))
 
     def test_sigterm_stops_a_run_that_waits_for_the_cores_other_runs_hold(self) -> None:
         self.checkout.write_spec(entry("subtract", "a + b", "a - b"))

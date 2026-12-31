@@ -720,8 +720,7 @@ public sealed class MasterSystemTiledWorldTests
 
     internal static string TempDirectory()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-sms-tiled-tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("sms-tiled-tests").FullName;
         return directory;
     }
 }

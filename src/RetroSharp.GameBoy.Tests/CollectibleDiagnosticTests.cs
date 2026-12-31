@@ -387,8 +387,7 @@ public sealed class CollectibleDiagnosticTests
                 new { id = 1, name = "scene", type = "tilelayer", width, height, x = 0, y = 0, opacity = 1, visible = true, data },
             },
         };
-        directory ??= Path.Combine(Path.GetTempPath(), "retrosharp-collectible-diagnostics", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        directory ??= TestTemp.NewDirectory("collectible-diagnostics").FullName;
         File.WriteAllText(Path.Combine(directory, fileName), JsonSerializer.Serialize(map));
         return directory;
     }

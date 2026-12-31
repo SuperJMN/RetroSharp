@@ -1594,7 +1594,7 @@ public abstract class AIRuntimeTests
             manifest,
             transport,
             new EpisodicMemoryStore(clock: clock),
-            Path.GetTempPath(),
+            TestTemp.Root,
             clock: clock);
         await using var mcp = await McpStdioClient.ServeAsync(runtime, transport);
         var requestId = 0;
@@ -2113,7 +2113,7 @@ public abstract class AIRuntimeTests
 
     private TargetBuild BuildUiProbe(string program)
     {
-        var dir = Directory.CreateTempSubdirectory("retrosharp-ai-ui-");
+        var dir = TestTemp.NewDirectory("ai-ui");
         try
         {
             File.Copy(TestRepository.File("samples/shared/emberwick/assets/fonts/font.png"), Path.Combine(dir.FullName, "font.png"));
@@ -2211,8 +2211,7 @@ internal static class AIBuiltGame
     /// </summary>
     public static AIGameBundle Bundle(TargetBuild build)
     {
-        var catalog = Directory.CreateTempSubdirectory("retrosharp-ai-catalog-").FullName;
-        AppDomain.CurrentDomain.ProcessExit += (_, _) => Directory.Delete(catalog, recursive: true);
+        var catalog = TestTemp.NewDirectory("ai-catalog").FullName;
         return AIGameCatalog.Load(WriteCatalog(build, catalog)).Bundles.Single();
     }
 

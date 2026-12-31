@@ -184,8 +184,7 @@ public sealed class GameBoyPalettePlanTests
         string? backgroundData = null,
         string tiles = "[]")
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.GameBoy.Tests").FullName;
         try
         {
             TestPng.Write(Path.Combine(directory, "tiles.png"), pictures.Length * 8, 8, (x, y) => palette[pictures[x / 8][y][x % 8] - '0']);

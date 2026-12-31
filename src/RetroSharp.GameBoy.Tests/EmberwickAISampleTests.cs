@@ -126,7 +126,7 @@ public sealed partial class EmberwickAISampleTests
     public async Task A_game_registered_with_the_service_is_served_on_the_console_running_its_rom_with_no_restart()
     {
         const string Token = "s3cret-token";
-        var work = Directory.CreateTempSubdirectory("retrosharp-ai-register-");
+        var work = TestTemp.NewDirectory("ai-register");
         try
         {
             var bundle = Path.Combine(WriteSampleCatalog(Path.Combine(work.FullName, "catalog")), "emberwick-ai.gb");
@@ -190,7 +190,7 @@ public sealed partial class EmberwickAISampleTests
     public async Task Deploy_registers_the_sample_with_the_service_and_the_rom_it_puts_in_the_device_folder_gets_the_games_tools()
     {
         const string Token = "s3cret-token";
-        var work = Directory.CreateTempSubdirectory("retrosharp-ai-deploy-");
+        var work = TestTemp.NewDirectory("ai-deploy");
         try
         {
             var games = McpGameRegistry.Open(Path.Combine(work.FullName, "data", "owner", "games"), TextWriter.Null);
@@ -248,7 +248,7 @@ public sealed partial class EmberwickAISampleTests
     public async Task The_service_serves_two_consoles_running_the_rom_each_with_its_own_game_and_memory()
     {
         const string Token = "s3cret-token";
-        var work = Directory.CreateTempSubdirectory("retrosharp-ai-service-");
+        var work = TestTemp.NewDirectory("ai-service");
         try
         {
             var gamesDirectory = WriteSampleCatalog(Path.Combine(work.FullName, "games"));
@@ -357,7 +357,7 @@ public sealed partial class EmberwickAISampleTests
         const int ModelLatencyFrames = 90;
         // The wait beside the call polls every 50 ms (3 frames), and the reply's write takes the frames of its commit.
         const int HostFrames = 12;
-        var work = Directory.CreateTempSubdirectory("retrosharp-ai-first-");
+        var work = TestTemp.NewDirectory("ai-first");
         try
         {
             var session = Session.Start();
@@ -463,7 +463,7 @@ public sealed partial class EmberwickAISampleTests
     [Fact]
     public async Task A_bark_and_a_move_an_MCP_client_sends_after_the_idle_hero_walked_on_are_refused_as_over_and_its_note_is_kept()
     {
-        var work = Directory.CreateTempSubdirectory("retrosharp-ai-over-");
+        var work = TestTemp.NewDirectory("ai-over");
         try
         {
             var session = Session.Start();
@@ -516,7 +516,7 @@ public sealed partial class EmberwickAISampleTests
     [Fact]
     public async Task The_runner_starts_the_local_server_over_stdio_and_a_talk_gets_the_models_reply_with_no_service()
     {
-        var work = Directory.CreateTempSubdirectory("retrosharp-ai-local-");
+        var work = TestTemp.NewDirectory("ai-local");
         try
         {
             var catalog = WriteSampleCatalog(Path.Combine(work.FullName, "catalog"));

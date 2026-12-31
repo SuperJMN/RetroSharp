@@ -41,7 +41,7 @@ public sealed class PngImageTests
     [Fact]
     public void A_file_that_is_not_a_png_is_an_error_in_that_file()
     {
-        var path = Path.Combine(Path.GetTempPath(), $"retrosharp-not-a-png-{Guid.NewGuid():N}.png");
+        var path = Path.Combine(TestTemp.NewDirectory("not-a-png").FullName, "image.png");
         File.WriteAllBytes(path, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
         try
         {

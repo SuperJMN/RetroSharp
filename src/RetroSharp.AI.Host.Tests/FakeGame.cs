@@ -29,7 +29,7 @@ internal sealed class FakeGame : IAsyncDisposable
             TestFixtures.LoadEmberManifest(includeDialogue: ui, includeBark: ui, includePerception: perception),
             Transport,
             new EpisodicMemoryStore(clock: Clock),
-            Path.GetTempPath(),
+            TestTemp.Root,
             sessionOptions: new AIGameSessionOptions { CommandTimeout = TimeSpan.FromMilliseconds(45) },
             clock: Clock,
             trace: trace);

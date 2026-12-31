@@ -819,8 +819,7 @@ public sealed class TiledTriggerDiagnosticTests
 
     private static GameBoyRomBuildResult Compile(string source, object[] triggers, object[] places)
     {
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-tiled-triggers", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("tiled-triggers").FullName;
         // The objects a TriggerTarget names: a point in the call's map (in places), and in cave.tmj a tile object,
         // two objects of one name and a tile object whose top lies above the world.
         File.WriteAllText(Path.Combine(directory, MapFileName), Map(triggers, places));

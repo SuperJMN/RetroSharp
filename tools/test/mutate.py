@@ -127,9 +127,17 @@ def in_checkouts(root: Path, names: list[str], workers: int, stop: Stop) -> Iter
             with stop.lock:
                 stop.stopped = True
             suite.stop_strays()
+            # A suite.py it killed left the temporary directory of its tests.
+            for checkout in checkouts.values():
+                shutil.rmtree(suite.temporary_directory(results(checkout)), ignore_errors=True)
             raise
         finally:
             pool.shutdown(cancel_futures=True)
+
+
+def results(checkout: Path) -> Path:
+    """The results directory of the suite.py runs in checkout."""
+    return checkout.resolve() / "out" / "test-results"
 
 
 def copy_changes(root: Path, checkout: Path) -> None:
@@ -267,7 +275,7 @@ def run_suite(
     checkout: Path, runner: Path, group: tuple[tuple[str, ...], str | None], limit: float | None, jobs: int, log: Path, stop: Stop
 ) -> dict | None:
     """Run the copied suite.py on group in checkout and return its JSON summary, or None."""
-    summary = checkout / "out" / "test-results" / suite.SUMMARY_FILE
+    summary = results(checkout) / suite.SUMMARY_FILE
     summary.unlink(missing_ok=True)
     projects, filter = group
     # The run takes the free cores of the budget, up to the share of the machine's that its jobs are of those suite.py

@@ -35,8 +35,7 @@ public sealed class MasterSystemBuildReportLabelTests
     [Fact]
     public void The_build_report_places_each_jump_target_in_a_code_bank_where_the_cpu_runs_it()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-sms-labels-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("sms-labels").FullName;
         MasterSystemCompileResult build;
         try
         {

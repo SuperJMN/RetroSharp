@@ -162,7 +162,7 @@ internal sealed class RunnerService : IAsyncDisposable
     private McpHttpServer Server(int port) =>
         new(
             new IPEndPoint(IPAddress.Loopback, port),
-            [new McpServiceUser("owner", Token, new McpGameRegistry(Path.Combine(Path.GetTempPath(), $"retrosharp-ai-runner-games-{Guid.NewGuid():N}"), Console.Catalog), new Dictionary<string, AIConsole> { ["console"] = Console })]);
+            [new McpServiceUser("owner", Token, new McpGameRegistry(Path.Combine(TestTemp.NewDirectory("ai-runner").FullName, "games"), Console.Catalog), new Dictionary<string, AIConsole> { ["console"] = Console })]);
 
     private sealed class Link(RunnerService service) : IEmulatorConnection, IEmulatorMemoryTransport
     {

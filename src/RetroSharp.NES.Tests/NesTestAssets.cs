@@ -35,7 +35,7 @@ internal static class NesTestAssets
         string[][] frames,
         (int X, int Y, int Width, int Height)? box = null)
     {
-        var directory = Directory.CreateTempSubdirectory("RetroSharp.NES.Tests-").FullName;
+        var directory = TestTemp.NewDirectory("RetroSharp.NES.Tests").FullName;
         TestSprite.Write(Path.Combine(directory, fileName), palette, frames, box);
         return directory;
     }
@@ -52,8 +52,7 @@ internal static class NesTestAssets
         IReadOnlyList<(byte R, byte G, byte B, byte A)> palette,
         params string[][] frames)
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.NES.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.NES.Tests").FullName;
         WriteSpritePngFile(directory, fileName, frameWidth, frameHeight, palette, frames);
         return directory;
     }

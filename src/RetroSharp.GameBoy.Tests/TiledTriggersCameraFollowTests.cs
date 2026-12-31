@@ -25,8 +25,7 @@ public sealed class TiledTriggersCameraFollowTests
     public void A_door_declared_before_the_game_restarts_the_only_world_with_the_camera_on_the_player()
     {
         var sample = TestRepository.Directory(TiledTriggersScenario.SampleDirectory);
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-tiled-triggers-restart", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("tiled-triggers-restart").FullName;
         var map = JsonNode.Parse(File.ReadAllText(Path.Combine(sample, "../shared/tiled-triggers/room-a.tmj")))!;
         map["tilesets"]![0]!["source"] = Path.GetFullPath(Path.Combine(sample, "../shared/world-activation/stage1.tsj"));
         var door = map["layers"]![1]!["objects"]![0]!;

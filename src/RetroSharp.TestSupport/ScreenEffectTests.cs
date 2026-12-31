@@ -296,7 +296,7 @@ public abstract class ScreenEffectTests
     // The transitions fixture with room B drawn from a tileset of other colors and over a black backdrop.
     internal static string RoomBWithItsOwnBackdrop()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "screen-effect-" + Guid.NewGuid().ToString("N"));
+        var directory = TestTemp.NewDirectory("screen-effect").FullName;
         var source = ManagedGameFixture.DirectoryPath("transitions");
         foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
         {

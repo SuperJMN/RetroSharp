@@ -12,7 +12,7 @@ using Xunit;
 /// </summary>
 public sealed class BuildErrorOutputTests : IDisposable
 {
-    private readonly DirectoryInfo workspace = Directory.CreateTempSubdirectory("retrosharp-build-errors-");
+    private readonly DirectoryInfo workspace = TestTemp.NewDirectory("build-errors");
 
     public void Dispose() => workspace.Delete(recursive: true);
 

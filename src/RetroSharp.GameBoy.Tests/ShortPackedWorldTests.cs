@@ -50,7 +50,7 @@ public sealed class ShortPackedWorldTests
     [InlineData(true, 12, 10)]
     public void Rows_outside_a_packed_world_show_the_empty_tile_on_every_frame(bool diagonal, int metatileRows, int streamY, int imageRow = 0)
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-short-packed-").FullName;
+        var directory = TestTemp.NewDirectory("short-packed").FullName;
         try
         {
             File.WriteAllText(Path.Combine(directory, "short.tmj"), Tmj(metatileRows, streamY));

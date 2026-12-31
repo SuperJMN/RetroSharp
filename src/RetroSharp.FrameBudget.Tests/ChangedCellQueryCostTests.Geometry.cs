@@ -135,7 +135,7 @@ public sealed partial class ChangedCellQueryCostTests
 
     private static FrameBudgetBuilds.Build GeometryBuild(string target, string name, int width, int height, string source)
     {
-        var directory = Directory.CreateTempSubdirectory("geometry-");
+        var directory = TestTemp.NewDirectory("geometry");
         try
         {
             string FileName(string file) => Path.Combine(directory.FullName, file);

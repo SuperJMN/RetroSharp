@@ -839,7 +839,7 @@ public sealed class MasterSystemSceneCoverTests
     {
         // The screen cells of the cell the program changes and of the gem it collects: the Master System centres the hall.
         var (chest, gem) = gameGear ? ((Column: 4, Row: 6), (Column: 12, Row: 10)) : ((Column: 10, Row: 9), (Column: 18, Row: 13));
-        var directory = Directory.CreateTempSubdirectory("retrosharp-fixed-cover-").FullName;
+        var directory = TestTemp.NewDirectory("fixed-cover").FullName;
         try
         {
             TopDownRoomsReference.CopyTo(directory);

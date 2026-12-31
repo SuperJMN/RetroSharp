@@ -18,7 +18,7 @@ public sealed class McpEventsAndMultiRoleTests
         var memory = new EpisodicMemoryStore(clock: clock);
         await using var ram = new InMemoryEmulatorTransport();
         TestFixtures.InitializeValidMailbox(ram);
-        await using var runtime = new AIHostRuntime(McpTestFixtures.LoadManifest(), ram, memory, Path.GetTempPath(), clock: clock);
+        await using var runtime = new AIHostRuntime(McpTestFixtures.LoadManifest(), ram, memory, TestTemp.Root, clock: clock);
         await runtime.ConnectAsync();
         await using var mcp = await McpStdioClient.ServeAsync(runtime, ram);
 
@@ -67,7 +67,7 @@ public sealed class McpEventsAndMultiRoleTests
         var memory = new EpisodicMemoryStore(options: new EpisodicMemoryStoreOptions { MaxLasting = 3 }, clock: clock);
         await using var ram = new InMemoryEmulatorTransport();
         TestFixtures.InitializeValidMailbox(ram);
-        await using var runtime = new AIHostRuntime(McpTestFixtures.LoadManifest(), ram, memory, Path.GetTempPath(), clock: clock);
+        await using var runtime = new AIHostRuntime(McpTestFixtures.LoadManifest(), ram, memory, TestTemp.Root, clock: clock);
         await runtime.ConnectAsync();
         await using var mcp = await McpStdioClient.ServeAsync(runtime, ram);
         var id = 0;
@@ -278,7 +278,7 @@ public sealed class McpEventsAndMultiRoleTests
         await using var ram = TestFixtures.CreateInitializedRam(tick: 100);
         var clock = new FakeAIHostClock();
         await using var runtime = new AIHostRuntime(
-            TestFixtures.LoadEmberManifest(), ram, new EpisodicMemoryStore(clock: clock), Path.GetTempPath(), clock: clock);
+            TestFixtures.LoadEmberManifest(), ram, new EpisodicMemoryStore(clock: clock), TestTemp.Root, clock: clock);
         await runtime.ConnectAsync();
         await using var mcp = await McpStdioClient.ServeAsync(runtime, ram);
 
@@ -309,7 +309,7 @@ public sealed class McpEventsAndMultiRoleTests
         var memory = new EpisodicMemoryStore(clock: clock);
         memory.Add("Entered Whispering Woods", game: 1);
 
-        await using var runtime = new AIHostRuntime(manifest, ram, memory, Path.GetTempPath(), clock: clock);
+        await using var runtime = new AIHostRuntime(manifest, ram, memory, TestTemp.Root, clock: clock);
         await runtime.ConnectAsync();
         await using var mcp = await McpStdioClient.ServeAsync(runtime, ram);
 
@@ -445,8 +445,7 @@ public sealed class McpEventsAndMultiRoleTests
     [Fact]
     public async Task Background_loop_survives_startup_disconnect_obeys_session_heartbeat_and_preserves_events_on_memory_save_error()
     {
-        var tempDir = Path.Combine(Path.GetTempPath(), $"retrosharp-mcp-mem-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(tempDir);
+        var tempDir = TestTemp.NewDirectory("mcp-mem").FullName;
         var memPath = Path.Combine(tempDir, "memory.json");
         try
         {
@@ -463,13 +462,13 @@ public sealed class McpEventsAndMultiRoleTests
                 manifest,
                 ram,
                 memory,
-                Path.GetTempPath(),
+                TestTemp.Root,
                 runtimeOptions: runtimeOptions,
                 sessionOptions: new AIGameSessionOptions { HeartbeatInterval = TimeSpan.FromSeconds(3) },
                 clock: clock,
                 logWriter: logs);
             var console = new AIConsole(
-                new AIGameCatalog([new AIGameBundle(Path.GetTempPath(), manifest)]),
+                new AIGameCatalog([new AIGameBundle(TestTemp.Root, manifest)]),
                 ram,
                 (_, _) => runtime,
                 runtimeOptions,
@@ -555,7 +554,7 @@ public sealed class McpEventsAndMultiRoleTests
         TestFixtures.InitializeValidMailbox(ram, tick: 10);
         var clock = new FakeAIHostClock();
 
-        await using var runtime = new AIHostRuntime(manifest, ram, new EpisodicMemoryStore(clock: clock), Path.GetTempPath(), clock: clock);
+        await using var runtime = new AIHostRuntime(manifest, ram, new EpisodicMemoryStore(clock: clock), TestTemp.Root, clock: clock);
         await runtime.ConnectAsync();
         var console = await McpStdioClient.ConsoleAsync(runtime, ram);
 

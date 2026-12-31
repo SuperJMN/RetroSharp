@@ -436,8 +436,7 @@ public sealed class ProjectBuildInputResolverTests
 
     private static TemporaryDirectory TemporaryWorkspace()
     {
-        var path = Path.Combine(Path.GetTempPath(), "retrosharp-cli-tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(path);
+        var path = TestTemp.NewDirectory("cli-tests").FullName;
         return new TemporaryDirectory(path);
     }
 

@@ -12,6 +12,9 @@
     <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" GeneratePathProperty="true" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)src/RetroSharp.TestSupport/BannedSymbols.txt" />
     <Compile Include="$(MSBuildThisFileDirectory)src/RetroSharp.TestSupport/Poll.cs" Link="Poll.cs" />
+    <!-- What a test writes goes to a directory of TestTemp, which is deleted; BannedSymbols.txt bans every other way to the
+         temporary directory (#133). -->
+    <Compile Include="$(MSBuildThisFileDirectory)src/RetroSharp.TestSupport/TestTemp.cs" Link="TestTemp.cs" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(ReadsThroughInputFiles)' == 'true'">

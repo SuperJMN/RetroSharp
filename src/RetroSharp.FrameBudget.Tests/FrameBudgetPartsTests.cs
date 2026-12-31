@@ -303,7 +303,7 @@ public sealed class FrameBudgetPartsTests
     [Fact]
     public void A_build_report_without_code_owners_gives_totals_only()
     {
-        var path = Path.GetTempFileName();
+        var path = Path.Combine(TestTemp.NewDirectory("build-report").FullName, "report.json");
         try
         {
             File.WriteAllText(path, """{ "version": 3, "symbols": [ { "name": "boot", "address": 336 } ] }""");

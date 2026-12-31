@@ -48,7 +48,7 @@ internal sealed class DialogueGame : IAsyncDisposable
         var ram = TestFixtures.CreateInitializedRam(tick: 100);
         var clock = new FakeAIHostClock();
         var runtime = new AIHostRuntime(
-            manifest ?? TestFixtures.LoadEmberManifest(), ram, new EpisodicMemoryStore(clock: clock), Path.GetTempPath(), options, clock: clock);
+            manifest ?? TestFixtures.LoadEmberManifest(), ram, new EpisodicMemoryStore(clock: clock), TestTemp.Root, options, clock: clock);
         await runtime.ConnectAsync();
         return new DialogueGame(runtime, ram, clock);
     }

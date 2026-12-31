@@ -193,7 +193,7 @@ public abstract class SpriteEffectTests
     [Fact]
     public void Forty_conditional_draws_in_a_row_compile_about_as_fast_as_four()
     {
-        var directory = Directory.CreateTempSubdirectory("RetroSharp.SpriteEffect-").FullName;
+        var directory = TestTemp.NewDirectory("RetroSharp.SpriteEffect").FullName;
         TestSprite.Write(Path.Combine(directory, "tiny.png"), 8, 8, 1, (_, _) => (145, 190, 132));
         var four = ConditionalDraws(4);
         var forty = ConditionalDraws(40);

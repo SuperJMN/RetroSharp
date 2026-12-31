@@ -726,7 +726,7 @@ public sealed class NesSceneCoverTests
     [InlineData(Unstreamed.ShortLead, true, true)]
     public void A_scene_the_lead_does_not_stream_comes_back_as_it_was_with_its_changed_cells_its_prints_and_its_camera(Unstreamed kind, bool hud, bool prints)
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-nes-cover-").FullName;
+        var directory = TestTemp.NewDirectory("nes-cover").FullName;
         try
         {
             var page = StartUnstreamed(directory, kind, hud, prints);
@@ -793,8 +793,8 @@ public sealed class NesSceneCoverTests
     [Fact]
     public void A_print_under_a_changed_or_a_collected_cell_does_not_come_back_with_the_scene()
     {
-        var plain = Directory.CreateTempSubdirectory("retrosharp-nes-cover-").FullName;
-        var early = Directory.CreateTempSubdirectory("retrosharp-nes-cover-").FullName;
+        var plain = TestTemp.NewDirectory("nes-cover").FullName;
+        var early = TestTemp.NewDirectory("nes-cover").FullName;
         try
         {
             // Where the changed cell and the gem show: the first and the last screen cells the two redraws change.
@@ -845,7 +845,7 @@ public sealed class NesSceneCoverTests
     [Fact]
     public void A_cell_changed_in_the_lower_name_table_at_the_uncover_shows_changed()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-nes-cover-lower-").FullName;
+        var directory = TestTemp.NewDirectory("nes-cover-lower").FullName;
         try
         {
             TopDownRoomsReference.CopyTo(directory);
@@ -921,7 +921,7 @@ public sealed class NesSceneCoverTests
     [Fact]
     public void A_tile_drawn_outside_a_short_lead_scene_stays_after_uncover()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-nes-cover-lead-outside-").FullName;
+        var directory = TestTemp.NewDirectory("nes-cover-lead-outside").FullName;
         try
         {
             var sample = TestRepository.Directory("samples/tiled-animation");
@@ -1012,7 +1012,7 @@ public sealed class NesSceneCoverTests
     [Fact]
     public void A_scene_shown_between_two_pages_shows_the_line_it_printed_and_neither_pages_text()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-nes-cover-").FullName;
+        var directory = TestTemp.NewDirectory("nes-cover").FullName;
         try
         {
             var page = StartUnstreamed(
@@ -1101,7 +1101,7 @@ public sealed class NesSceneCoverTests
     [InlineData("short lead", true, 20)]
     public void A_line_printed_over_a_scene_the_camera_streams_comes_back_unless_the_camera_wrote_over_it(string camera, bool walksAway, int row)
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-nes-cover-").FullName;
+        var directory = TestTemp.NewDirectory("nes-cover").FullName;
         try
         {
             TopDownRoomsReference.CopyTo(directory);
@@ -1201,7 +1201,7 @@ public sealed class NesSceneCoverTests
     [Fact]
     public void A_plain_camera_covered_with_a_column_pending_walks_on_after_the_uncover_as_one_never_covered()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-nes-cover-").FullName;
+        var directory = TestTemp.NewDirectory("nes-cover").FullName;
         try
         {
             TopDownRoomsReference.CopyTo(directory);
@@ -1239,7 +1239,7 @@ public sealed class NesSceneCoverTests
     [Fact]
     public void A_cover_before_the_first_scene_is_activated_leaves_a_blank_screen_and_the_scene_then_activated_shows()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-nes-cover-").FullName;
+        var directory = TestTemp.NewDirectory("nes-cover").FullName;
         try
         {
             TopDownRoomsReference.CopyTo(directory);
@@ -1304,7 +1304,7 @@ public sealed class NesSceneCoverTests
     [InlineData(5)]
     public void A_program_that_restarts_its_camera_and_covers_its_scene_shows_the_scene_again_after_each(int halls)
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-nes-cover-").FullName;
+        var directory = TestTemp.NewDirectory("nes-cover").FullName;
         try
         {
             TopDownRoomsReference.CopyTo(directory);

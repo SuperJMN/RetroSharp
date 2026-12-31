@@ -236,7 +236,7 @@ public sealed partial class EmberwickAISampleTests
         Assert.Equal((view.WorldX, view.WorldY), Corner(view.Around(view.WorldX, view.WorldY, 64, 64)));
         Assert.Equal((view.WorldX + 160 - 64, view.WorldY + 144 - 64), Corner(view.Around(view.WorldX + 159, view.WorldY + 143, 64, 64)));
 
-        var file = Path.Combine(Path.GetTempPath(), $"retrosharp-view-{Guid.NewGuid():N}.png");
+        var file = Path.Combine(TestTemp.NewDirectory("screen-view").FullName, "view.png");
         try
         {
             var bytes = window.ToPng();

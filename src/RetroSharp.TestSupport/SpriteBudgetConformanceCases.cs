@@ -530,8 +530,7 @@ internal static class SpriteBudgetConformanceCases
     /// <summary>A new directory holding every art file of the cases.</summary>
     public static string WriteArt()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.SpriteBudgetConformance", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.SpriteBudgetConformance").FullName;
         TestSprite.Write(Path.Combine(directory, ArtFile), 64, 8, 1, (x, y) => Palette[Art[y][x] - '0']);
         TestSprite.Write(Path.Combine(directory, FramesArtFile), 64, 8, 2, (x, y) => Palette[FramesArt[y][x] - '0']);
         TestSprite.Write(Path.Combine(directory, ColumnArtFile), 8, 160, 1, (_, _) => Palette[1], box: (0, 0, 8, 16));

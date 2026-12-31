@@ -290,8 +290,7 @@ public sealed class CompilerOnlyCliBuildAcceptanceTests
     {
         public TemporaryDirectory()
         {
-            Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "retrosharp-compiler-only-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(Path);
+            Path = TestTemp.NewDirectory("compiler-only").FullName;
         }
 
         public string Path { get; }

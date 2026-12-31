@@ -16,7 +16,7 @@ internal static class FrameBudgetBuilds
     // Keyed by the program's name or the project's repository path: two projects in different
     // directories may share one file name.
     private static readonly ConcurrentDictionary<(string Key, string Target), Lazy<Build>> Cache = new();
-    private static readonly string Directory = CreateDirectory();
+    private static readonly string Directory = TestTemp.Directory("frame-budget-builds");
 
     /// <summary>Targets of the 8-bit games and samples that require a full tilemap.</summary>
     internal static IEnumerable<string> TilemapTargets => SupportedTargets.Ids.Except([SupportedTargets.MegaDrive.Id]);
@@ -75,7 +75,7 @@ internal static class FrameBudgetBuilds
     /// <summary>A build report with one owner and the wait marks of a hand-assembled test ROM.</summary>
     internal static string WithMarks(IEnumerable<BuildReportMark> points, int size = 32768)
     {
-        var path = Path.GetTempFileName();
+        var path = Path.Combine(TestTemp.NewDirectory("build-report").FullName, "report.json");
         File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(new
         {
             version = BuildReportProjection.Version,
@@ -116,24 +116,6 @@ internal static class FrameBudgetBuilds
             Assert.True(exitCode == 0, $"{name} does not compile for {target}:\n{output}");
             return new Build(target, rom, File.ReadAllBytes(rom), report, File.Exists(abi) ? abi : null, File.Exists(symbols) ? symbols : null);
         }, LazyThreadSafetyMode.ExecutionAndPublication)).Value;
-
-    // One directory per test run, removed when the test host exits.
-    private static string CreateDirectory()
-    {
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-frame-budget-tests", Guid.NewGuid().ToString("N"));
-        System.IO.Directory.CreateDirectory(directory);
-        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
-        {
-            try
-            {
-                System.IO.Directory.Delete(directory, recursive: true);
-            }
-            catch (IOException)
-            {
-            }
-        };
-        return directory;
-    }
 
     internal sealed record Build(string Target, string RomPath, byte[] Rom, string BuildReport, string? RuntimeAbi, string? Symbols)
     {

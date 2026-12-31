@@ -242,8 +242,7 @@ public sealed class PlatformAssetPathResolverTests
 
     private static string CreateTempDirectory()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-asset-resolver-tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("asset-resolver-tests").FullName;
         return directory;
     }
 }

@@ -16,7 +16,7 @@ public sealed class FontAssetTests : IDisposable
 {
     private const string Declaration = "FontAsset Ui = Font.Asset(\"font.png\", \"AB!\");";
 
-    private readonly DirectoryInfo workspace = Directory.CreateTempSubdirectory("retrosharp-font-asset-");
+    private readonly DirectoryInfo workspace = TestTemp.NewDirectory("font-asset");
 
     public void Dispose() => workspace.Delete(recursive: true);
 

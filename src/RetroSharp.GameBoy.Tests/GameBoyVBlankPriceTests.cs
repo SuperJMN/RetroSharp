@@ -169,8 +169,7 @@ public sealed class GameBoyVBlankPriceTests
     [InlineData(true)]
     public void A_paged_sprite_upload_takes_no_more_than_its_price_constants_and_not_much_under(bool banked)
     {
-        var directory = Path.Combine(Path.GetTempPath(), $"retrosharp-gb-paged-price-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("gb-paged-price").FullName;
         try
         {
             TestPng.Write(Path.Combine(directory, "bg.png"), 8, 8, (_, _) => ((byte)240, (byte)240, (byte)240));

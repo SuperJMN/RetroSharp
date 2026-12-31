@@ -17,6 +17,12 @@ P:System.Diagnostics.Process.TotalProcessorTime;Assert a budget in work (instruc
 P:System.Diagnostics.Process.UserProcessorTime;Assert a budget in work (instructions, bytes, calls, allocations), not seconds
 P:System.Diagnostics.Process.PrivilegedProcessorTime;Assert a budget in work (instructions, bytes, calls, allocations), not seconds
 
+// The temporary directory: what a test leaves there stays until the machine restarts (#133).
+M:System.IO.Path.GetTempPath;Use TestTemp, whose directories are deleted
+M:System.IO.Path.GetTempFileName;Use a file in TestTemp.NewDirectory, which is deleted
+M:System.IO.Directory.CreateTempSubdirectory(System.String);Use TestTemp.NewDirectory, which is deleted
+E:System.AppDomain.ProcessExit;Use TestTemp, the one that deletes what the process created when it exits
+
 // Pauses: a counted poll or a race against a delay bounds a wait by wall clock.
 M:System.Threading.Thread.Sleep(System.Int32);Wait for a condition with Poll.Until, which has no bound of its own
 M:System.Threading.Thread.Sleep(System.TimeSpan);Wait for a condition with Poll.Until, which has no bound of its own

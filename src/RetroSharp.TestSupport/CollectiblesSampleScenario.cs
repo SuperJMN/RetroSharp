@@ -229,8 +229,7 @@ internal static class CollectiblesSampleScenario
     public static (string Source, string Directory, int LastX) Variant(string repository, int width, bool reactivates, bool animatedGround, bool animatedCoin = false)
     {
         var sample = Path.Combine(repository, SampleDirectory);
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-collectibles-variant", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("collectibles-variant").FullName;
         var lastX = width * 16 - 32;
         var source = File.ReadAllText(Path.Combine(sample, SourcePath))
             .Replace("const i16 LastX = 480;", $"const i16 LastX = {lastX};", StringComparison.Ordinal)
@@ -362,8 +361,7 @@ internal static class CollectiblesSampleScenario
     private static (string Source, string Directory) FlyingVariant(string repository, int width, int height, IEnumerable<(int Column, int Row)> coinCells, bool animatedGround, int firstWorldWidth, bool activatesInStart, string directoryName, bool activatesWithA = true, (int Width, int Height)? placedScreen = null, int speed = 2, bool steersRows = true)
     {
         var sample = Path.Combine(repository, SampleDirectory);
-        var directory = Path.Combine(Path.GetTempPath(), directoryName, Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory(directoryName).FullName;
         var tilesetsDir = Path.Combine(directory, "assets", "tilesets");
         var mapsDir = Path.Combine(directory, "assets", "maps");
         Directory.CreateDirectory(tilesetsDir);

@@ -90,8 +90,7 @@ public abstract class MasterSystemSpriteTableTestBase : SpriteTableTests
     [Fact]
     public void Sprite_entry_set_scene_activation_keeps_sprite_hud()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.TestSupport", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.TestSupport").FullName;
         try
         {
             var tiles = TestRepository.Path("samples/shared/managed-world/tiles.png");

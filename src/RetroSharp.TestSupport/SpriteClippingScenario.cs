@@ -45,8 +45,7 @@ internal static class SpriteClippingScenario
     /// <summary>A directory of its own holding the box, a solid 16x16 sprite, to compile <see cref="Source"/> from.</summary>
     public static string AssetDirectory()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-sprite-clipping", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("sprite-clipping").FullName;
         TestPng.Write(Path.Combine(directory, "box.png"), Size, Size, (_, _) => (255, 255, 255, 255));
         return directory;
     }
@@ -145,8 +144,7 @@ internal static class SpriteClippingScenario
     /// <summary>A directory holding the font and solid 8x8 and 16x32 sprites for <see cref="HudSource"/>.</summary>
     public static string HudAssetDirectory()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-sprite-hud-clipping", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("sprite-hud-clipping").FullName;
         TestPng.Write(Path.Combine(directory, "font.png"), 16, 8, (_, _) => (255, 255, 255, 255));
         TestPng.Write(Path.Combine(directory, "dot.png"), 8, 8, (_, _) => (255, 255, 255, 255));
         TestPng.Write(Path.Combine(directory, "tall.png"), 16, 32, (_, _) => (255, 255, 255, 255));

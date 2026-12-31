@@ -65,7 +65,7 @@ public sealed class RomBuildDeterminismTests
     private static void AssertDeterministic(string path, string target)
     {
         var entry = Covered.Value.Single(candidate => candidate.Path == path);
-        var output = Directory.CreateTempSubdirectory("retrosharp-determinism-");
+        var output = TestTemp.NewDirectory("determinism");
         try
         {
             var first = Path.Combine(output.FullName, "first");
@@ -121,8 +121,7 @@ public sealed class RomBuildDeterminismTests
 
     private static string CopyInputs()
     {
-        var root = Directory.CreateTempSubdirectory("retrosharp-determinism-checkout-").FullName;
-        AppDomain.CurrentDomain.ProcessExit += (_, _) => Directory.Delete(root, recursive: true);
+        var root = TestTemp.NewDirectory("determinism-checkout").FullName;
         foreach (var directory in CopiedDirectories)
         {
             CopyDirectory(Path.Combine(TestRepository.Root(), directory), Path.Combine(root, directory));

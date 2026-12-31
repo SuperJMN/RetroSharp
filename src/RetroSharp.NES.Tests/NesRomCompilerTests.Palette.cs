@@ -89,8 +89,7 @@ public partial class NesRomCompilerTests
     [Fact]
     public void Colored_png_sprite_sheets_with_distinct_palettes_can_share_a_logical_slot_when_nes_has_free_physical_slots()
     {
-        var baseDirectory = Path.Combine(Path.GetTempPath(), "RetroSharp.NES.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(baseDirectory);
+        var baseDirectory = TestTemp.NewDirectory("RetroSharp.NES.Tests").FullName;
 
         WriteSpritePngFile(
             baseDirectory,
@@ -162,8 +161,7 @@ public partial class NesRomCompilerTests
     [Fact]
     public void Derived_sprite_palettes_are_independent_of_draw_order()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.NES.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.NES.Tests").FullName;
         WriteSpritePngFile(directory, "red.nes.png", 8, 8,
             [(0, 0, 0, 0), (0xD8, 0x28, 0, 0xFF)], Rows(8, 8, "11111111"));
         WriteSpritePngFile(directory, "blue.nes.png", 8, 8,
@@ -196,8 +194,7 @@ public partial class NesRomCompilerTests
     [Fact]
     public void Sprites_using_different_tones_can_share_one_derived_physical_palette()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.NES.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.NES.Tests").FullName;
         WriteSpritePngFile(directory, "light.nes.png", 8, 8,
             [(0, 0, 0, 0), (0xFC, 0xBC, 0xB0, 0xFF)], Rows(8, 8, "11111111"));
         WriteSpritePngFile(directory, "dark.nes.png", 8, 8,
@@ -343,8 +340,7 @@ public partial class NesRomCompilerTests
     // Four 16x16 sheets of three colors each, which fill the four sprite palettes, and 8x8 sheets beside them.
     private static string WriteFourFullSheets(params (string Name, (byte R, byte G, byte B)[] Colors)[] smallSheets)
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.NES.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.NES.Tests").FullName;
         WriteSheet("hero.png", 16, [(32, 24, 48), (56, 104, 216), (248, 208, 160)]);
         WriteSheet("slime.png", 16, [(16, 16, 24), (80, 176, 72), (224, 248, 208)]);
         WriteSheet("bat.png", 16, [(16, 16, 24), (136, 72, 168), (232, 200, 240)]);

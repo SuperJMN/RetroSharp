@@ -20,7 +20,7 @@ public sealed class CompilerProjectGraphTests
     [Fact]
     public void A_bundled_only_item_group_is_left_out_of_a_compiler_only_build_and_update_items_add_nothing()
     {
-        var checkout = Directory.CreateTempSubdirectory("retrosharp-project-graph-");
+        var checkout = TestTemp.NewDirectory("project-graph");
         try
         {
             var cli = Path.Combine(checkout.FullName, "src", "RetroSharp.Cli");
@@ -51,7 +51,7 @@ public sealed class CompilerProjectGraphTests
     [Fact]
     public void A_reference_condition_the_graph_cannot_evaluate_fails_instead_of_guessing()
     {
-        var checkout = Directory.CreateTempSubdirectory("retrosharp-project-graph-");
+        var checkout = TestTemp.NewDirectory("project-graph");
         try
         {
             var cli = Path.Combine(checkout.FullName, "src", "RetroSharp.Cli");

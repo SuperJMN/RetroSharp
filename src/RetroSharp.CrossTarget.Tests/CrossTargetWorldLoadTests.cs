@@ -11,9 +11,7 @@ using Xunit;
 // the nametable from the same source a Game Boy Scene.Load would consume.
 public sealed class CrossTargetWorldLoadTests : IDisposable
 {
-    private readonly string directory = Path.Combine(Path.GetTempPath(), "retrosharp-nes-worldload-" + Guid.NewGuid().ToString("N"));
-
-    public CrossTargetWorldLoadTests() => Directory.CreateDirectory(directory);
+    private readonly string directory = TestTemp.NewDirectory("nes-worldload").FullName;
 
     public void Dispose() => Directory.Delete(directory, recursive: true);
 

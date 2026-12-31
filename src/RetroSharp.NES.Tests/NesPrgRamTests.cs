@@ -967,7 +967,7 @@ public sealed class NesPrgRamTests
     [Fact]
     public void Wide_kept_text_cells_compute_places_across_two_run_split_HUD_and_patch_scene_prints_on_band_cover()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-nes-wide-places-").FullName;
+        var directory = TestTemp.NewDirectory("nes-wide-places").FullName;
         try
         {
             TopDownRoomsReference.CopyTo(directory);

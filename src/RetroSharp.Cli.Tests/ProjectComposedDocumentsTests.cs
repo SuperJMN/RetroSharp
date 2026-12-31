@@ -14,7 +14,7 @@ public sealed class ProjectComposedDocumentsTests
     [Fact]
     public void A_physical_namespace_project_numbers_tile_names_in_the_order_it_composes_its_files()
     {
-        var directory = Directory.CreateTempSubdirectory("composed-documents").FullName;
+        var directory = TestTemp.NewDirectory("composed-documents").FullName;
         try
         {
             Directory.CreateDirectory(Path.Combine(directory, "src"));

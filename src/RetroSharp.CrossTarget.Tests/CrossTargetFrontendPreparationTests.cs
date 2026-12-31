@@ -51,7 +51,7 @@ public sealed class CrossTargetFrontendPreparationTests
     [Fact]
     public void Direct_target_compilers_compile_language_only_with_an_empty_registry_from_an_isolated_directory()
     {
-        var workspace = Directory.CreateTempSubdirectory("retrosharp-sdk-tests-");
+        var workspace = TestTemp.NewDirectory("sdk-tests");
         try
         {
             const string languageOnly = "void Main() { }";
@@ -75,7 +75,7 @@ public sealed class CrossTargetFrontendPreparationTests
     [Fact]
     public void Direct_target_compilers_accept_an_explicit_external_source_only_manifest_library()
     {
-        var workspace = Directory.CreateTempSubdirectory("retrosharp-sdk-tests-");
+        var workspace = TestTemp.NewDirectory("sdk-tests");
         try
         {
             var packageDirectory = Path.Combine(workspace.FullName, "external-library");
@@ -770,7 +770,7 @@ public sealed class CrossTargetFrontendPreparationTests
     [Fact]
     public void An_error_in_a_plain_library_file_is_placed_in_that_file()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-plain-library-");
+        var directory = TestTemp.NewDirectory("plain-library");
         try
         {
             const string library = "u8 LibValue() { return missing; }\n";

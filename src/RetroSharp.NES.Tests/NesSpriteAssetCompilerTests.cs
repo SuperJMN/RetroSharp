@@ -313,8 +313,7 @@ public sealed class NesSpriteAssetCompilerTests
 
     private static string CreateTempDirectory()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-nes-sprite-tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("nes-sprite-tests").FullName;
         return directory;
     }
 

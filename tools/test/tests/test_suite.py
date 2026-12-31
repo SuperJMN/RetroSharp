@@ -949,13 +949,13 @@ class ProjectFileTests(unittest.TestCase):
 
 class EnvironmentTests(unittest.TestCase):
     def test_test_processes_get_a_managed_heap_limit(self) -> None:
-        environment = suite.test_environment(6, 32)
+        environment = suite.test_environment(6, 32, Path("temporary"))
 
         self.assertEqual("0x180000000", environment["DOTNET_GCHeapHardLimit"])
         self.assertEqual("en", environment["DOTNET_CLI_UI_LANGUAGE"])
 
     def test_a_test_project_collects_on_its_share_of_the_cores_whichever_they_are(self) -> None:
-        environment = suite.test_environment(6, 32)
+        environment = suite.test_environment(6, 32, Path("temporary"))
 
         # The runtime reads the count as hexadecimal.
         self.assertEqual(("1", "20", "1"), (environment["DOTNET_gcServer"], environment["DOTNET_GCHeapCount"], environment["DOTNET_GCNoAffinitize"]))
@@ -1348,7 +1348,9 @@ class CoreTests(unittest.TestCase):
 # leaves a sleeping process behind, started with a cleared environment as some
 # fixtures do; with "child" it waits for one; with "detached" it orphans one
 # while it runs; with "server" it leaves one behind under the compiler server's
-# name.
+# name, started by a test, and with "build-server" one started as the run's build
+# starts it, outside the run's temporary directory. In its temporary directory it
+# leaves a directory of its name, and notes both.
 FAKE_PROJECT = """# fake test project
 import os, subprocess, sys, time
 from pathlib import Path
@@ -1361,16 +1363,20 @@ note("heaps", os.environ.get("DOTNET_GCHeapCount", "none"))
 note("threads", threads)
 note("start")
 note("filter", filter)
+left = Path(os.environ["TMPDIR"], "retrosharp-left-by-" + name)
+left.mkdir()
+note("temporary", left)
 if extra in ("orphan", "child"):
     note(extra, subprocess.Popen([sys.executable, "-c", "import time; time.sleep(300)"], env={} if extra == "orphan" else None).pid)
 if extra == "detached":
     # The starter outlives a poll of the run, which then knows its child belongs to this project.
     starter = "import subprocess, sys, time; print(subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(300)'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).pid); time.sleep(0.5)"
     note(extra, subprocess.run([sys.executable, "-c", starter], capture_output=True, text=True).stdout.strip())
-if extra == "server":
+if extra in ("server", "build-server"):
     server = Path(results, "VBCSCompiler")
     server.symlink_to("/bin/sleep")
-    note(extra, subprocess.Popen([str(server), "300"]).pid)
+    temporary = Path(os.environ["TMPDIR"])
+    note(extra, subprocess.Popen([str(server), "300"], env={**os.environ, "TMPDIR": str(temporary if extra == "server" else temporary.parent)}).pid)
 time.sleep(float(seconds))
 if outcome in ("None", "Empty"):
     note("end")
@@ -1422,6 +1428,8 @@ class RunTests(unittest.TestCase):
         self.events = self.directory / "events"
         self.events.touch()
         self.durations = self.directory / "durations.json"
+        self.temporary = self.directory / "tmp"
+        self.temporary.mkdir()
 
     def start(
         self, projects: dict[str, dict], jobs: int = 2, filter: str | None = None, python: list[str] | None = None, gate: bool = False,
@@ -1436,7 +1444,8 @@ class RunTests(unittest.TestCase):
             "python": python or [], "gate": gate, "narrowed": list(projects) if narrowed is None and filter else narrowed or [],
         }
         process = subprocess.Popen(
-            [sys.executable, "-c", FAKE_RUN, json.dumps(config)], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True
+            [sys.executable, "-c", FAKE_RUN, json.dumps(config)], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True,
+            env={**os.environ, "TMPDIR": str(self.temporary)},
         )
         # A failed test must not leave the run's processes behind, and only its process group holds them all.
         self.addCleanup(self.end_group, process.pid)
@@ -1672,12 +1681,42 @@ class RunTests(unittest.TestCase):
         self.assertGone(detached, "the process the slow project left behind")
 
     def test_the_compiler_server_a_build_starts_outlives_the_run(self) -> None:
+        code, output = self.finish(self.start({"Build.Tests": {"seconds": 0.2, "extra": "build-server"}}))
+
+        self.assertEqual(0, code, output)
+        server = int(self.notes("build-server")[0][1])
+        self.addCleanup(self.end, server)
+        os.kill(server, 0)  # raises when the run killed it, which later builds would pay for
+
+    def test_the_compiler_server_a_test_starts_ends_with_the_run(self) -> None:
+        # It listens in the run's temporary directory, where no later build looks for it.
         code, output = self.finish(self.start({"Build.Tests": {"seconds": 0.2, "extra": "server"}}))
 
         self.assertEqual(0, code, output)
-        server = int(self.notes("server")[0][1])
-        self.addCleanup(self.end, server)
-        os.kill(server, 0)  # raises when the run killed it, which later builds would pay for
+        self.assertGone(int(self.notes("server")[0][1]), "the compiler server a test started")
+
+    def test_what_the_tests_leave_in_their_temporary_directory_ends_with_the_run(self) -> None:
+        python = self.write_python_tests("import tempfile\n" + SAMPLE_TESTS + f"    def test_leaves(self): open({str(self.events)!r}, 'a').write('temporary Python ' + tempfile.mkdtemp() + '\\n')\n")
+
+        code, output = self.finish(self.start({"A.Tests": {"seconds": 0.2}, "B.Tests": {"seconds": 0.2, "outcome": "Failed"}}, python=python))
+
+        self.assertEqual(1, code, output)
+        left = [Path(path) for _, path in self.notes("temporary")]
+        self.assertEqual(3, len(left), output)
+        self.assertEqual(1, len({path.parent for path in left}), "the run's processes do not share its temporary directory")
+        self.assertEqual([], list(self.temporary.iterdir()))
+
+    def test_a_run_deletes_what_a_killed_run_of_its_checkout_left(self) -> None:
+        killed = self.start({"Stuck.Tests": {"seconds": waits.UNTIL_STOPPED, "extra": "child"}})
+        self.wait_for_note("child", killed)
+        self.end_group(killed.pid)
+        self.finish(killed)
+        self.assertNotEqual([], list(self.temporary.iterdir()), "the killed run left nothing to delete")
+
+        code, output = self.finish(self.start({"A.Tests": {"seconds": 0.2}}))
+
+        self.assertEqual(0, code, output)
+        self.assertEqual([], list(self.temporary.iterdir()))
 
     def end(self, pid: int) -> None:
         with contextlib.suppress(ProcessLookupError):

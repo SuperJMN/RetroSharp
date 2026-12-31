@@ -119,7 +119,7 @@ public sealed class RunnerCliAndPromptTests
     [Fact]
     public async Task The_runner_ends_with_exit_code_1_when_its_local_server_ends()
     {
-        var missing = Path.Combine(Path.GetTempPath(), $"retrosharp-no-catalog-{Guid.NewGuid():N}");
+        var missing = Path.Combine(TestTemp.Root, "no-catalog");
 
         var exit = await Program.Main(
             ["--provider", "ollama", "--", "dotnet", typeof(RetroSharp.AI.Mcp.Program).Assembly.Location, "--catalog", missing]);
@@ -130,7 +130,7 @@ public sealed class RunnerCliAndPromptTests
     [Fact]
     public void The_token_is_the_files_content_or_else_the_variables_and_is_required()
     {
-        var file = Path.GetTempFileName();
+        var file = Path.Combine(TestTemp.NewDirectory("runner-token").FullName, "token");
         try
         {
             File.WriteAllText(file, " s3cret-token\n");

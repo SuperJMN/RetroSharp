@@ -23,8 +23,7 @@ public sealed class NesVBlankScrollTests : VBlankScrollTests
     [Fact]
     public void A_sprite_drawn_at_a_world_place_stays_on_it_while_tilemap_set_scroll_pans()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-nes-vblank-scroll-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("nes-vblank-scroll").FullName;
         try
         {
             TestPng.Write(Path.Combine(directory, HeroFile), HeroSize, HeroSize, (_, _) => ((byte)0xFF, (byte)0xFF, (byte)0xFF, (byte)0xFF));

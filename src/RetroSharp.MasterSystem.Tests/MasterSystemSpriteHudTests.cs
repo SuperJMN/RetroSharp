@@ -127,7 +127,7 @@ public sealed class MasterSystemSpriteHudTests
     [Fact]
     public void The_draws_of_the_program_have_the_sprites_the_hud_leaves()
     {
-        var art = Path.Combine(Directory.CreateTempSubdirectory("retrosharp-sprite-hud-big-").FullName, "big.png");
+        var art = Path.Combine(TestTemp.NewDirectory("sprite-hud-big").FullName, "big.png");
         TestPng.Write(art, 64, 32, (_, _) => ((byte R, byte G, byte B)?)(0, 0, 255));
         var source = $$"""
             import RetroSharp.Portable2D;
@@ -425,7 +425,7 @@ public sealed class MasterSystemSpriteHudTests
     {
         var levels = new byte[] { 0, 85, 170, 255 };
         var colors = levels.SelectMany(r => levels.SelectMany(g => levels.Select(b => (R: r, G: g, B: b)))).Where(color => color != (255, 0, 0)).Take(15).ToArray();
-        var art = Path.Combine(Directory.CreateTempSubdirectory("retrosharp-sprite-hud-colors-").FullName, "colors.png");
+        var art = Path.Combine(TestTemp.NewDirectory("sprite-hud-colors").FullName, "colors.png");
         TestPng.Write(art, 8, 8, (x, y) => ((byte R, byte G, byte B)?)colors[((y * 8) + x) % 15]);
 
         var compiled = Compile(Program($"SpriteAsset Colors = Sprite.Asset(\"{art}\");", "ABC", string.Empty, "Sprite.Draw(Colors, 40, 40, 0);"), gameGear: false);
@@ -1167,7 +1167,7 @@ public sealed class MasterSystemSpriteHudTests
     // A sprite image of one frame, an 8x8 box filled with blue.
     private static string BoxFile()
     {
-        var path = Path.Combine(Directory.CreateTempSubdirectory("retrosharp-sprite-hud-box-").FullName, "box.png");
+        var path = Path.Combine(TestTemp.NewDirectory("sprite-hud-box").FullName, "box.png");
         TestPng.Write(path, 8, 8, (_, _) => ((byte R, byte G, byte B)?)(0, 0, 255));
         return path;
     }
@@ -1176,7 +1176,7 @@ public sealed class MasterSystemSpriteHudTests
     // and its first pixel always is, so no frame is another one moved.
     private static string ArtFile(int frames, int firstPattern = 1)
     {
-        var path = Path.Combine(Directory.CreateTempSubdirectory("retrosharp-sprite-hud-art-").FullName, "many.aseprite");
+        var path = Path.Combine(TestTemp.NewDirectory("sprite-hud-art").FullName, "many.aseprite");
         TestSprite.Write(path, 8, 8, frames, (x, y) => (x % 8, y) == (0, 0) || (((x / 8) + firstPattern) >> y & 1) == 1 ? ((byte R, byte G, byte B)?)(0, 0, 255) : null);
         return path;
     }
@@ -1185,7 +1185,7 @@ public sealed class MasterSystemSpriteHudTests
     // the others.
     private static string LinedFontFile(string glyphs, int first = 0)
     {
-        var path = Path.Combine(Directory.CreateTempSubdirectory("retrosharp-sprite-hud-font-").FullName, "font.png");
+        var path = Path.Combine(TestTemp.NewDirectory("sprite-hud-font").FullName, "font.png");
         TestPng.Write(path, 8 * glyphs.Length, 8, (x, y) => y == first + (x / 8) ? ((byte R, byte G, byte B)?)(255, 0, 0) : null);
         return path;
     }
@@ -1193,7 +1193,7 @@ public sealed class MasterSystemSpriteHudTests
     // A font image of the glyphs, each a cell filled with red.
     private static string SolidFontFile(string glyphs)
     {
-        var path = Path.Combine(Directory.CreateTempSubdirectory("retrosharp-sprite-hud-font-").FullName, "font.png");
+        var path = Path.Combine(TestTemp.NewDirectory("sprite-hud-font").FullName, "font.png");
         TestPng.Write(path, 8 * glyphs.Length, 8, (_, _) => ((byte R, byte G, byte B)?)(255, 0, 0));
         return path;
     }

@@ -21,8 +21,7 @@ internal sealed class CompilerOnlyBuildFixture : IDisposable
     public CompilerOnlyBuildFixture(string checkoutRoot)
     {
         CheckoutRoot = checkoutRoot;
-        Root = Path.Combine(Path.GetTempPath(), "retrosharp-compiler-only-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(Root);
+        Root = TestTemp.NewDirectory("compiler-only").FullName;
         try
         {
             StageCompilerSources(checkoutRoot, Root);
@@ -225,10 +224,10 @@ internal sealed class CompilerOnlyBuildFixture : IDisposable
     }
 
     private static string PublishCacheDirectory(string inputHash) =>
-        Path.Combine(Path.GetTempPath(), "retrosharp-compiler-cache", inputHash, "publish");
+        Path.Combine(TestTemp.OfRun("retrosharp-compiler-cache"), inputHash, "publish");
 
     private static string BuildCacheDirectory(string inputHash) =>
-        Path.Combine(Path.GetTempPath(), "retrosharp-compiler-cache", inputHash, "build-debug");
+        Path.Combine(TestTemp.OfRun("retrosharp-compiler-cache"), inputHash, "build-debug");
 
     private static void PopulateCache(string sourceDir, string cacheDir)
     {

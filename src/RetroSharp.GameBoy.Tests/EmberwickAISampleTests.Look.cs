@@ -18,7 +18,7 @@ public sealed partial class EmberwickAISampleTests
     [Fact]
     public async Task Look_gives_the_hosts_view_of_the_screen_and_a_caption_of_where_the_hero_stands_and_what_he_faces()
     {
-        var work = Directory.CreateTempSubdirectory("retrosharp-ai-look-");
+        var work = TestTemp.NewDirectory("ai-look");
         try
         {
             var session = Session.Start();
@@ -63,7 +63,7 @@ public sealed partial class EmberwickAISampleTests
     [Fact]
     public async Task Look_shows_the_screen_a_window_around_a_point_or_a_closeup_and_refuses_a_point_off_the_screen()
     {
-        var work = Directory.CreateTempSubdirectory("retrosharp-ai-look-");
+        var work = TestTemp.NewDirectory("ai-look");
         try
         {
             var session = Session.Start();
@@ -130,7 +130,7 @@ public sealed partial class EmberwickAISampleTests
     [Fact]
     public async Task Look_names_the_live_actors_the_game_exposes_at_their_places_in_the_picture()
     {
-        var work = Directory.CreateTempSubdirectory("retrosharp-ai-look-");
+        var work = TestTemp.NewDirectory("ai-look");
         try
         {
             var session = Session.Start();
@@ -210,7 +210,7 @@ public sealed partial class EmberwickAISampleTests
     [Fact]
     public async Task Look_on_a_console_with_no_video_memory_gives_the_scene_drawn_from_its_map_and_says_so()
     {
-        var work = Directory.CreateTempSubdirectory("retrosharp-ai-look-");
+        var work = TestTemp.NewDirectory("ai-look");
         try
         {
             var session = Session.Start();
@@ -247,7 +247,7 @@ public sealed partial class EmberwickAISampleTests
     public async Task A_question_about_the_screen_gets_a_look_whose_picture_and_caption_reach_the_model_and_its_reply_the_box()
     {
         const string Question = "WHAT IS THIS IN FRONT OF ME?";
-        var work = Directory.CreateTempSubdirectory("retrosharp-ai-look-");
+        var work = TestTemp.NewDirectory("ai-look");
         try
         {
             var session = Session.Start();

@@ -265,7 +265,7 @@ public sealed class MasterSystemSpriteAssetTests
     public void Animation_frame_answers_the_clip_frame_for_constant_and_runtime_ticks()
     {
         // Frames 2, 3 and 4 last 3, 5 and 4 ticks, so the clip repeats every 12.
-        var directory = Directory.CreateTempSubdirectory("RetroSharp.MasterSystem.Tests-").FullName;
+        var directory = TestTemp.NewDirectory("RetroSharp.MasterSystem.Tests").FullName;
         TestAseprite.OfTicks(6, 6, 3, 5, 4).Tag("run", 2, 4).Write(directory, "hero.aseprite");
         (int Tick, int Frame)[] shown = [(0, 2), (2, 2), (3, 3), (7, 3), (8, 4), (11, 4), (12, 2), (200, 4), (255, 3)];
         var declarations = string.Join("\n", shown.Select((at, index) => $"    u8 tick{index} = {at.Tick};\n    u8 frame{index} = (u8)Animation.Frame(Run, tick{index});"));
@@ -712,8 +712,7 @@ public sealed class MasterSystemSpriteAssetTests
         Func<int, int, (byte R, byte G, byte B)?> pixel,
         (int X, int Y, int Width, int Height)? box = null)
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.MasterSystem.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.MasterSystem.Tests").FullName;
         TestSprite.Write(Path.Combine(directory, fileName), frameWidth, frameHeight, frames, pixel, box);
         return directory;
     }

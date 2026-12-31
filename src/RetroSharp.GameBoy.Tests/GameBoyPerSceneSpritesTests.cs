@@ -13,8 +13,7 @@ public sealed class GameBoyPerSceneSpritesTests : PerSceneSpritesTests
     [Fact]
     public void Split_vram_background_headroom_tracks_peak_scene_sprite_tiles_not_whole_program_sum()
     {
-        var directory = Path.Combine(Path.GetTempPath(), $"retrosharp-gb-split-headroom-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("gb-split-headroom").FullName;
         try
         {
             // 200 distinct 8x8 background tiles in a 20x18 map: only fits split VRAM when Skip <= 55 (<= 183 peak sprite tiles).
@@ -97,8 +96,7 @@ public sealed class GameBoyPerSceneSpritesTests : PerSceneSpritesTests
     [Fact]
     public void Per_scene_object_palettes_update_under_screen_effects()
     {
-        var directory = Path.Combine(Path.GetTempPath(), $"retrosharp-gb-screen-effect-obp-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("gb-screen-effect-obp").FullName;
         try
         {
             var brightColors = new ThreeColors((255, 255, 255), (170, 170, 170), (85, 85, 85));
@@ -198,8 +196,7 @@ public sealed class GameBoyPerSceneSpritesTests : PerSceneSpritesTests
     [InlineData(OwnLoopMain)]
     public void Per_scene_object_palettes_update_under_sprite_effect_glow(string main)
     {
-        var directory = Path.Combine(Path.GetTempPath(), $"retrosharp-gb-sprite-effect-obp-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("gb-sprite-effect-obp").FullName;
         try
         {
             // All draws use paletteSlot: 0, leaving OBP1 free for Effect.Glow (lightening OBP0's colors).
@@ -281,8 +278,7 @@ public sealed class GameBoyPerSceneSpritesTests : PerSceneSpritesTests
     [Fact]
     public void Scene_sprite_overflow_diagnostic_names_readable_scene_display_name()
     {
-        var directory = Path.Combine(Path.GetTempPath(), $"retrosharp-gb-scene-overflow-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("gb-scene-overflow").FullName;
         try
         {
             var colors = new ThreeColors((255, 255, 255), (170, 170, 170), (85, 85, 85));

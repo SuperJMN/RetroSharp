@@ -26,7 +26,7 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
     [Fact]
     public void A_paged_sprite_of_300_frames_that_changes_its_drawing_as_another_loads_shows_whole_ones_and_the_last_it_asks_for()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-wide-busy").FullName;
+        var directory = TestTemp.NewDirectory("wide-busy").FullName;
         string[] Drawing(int number)
         {
             string[] Row(int cell) => [.. NumberedDrawing(number + cell).Zip(NumberedDrawing(number + cell + 1), (left, right) => left + right)];
@@ -610,8 +610,7 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
     // A new directory with a sprite of one color.
     internal static string WriteFrameLocalSprite(string fileName, string[][] frames, (int X, int Y, int Width, int Height)? box = null)
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.GameBoy.Tests").FullName;
         TestSprite.Write(Path.Combine(directory, fileName), [(0, 0, 0, 0), (0x20, 0x40, 0x60, 0xFF)], frames, box);
         return directory;
     }

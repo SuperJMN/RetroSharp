@@ -10,8 +10,7 @@ public sealed class GameBoySceneBackdropTests
     [Fact]
     public void Opaque_art_keeps_its_shades_over_a_dark_backdrop()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.GameBoy.Tests").FullName;
         try
         {
             GameBoyTestSupport.WriteTiledTilesheetPng(directory, "sheet.png", 8, 8, 0, 3);

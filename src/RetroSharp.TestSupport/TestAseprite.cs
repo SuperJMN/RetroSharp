@@ -109,7 +109,7 @@ internal sealed class TestAseprite(int width, int height, int depth = 8, uint fl
     /// <summary>Writes the file alone in a new directory, which it returns.</summary>
     public string WriteAlone(string fileName)
     {
-        var directory = Directory.CreateTempSubdirectory("RetroSharp.TestAseprite-").FullName;
+        var directory = TestTemp.NewDirectory("RetroSharp.TestAseprite").FullName;
         Write(directory, fileName);
         return directory;
     }

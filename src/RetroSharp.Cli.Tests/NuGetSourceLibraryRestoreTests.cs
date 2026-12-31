@@ -1313,8 +1313,7 @@ public sealed class NuGetSourceLibraryRestoreTests
     {
         internal TemporaryDirectory()
         {
-            Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "retrosharp-nuget-tests", Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(Path);
+            Path = TestTemp.NewDirectory("nuget-tests").FullName;
         }
 
         internal string Path { get; }

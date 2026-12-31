@@ -58,7 +58,7 @@ public sealed class SdkPluginGeneratorTests : IDisposable
         void Main() { Store(); }
         """;
 
-    private readonly DirectoryInfo workspace = Directory.CreateTempSubdirectory("retrosharp-generator-");
+    private readonly DirectoryInfo workspace = TestTemp.NewDirectory("generator");
 
     public void Dispose() => workspace.Delete(recursive: true);
 

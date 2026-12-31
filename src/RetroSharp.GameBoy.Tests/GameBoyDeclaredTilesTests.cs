@@ -35,8 +35,7 @@ public sealed class GameBoyDeclaredTilesTests
     [Fact]
     public void A_world_patterns_follow_the_blank_tile_zero()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.GameBoy.Tests").FullName;
         WriteTiledTilesheetPng(directory, "tiles.png", 8, 8, 1, 2, 3);
         File.WriteAllText(
             Path.Combine(directory, "level.tmj"),

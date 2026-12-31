@@ -78,7 +78,7 @@ public sealed class MasterSystemWorldStripTests
     [Fact]
     public void Strip_width_error_on_a_target_variant_points_to_the_call_and_notes_the_variant_image()
     {
-        var directory = Directory.CreateTempSubdirectory("sms-world-strip-").FullName;
+        var directory = TestTemp.NewDirectory("sms-world-strip").FullName;
         try
         {
             var variantPath = Path.Combine(directory, "strip.sms.png");
@@ -117,7 +117,7 @@ public sealed class MasterSystemWorldStripTests
     [Fact]
     public void Strip_that_does_not_fit_the_target_visible_columns_points_to_the_call()
     {
-        var directory = Directory.CreateTempSubdirectory("gg-world-strip-").FullName;
+        var directory = TestTemp.NewDirectory("gg-world-strip").FullName;
         try
         {
             File.WriteAllBytes(Path.Combine(directory, "strip.png"), TestPng.EncodeRgba(208, 16, new byte[208 * 16 * 4]));
