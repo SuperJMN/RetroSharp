@@ -193,22 +193,22 @@ internal static class BoolConversionValidator
         private void CheckStringOperation(ExpressionSyntax expression, TypeScope scope)
         {
             bool IsString(ExpressionSyntax operand) => types.Of(operand, scope).Type == StringType;
-            var written = ExpressionSourceText.Write(expression, currentFunction, spellings);
+            string Written() => ExpressionSourceText.Write(expression, currentFunction, spellings);
             switch (expression)
             {
                 case BinaryExpressionSyntax binary when IsString(binary.Left) || IsString(binary.Right):
                     if (binary.Operator.Symbol is not ("==" or "!=") || !IsString(binary.Left) || !IsString(binary.Right))
                     {
                         integerErrors.Add(Diagnostics.At(binary.Span, DiagnosticCodes.StringUse,
-                            $"'{written}' applies '{binary.Operator.Symbol}' to a string and {(IsString(binary.Left) && IsString(binary.Right) ? "another" : "a value that is not one")}: a string takes only == and != with another string."));
+                            $"'{Written()}' applies '{binary.Operator.Symbol}' to a string and {(IsString(binary.Left) && IsString(binary.Right) ? "another" : "a value that is not one")}: a string takes only == and != with another string."));
                     }
 
                     break;
                 case UnaryExpressionSyntax unary when IsString(unary.Operand):
-                    integerErrors.Add(Diagnostics.At(unary.Span, DiagnosticCodes.StringUse, $"'{written}' applies '{unary.OperatorSymbol}' to a string: a string takes only == and != with another string."));
+                    integerErrors.Add(Diagnostics.At(unary.Span, DiagnosticCodes.StringUse, $"'{Written()}' applies '{unary.OperatorSymbol}' to a string: a string takes only == and != with another string."));
                     break;
                 case CastSyntax cast when cast.Type == StringType || IsString(cast.Expression):
-                    integerErrors.Add(Diagnostics.At(cast.Span, DiagnosticCodes.StringUse, $"'{written}' casts {(cast.Type == StringType ? "to" : "from")} a string: a string converts to and from no other type."));
+                    integerErrors.Add(Diagnostics.At(cast.Span, DiagnosticCodes.StringUse, $"'{Written()}' casts {(cast.Type == StringType ? "to" : "from")} a string: a string converts to and from no other type."));
                     break;
             }
         }

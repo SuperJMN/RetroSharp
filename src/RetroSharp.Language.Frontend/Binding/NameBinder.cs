@@ -284,10 +284,13 @@ internal sealed partial class NameBinder : SyntaxWalker
         binder.JudgeTypeArguments(binding);
         binder.JudgeReservedNames();
         binder.JudgeAliasCycles(program, binding);
-        binder.errors.AddRange(ValuePositions.Judge(binding));
-        binder.errors.AddRange(ArrayIndexRange.Judge(binding));
-        binder.errors.AddRange(InterpolatedText.Judge(binding));
-        binding.Errors = SourceSpan.InSourceOrder(binder.errors, error => error.Location, whole?.Documents ?? []).ToList();
+        // The rules that only judge the bound program, and write nothing in the bind, run when its errors are first
+        // asked for: a bind made for its names alone, such as a composition's (NamespaceCoinage.Bind), never asks.
+        var found = binder.errors.ToList();
+        binding.FindErrors(() => SourceSpan.InSourceOrder(
+            [.. found, .. ValuePositions.Judge(binding), .. ArrayIndexRange.Judge(binding), .. InterpolatedText.Judge(binding)],
+            error => error.Location,
+            whole?.Documents ?? []).ToList());
         return binding;
     }
 
@@ -1837,7 +1840,7 @@ public sealed class NameBinding
         Entries = root.Entries;
         TargetConstants = root.TargetConstants;
         TargetValues = root.TargetValues;
-        Errors = root.Errors;
+        errors = root.errors;
         HasInvalidCallShape = root.HasInvalidCallShape;
         Target = root.Target;
         ScalarFields = root.ScalarFields;
@@ -2120,7 +2123,15 @@ public sealed class NameBinding
     /// <summary>A call has missing, extra, misplaced or incorrectly passed arguments, independent of their types.</summary>
     public bool HasInvalidCallShape { get; internal set; }
 
-    public IReadOnlyList<Diagnostic> Errors { get; internal set; } = [];
+    /// <summary>
+    /// The errors of the bind, in source order. Those of the rules that judge the bound program are found when this is
+    /// first read, over the program as it is then: read it before changing the program in place.
+    /// </summary>
+    public IReadOnlyList<Diagnostic> Errors => errors.Value;
+
+    private Lazy<IReadOnlyList<Diagnostic>> errors = new([]);
+
+    internal void FindErrors(Func<IReadOnlyList<Diagnostic>> find) => errors = new(find);
 
     /// <summary>
     /// The type of a value expression of the bound program, as the pipeline's one rule gives it, reading each name as the

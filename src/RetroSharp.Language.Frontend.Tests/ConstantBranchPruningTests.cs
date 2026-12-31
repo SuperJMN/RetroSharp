@@ -98,6 +98,64 @@ public class ConstantBranchPruningTests
         selections.Should().Be(links);
     }
 
+    // Helpers that call each other twice with the same constant, as a library's do, fold in the time their number asks:
+    // folding each call's callees again doubles the work with each helper, and this chain then never ends (#452). As
+    // above, the regression shows as this test hung.
+    [Fact]
+    public void A_long_chain_of_helpers_that_each_call_the_next_twice_folds()
+    {
+        const int helpers = 48;
+        var chain = string.Concat(Enumerable.Range(1, helpers).Select(helper => $"u8 Pick{helper}(u8 value) {{ return Pick{helper - 1}(value) | Pick{helper - 1}(value); }} "));
+
+        var main = Prepared.Finalized(Parse($$"""
+                                              u8 Pick0(u8 value) { return value; }
+                                              {{chain}}
+                                              void Main() { u8 picked = Pick{{helpers}}(3); }
+                                              """)).Program.Functions
+            .Single(function => function.Name == "Main");
+
+        Values(main).Should().Equal("(u8)3");
+    }
+
+    // A call's value is its own constants': calls written the same share one, and no others.
+    [Fact]
+    public void Calls_of_one_helper_fold_each_to_the_value_of_its_own_constants()
+    {
+        var main = Prepared.Finalized(Parse("""
+                                            u8 Pair(u8 tens, u8 units) { return tens * 10 + units; }
+                                            u16 Wide(u16 value) { return value + 250; }
+                                            void Main()
+                                            {
+                                                u8 a = Pair(1, 2);
+                                                u8 b = Pair(2, 1);
+                                                u8 c = Pair(1, 2);
+                                                u8 d = Pair(1, 12);
+                                                u16 e = Wide(10);
+                                                u16 f = Wide(1000);
+                                            }
+                                            """)).Program.Functions
+            .Single(function => function.Name == "Main");
+
+        Values(main).Should().Equal("(u8)12", "(u8)21", "(u8)12", "(u8)22", "(u16)260", "(u16)1250");
+    }
+
+    // A call met while its callee is already being folded has no value there, and that holds for no other call: the
+    // same call written where the callee is not being folded has its value. The language rules refuse the recursion
+    // later, with the errors the fold found.
+    [Fact]
+    public void A_call_with_no_value_inside_its_own_fold_keeps_its_value_elsewhere()
+    {
+        var main = Prepared.FinalizedUnprepared(Parse("""
+                                                      u8 Outer(u8 value) { return value == 1 ? Inner(0) : 7; }
+                                                      u8 Inner(u8 value) { return Outer(2) + Leaf(1); }
+                                                      u8 Leaf(u8 value) { return value; }
+                                                      void Main() { u8 first = Outer(1); u8 second = Inner(0); }
+                                                      """)).Program.Functions
+            .Single(function => function.Name == "Main");
+
+        Values(main).Should().Equal("Outer(1)", "(u8)8");
+    }
+
     [Fact]
     public void Finalization_keeps_both_arms_for_validation_and_analysis()
     {
@@ -139,6 +197,14 @@ public class ConstantBranchPruningTests
 
         main.Block.Statements.OfType<IfElseSyntax>().Any().Should().Be(stays);
     }
+
+    // The value each local of a function starts at, as the fold leaves it: a constant under the type its call gives.
+    private static IEnumerable<string> Values(FunctionSyntax function) =>
+        function.Block.Statements.OfType<DeclarationSyntax>().Select(local => local.Initialization.Value switch
+        {
+            CastSyntax { Expression: ConstantSyntax constant } cast => $"({cast.Type}){constant.Value}",
+            var value => value.SourceText(),
+        });
 
     private static ExpressionSyntax Condition(string condition)
     {

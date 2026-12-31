@@ -1,3 +1,4 @@
+using Antlr4.Runtime.Atn;
 using Antlr4.Runtime.Tree;
 using RetroSharp.Core;
 using Zafiro.Core.Mixins;
@@ -83,10 +84,21 @@ public partial class RetroSharpParser
 
         ScanInterpolations(tokenStream.GetTokens(), errors);
 
+        // Most texts have no syntax error, and one read with the cheaper SLL prediction that meets none gives the tree
+        // the full prediction gives; a text that meets one is read again in full, which finds whether it is an error.
         var parser = new AntlrParser(tokenStream);
         parser.RemoveErrorListeners();
-        parser.AddErrorListener(errors);
+        parser.Interpreter.PredictionMode = PredictionMode.SLL;
         var program = parser.program();
+        if (parser.NumberOfSyntaxErrors > 0)
+        {
+            tokenStream.Seek(0);
+            parser = new AntlrParser(tokenStream);
+            parser.RemoveErrorListeners();
+            parser.AddErrorListener(errors);
+            program = parser.program();
+        }
+
         if (parser.NumberOfSyntaxErrors > 0)
         {
             // The errors are the default recovery's; the tree is the one that keeps each statement whole (IndexRecovery).

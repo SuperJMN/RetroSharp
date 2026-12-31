@@ -311,10 +311,10 @@ internal sealed class ValuePositions(NameBinding binding) : SyntaxWalker
         {
             case MemberAccessLValue member:
                 positions[member.MemberAccess] = takes;
-                Judge(member.MemberAccess, Authored(member.MemberAccess), binding.TypeOf(member.MemberAccess), binding.ArrayOf(member.MemberAccess), takes, written: true);
+                Judge(member.MemberAccess, () => Authored(member.MemberAccess), binding.TypeOf(member.MemberAccess), binding.ArrayOf(member.MemberAccess), takes, written: true);
                 break;
             case IdentifierLValue or IndexLValue:
-                Judge(target, ExpressionSourceText.Write(target, function: null), TargetType(target), target is IdentifierLValue ? binding.ArrayOf(target) : null, takes, written: true);
+                Judge(target, () => ExpressionSourceText.Write(target, function: null), TargetType(target), target is IdentifierLValue ? binding.ArrayOf(target) : null, takes, written: true);
                 break;
         }
     }
@@ -341,18 +341,19 @@ internal sealed class ValuePositions(NameBinding binding) : SyntaxWalker
         }
         else if (value is not (NamedArgumentSyntax or RefArgumentSyntax))
         {
-            Judge(value, Authored(value), binding.TypeOf(value), binding.ArrayOf(value), takes, written: false);
+            Judge(value, () => Authored(value), binding.TypeOf(value), binding.ArrayOf(value), takes, written: false);
         }
     }
 
-    // The one judgement: what the value is, by the type rule, against what its position takes.
-    private void Judge(Syntax at, string authored, ResolvedType? type, Syntax? array, Takes takes, bool written)
+    // The one judgement: what the value is, by the type rule, against what its position takes. The value's text is
+    // written only for a report: most values have none.
+    private void Judge(Syntax at, Func<string> authored, ResolvedType? type, Syntax? array, Takes takes, bool written)
     {
         if (array is not null)
         {
             if (takes is not (Named or Referenced or SinkValue) && !(takes is Passed passed && PassedToArrayParameter(passed)))
             {
-                ReportArray(at, authored, array, written);
+                ReportArray(at, authored(), array, written);
             }
 
             return;
@@ -383,14 +384,14 @@ internal sealed class ValuePositions(NameBinding binding) : SyntaxWalker
             case Stored stored when at is not StructInitializerSyntax:
                 if (!stored.Inferred && (Unconstrained(stored.Target) is not { } target || parameter != target) && (Unconstrained(stored.Target) ?? parameter) is { } unstored)
                 {
-                    ReportUnconstrained(at, authored, unstored, null);
+                    ReportUnconstrained(at, authored(), unstored, null);
                 }
 
                 return;
             case Passed passed when parameter is not null:
                 if (Refusal(passed.Call, passed.Argument, (ExpressionSyntax)at) is { } reason)
                 {
-                    ReportUnconstrained(at, authored, parameter, reason.Length == 0 ? null : reason);
+                    ReportUnconstrained(at, authored(), parameter, reason.Length == 0 ? null : reason);
                 }
 
                 return;
@@ -400,7 +401,7 @@ internal sealed class ValuePositions(NameBinding binding) : SyntaxWalker
         {
             if (takes is not (Written or TypeName))
             {
-                ReportUnconstrained(at, authored, parameter, null);
+                ReportUnconstrained(at, authored(), parameter, null);
             }
 
             return;
@@ -415,27 +416,27 @@ internal sealed class ValuePositions(NameBinding binding) : SyntaxWalker
         switch (takes)
         {
             case Scalar scalar when !(kind.IsOpaque && scalar.TakesOpaque) && (scalar.Operator is null || refusedOperators.Add(scalar.Operator)):
-                Report(at, DiagnosticCodes.AggregateOperand, $"Cannot {scalar.Verb} '{scalar.Authored ?? authored}', a value of type '{spelled}'{scalar.Role}: {kind.Value} is no number or bool. {kind.Advice ?? scalar.Advice}");
+                Report(at, DiagnosticCodes.AggregateOperand, $"Cannot {scalar.Verb} '{scalar.Authored ?? authored()}', a value of type '{spelled}'{scalar.Role}: {kind.Value} is no number or bool. {kind.Advice ?? scalar.Advice}");
                 break;
             case Selected { Selection: var selection } when SelectionOther(selection, type!) is { } other && refusedOperators.Add(selection):
                 Report(selection, DiagnosticCodes.AggregateOperand,
-                    $"Cannot select '{authored}', a value of type '{spelled}', alongside a value of type '{binding.Spell(other)}' with '{(selection is ConditionalExpressionSyntax ? "?:" : "switch")}': "
+                    $"Cannot select '{authored()}', a value of type '{spelled}', alongside a value of type '{binding.Spell(other)}' with '{(selection is ConditionalExpressionSyntax ? "?:" : "switch")}': "
                     + $"every value of a selection of '{spelled}' must have type '{spelled}'. Use values of one type, or assign each value in {(selection is ConditionalExpressionSyntax ? "an 'if'/'else'" : "a 'switch' statement")} instead.");
                 break;
             case Subject { ByValue: false, ByType: true } when kind.HasFields:
-                Report(at, DiagnosticCodes.AggregateOperand, $"Cannot switch on '{authored}', a value of type '{spelled}', by type patterns: {kind.Value} has one type, and type patterns select the cases of a union. {UseFields}");
+                Report(at, DiagnosticCodes.AggregateOperand, $"Cannot switch on '{authored()}', a value of type '{spelled}', by type patterns: {kind.Value} has one type, and type patterns select the cases of a union. {UseFields}");
                 break;
             case Subject { ByValue: true } when kind.HasFields:
-                Report(at, DiagnosticCodes.AggregateOperand, $"Cannot switch on '{authored}', a value of type '{spelled}': {kind.Value} is no number or bool. {UseFields}");
+                Report(at, DiagnosticCodes.AggregateOperand, $"Cannot switch on '{authored()}', a value of type '{spelled}': {kind.Value} is no number or bool. {UseFields}");
                 break;
             case Subject { ByValue: true } when kind.IsParameter:
-                Report(at, DiagnosticCodes.AggregateOperand, $"Cannot switch on '{authored}', a value of type '{spelled}', by a case value: {kind.Value} is no number or bool, and is selected by type patterns, as in 'case Bat bat'. {kind.Advice}");
+                Report(at, DiagnosticCodes.AggregateOperand, $"Cannot switch on '{authored()}', a value of type '{spelled}', by a case value: {kind.Value} is no number or bool, and is selected by type patterns, as in 'case Bat bat'. {kind.Advice}");
                 break;
             case Subject { ByRange: true } when kind.IsOpaque:
-                Report(at, DiagnosticCodes.AggregateOperand, $"Cannot switch on '{authored}', a value of type '{spelled}', by a range of values: {kind.Value} has no order. Write each value as a case, or switch on its number with a cast, as in (u8){authored}.");
+                Report(at, DiagnosticCodes.AggregateOperand, $"Cannot switch on '{authored()}', a value of type '{spelled}', by a range of values: {kind.Value} has no order. Write each value as a case, or switch on its number with a cast, as in (u8){authored()}.");
                 break;
             case Owner { Field: { } field } when kind.IsUnion:
-                Report(at, DiagnosticCodes.AggregateOperand, $"Cannot read '{field}' of '{authored}', a value of type '{spelled}': a union has no fields. {kind.Advice}");
+                Report(at, DiagnosticCodes.AggregateOperand, $"Cannot read '{field}' of '{authored()}', a value of type '{spelled}': a union has no fields. {kind.Advice}");
                 break;
         }
     }
