@@ -1,7 +1,7 @@
 # RetroSharp for Visual Studio Code
 
-Language support for [RetroSharp](https://github.com/SuperJMN/RetroSharp), the C#-like language for Game Boy, NES
-and Master System games.
+Language support for [RetroSharp](https://github.com/SuperJMN/RetroSharp), the C#-like language for Game Boy, NES,
+Master System, Game Gear and Mega Drive games.
 
 - Syntax highlighting, refined by the language server: types, functions, fields, constants and locals each get
   their own colour.

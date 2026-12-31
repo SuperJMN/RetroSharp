@@ -48,7 +48,7 @@ The copies of `runner` and `runner-lift` also guard what a player sees. The
 perception tests (`GameBoyGameplayPerceptionTests`, `NesGameplayPerceptionTests`
 and `MasterSystemGameplayPerceptionTests`, with its Game Gear class, through
 `src/RetroSharp.TestSupport/GameplayPerception.cs`) play each copy with its
-script on every target and fail when:
+script on the Game Boy, NES, Master System and Game Gear, and fail when:
 
 - Pilot falls through the floor: the game starts its fall recovery, or he
   stands below the floor he started on;

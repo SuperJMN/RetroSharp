@@ -100,8 +100,8 @@ cases of each migrated operation family guard the split.
    - the tilemap ring width (Game Boy `BackgroundTileMapWidth`, 32; NES 64),
      which the drift rule of D2.6 reads;
    - the camera walk cap per frame, as the tile edges a target's commit
-     crosses on each axis in a frame (`SdkCameraStepTarget`; ADR 0015, still
-     Proposed, names the NES lead's two columns), which the camera step plan
+     crosses on each axis in a frame (`SdkCameraStepTarget`; ADR 0015
+     names the NES lead's two columns), which the camera step plan
      of #1650 (`SdkCameraStepPlan`) turns into pixels with its direction rule
      (the sign of the target minus the position, both signed words, #1790),
      each axis's largest position (255 for a position kept in a byte, the

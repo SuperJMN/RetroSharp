@@ -3,12 +3,12 @@
   "id": "audio-mixed-load-nes-functional",
   "sampleId": "audio-mixed-load",
   "target": "nes",
-  "warmUpFrames": 100,
+  "warmUpFrames": 94,
   "observationFrames": 360,
   "inputs": [
-    { "id": "camera-load", "startFrame": 101, "durationFrames": 32, "buttons": ["RIGHT"], "responseSignal": "playerX" },
-    { "id": "sfx-1", "startFrame": 101, "durationFrames": 4, "buttons": ["A"] },
-    { "id": "sfx-2", "startFrame": 281, "durationFrames": 4, "buttons": ["A"] }
+    { "id": "camera-load", "startFrame": 95, "durationFrames": 32, "buttons": ["RIGHT"], "responseSignal": "playerX" },
+    { "id": "sfx-1", "startFrame": 95, "durationFrames": 4, "buttons": ["A"] },
+    { "id": "sfx-2", "startFrame": 275, "durationFrames": 4, "buttons": ["A"] }
   ],
   "checkpoints": [],
   "expectedFeatures": {
@@ -42,7 +42,7 @@
   },
   "budgetEvidence": {
     "hardwareTimingRationale": "The small canary services gameplay and audio exactly once per physical NTSC frame; no missed service frame or cumulative drift is audible headroom.",
-    "productionTraceRationale": "The production ROM keeps target-variant BGM and DPCM active through two independently completed pulse-1 SFX lifecycles, two airborne arcs, collision probes and a bounded packed-camera/background burst. Authored silence is empty, so every physical observation requires one service tick."
+    "productionTraceRationale": "The 360-frame window starts at frame 95 to include the same 14 DPCM starts on mapper 0 and MMC3. The fourth start comes at frame 97 on mapper 0 and 102 on MMC3. The production ROM keeps target-variant BGM and DPCM active through two independently completed pulse-1 SFX lifecycles, two airborne arcs, collision probes and a bounded packed-camera/background burst. Authored silence is empty, so every physical observation requires one service tick."
   },
   "budgets": {
     "minimumGameplayTickRatio": 1.0,

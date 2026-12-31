@@ -9,7 +9,7 @@ retrosharp --target gb --out game.gb game.rcs
 retrosharp --target nes --out game.nes game.rcs
 ```
 
-`--target` also takes `sms` and `gg`. Open the ROM in an emulator. Check a
+`--target` also takes `sms`, `gg` and `md`. Open the ROM in an emulator. Check a
 program without writing a ROM with `retrosharp check --target gb game.rcs`.
 
 ## Examples
@@ -21,7 +21,7 @@ The [language reference](LanguageReference.md) and the
 
 The smallest complete program: it starts the screen, waits for each frame,
 polls the pad and counts what it reads. Copy it and replace the body of the
-loop. It builds for Game Boy, NES, Master System and Game Gear. In the
+loop. It builds for the five targets. In the
 repository: `samples/input-response/`.
 
 ### source-free-scroll
@@ -34,8 +34,8 @@ and Master System. In the repository: `samples/source-free-scroll/`.
 
 A game run by `Game.Run` fades the screen out with A, in with B and flashes it
 white with Start, while Update keeps running; see
-[Screen effects](Portable2DSdk.md#screen-effects). It builds for Game Boy,
-NES, Master System and Game Gear:
+[Screen effects](Portable2DSdk.md#screen-effects). It builds for the
+five targets:
 
 ```csharp
 import RetroSharp.Portable2D;

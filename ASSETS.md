@@ -20,6 +20,10 @@ work uses the [MIT license](LICENSE), except for the CC0 dedication below.
   [composer script](games/push-box/assets/music/generate_level_nes_vgz.py)
   and the identical validation recording are dedicated to the public domain
   under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+- [cleanEdge](https://gist.github.com/torcado194/e2794f5a4b22049ac0a41f972d14c329)
+  by torcado (2022, MIT) is the source of
+  [the script](games/tanky/tools/clean_edge.py) that turns Tanky's cannon, which
+  keeps its notice.
 
 ## Original RetroSharp resources
 
@@ -40,6 +44,11 @@ work uses the [MIT license](LICENSE), except for the CC0 dedication below.
   for the frozen runner, runner-hud and runner-lift workloads, the scrolling
   samples and their validation fixtures. The MIT license covers the new
   terrain, collision layers, animation placements and actor layouts.
+- [Tanky](games/tanky/README.md) comes from SuperJMN's Godot game of that name.
+  SuperJMN drew the hero, whose two descending poses a script turned from the
+  climbs, and the Game Boy art. The maps were made for this game. Its scripts draw
+  the world, the toys and the font, and write the music and the effects from
+  scratch.
 - SuperJMN created the [templates](templates/RetroSharp.Templates/README.md#game-assets)
   including their maps, robot art and chip music and effects. The VS Code
   [icon](tools/vscode/retrosharp/icon.png) is drawn by

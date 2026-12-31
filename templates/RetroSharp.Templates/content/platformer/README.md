@@ -9,7 +9,7 @@ music and a jump sound. It builds for Game Boy and NES.
 
 | To change | Touch |
 | --- | --- |
-| Walk, jump, gravity, collision, animation | the `Player` constants and `PlayerState` in `src/player.rcs` |
+| Walk, jump, gravity, collision, animation | the `Player` and `Jump` constants and `PlayerState` in `src/player.rcs` |
 | Walker behavior (speed, turning, defeat) | `WalkerRules` and `Walker` in `src/main.rcs` |
 | How many walkers are in play at once | the `2` of `ActorSlots<Walker, 2>` in `src/main.rcs` |
 | Stomp, music, camera | `PlatformerGame` in `src/main.rcs` |

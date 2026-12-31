@@ -13,6 +13,7 @@ for the test suite.
 | [Push Box](push-box/README.md) | Game Boy, NES, Master System, Game Gear, Mega Drive | Sokoban-style puzzle game featuring 20 C-Soko levels, box pushing, wall collision, victory detection, chiptune BGM/fanfare, and the level number printed with `Text.Print` on NES, Master System and Mega Drive. |
 | [Falling Blocks](falling-blocks/README.md) | Game Boy, NES, Mega Drive | Classic block-stacking puzzle game with all 7 tetrominoes, rotation, soft/hard drop, line clearing, preview panel, increasing speed, a cleared-line meter, and a line count printed with `Text.Print`. |
 | [Ship](ship/README.md) | Game Boy, NES, Master System, Game Gear, Mega Drive | Vertical shooter ported from [ship](https://github.com/thatbruh8080/ship) for the TI-84 Plus CE: an endlessly scrolling corridor, one diving enemy at a time, three-frame explosions, invincible redeploys, and score combos. |
+| [Tanky](tanky/README.md) | Game Boy, NES, Master System, Game Gear, Mega Drive | Platformer with a small tank: slopes, a cannon that aims, brick walls to shoot open, four kinds of toy enemies, a valley and a cave joined by doors, and original music, FM on Mega Drive. |
 
 ## Asset Layout
 
@@ -41,9 +42,9 @@ game and sample for each target its manifest declares from the repository root:
 python3 tools/roms/build_all.py
 ```
 
-The ROMs land in `out/roms/games/<game>.<gb|nes|sms|gg>` (and
-`out/roms/samples/` for the samples), with runtime ABI, debugger symbol and
-build-report sidecars beside each Game Boy and NES ROM.
+The ROMs land in `out/roms/games/<game>.<gb|nes|sms|gg|gen>` (and
+`out/roms/samples/` for the samples), with debugger symbols and a build report
+beside each ROM, and a runtime ABI beside each Game Boy and NES ROM.
 
 ```bash
 # One game, every target

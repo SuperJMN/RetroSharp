@@ -70,7 +70,7 @@ Build the short NES ROM:
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target nes --out hscroll-short.nes hscroll-short.rcs
 ```
 
-Build the Master System ROM (tracked as `hscroll-short.sms`, with its `.sms.json` functional scenario):
+Build the Master System ROM (its functional scenario is `validation/scenarios/tiled-hscroll-short.sms.json`):
 
 ```bash
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target sms --out hscroll-short.sms hscroll-short.rcs
@@ -88,7 +88,7 @@ Build the full NES ROM:
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target nes --out hscroll-full.nes hscroll-full.rcs
 ```
 
-Build the Master System ROM (tracked as `hscroll-full.sms`, with its `.sms.json` functional scenario):
+Build the Master System ROM (its functional scenario is `validation/scenarios/tiled-hscroll-full.sms.json`):
 
 ```bash
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target sms --out hscroll-full.sms hscroll-full.rcs

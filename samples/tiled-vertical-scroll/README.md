@@ -19,7 +19,7 @@ Build the NES ROM:
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target nes --out vertical-scroll.nes vertical-scroll.rcs
 ```
 
-Build the Master System ROM (tracked as `vertical-scroll.sms`, with its `.sms.json` functional scenario):
+Build the Master System ROM (its functional scenario is `validation/scenarios/tiled-vertical-scroll.sms.json`):
 
 ```bash
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target sms --out vertical-scroll.sms vertical-scroll.rcs

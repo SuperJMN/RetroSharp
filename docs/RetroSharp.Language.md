@@ -45,7 +45,7 @@ before SDK or target lowering and introduce no managed runtime values.
 ## 1. Goals and non-goals
 
 - Zero-cost abstractions: no GC, no heap allocation, no exceptions, no reflection.
-- Deterministic, explicit semantics suitable for the current LR35902 and 6502-family targets.
+- Deterministic, explicit semantics suitable for the current targets: LR35902, Z80, 6502 and 68000 processors.
 - Portable core + platform intrinsics. Clear ABI per backend.
 - C#-inspired surface where it does not hide cost: C# is the model, and the language departs from it where a form of its own is better, for instance clearer, safer or cheaper.
 - Cost warnings: a construct that compiles at a significant cost is named in a
@@ -93,7 +93,7 @@ Rationale:
 
 Frontend sugar (aliases), optional:
 - byte → u8, sbyte → i8, ushort → u16, short → i16
-- int/uint/long are not supported on 8-bit targets; emit a clear error suggesting i16/u16.
+- `int`, `uint` and `long` are not types: naming one is the error of an undeclared type.
 
 Literals:
 - Current support: decimal (`42`), hexadecimal (`0x2A`), binary (`0b1010_0000`),
@@ -701,8 +701,8 @@ Rationale:
 - The current cartridge targets support byte-backed subtraction and
   comparison operators (`==`, `!=`, `<`, `>`, `<=`, `>=`) between constants,
   locals, fields, array elements, and nested byte-backed expressions.
-  All four targets keep values in registers where possible and
-  report fixed slots for values that outlive the registers holding them.
+  Every target keeps values in registers where possible and
+  reports fixed slots for values that outlive the registers holding them.
 - Byte-backed `&`, `|`, and `^` lower to direct target bit operations for flag
   masks. Constant masks, including `~Mask`, fold before target lowering;
   byte-backed runtime masks use direct register or zero-page/WRAM operations
@@ -1564,8 +1564,8 @@ void Main()
 ```
 - Return registers and calling conventions are target-owned; see
   `GameBoyTarget.md` and `NesTarget.md` for the current ABIs.
-- Parameters on stack by default; attributes may enable fastcall via registers.
-- Attributes (planned): [naked], [fastcall], [regs(HL,DE)], [romcall(addr)].
+- Parameters live in fixed storage; there is no stack frame.
+- Attributes:
   `[target(...)]` and `[intrinsic(...)]` are implemented (section 7), and
   `inline` is a modifier, not an attribute. A function's attributes go before
   its return type; on a function or a method they may also go before its
@@ -1648,7 +1648,7 @@ void Advance(ref IMovable value, i16 delta = 1) { value.Move(delta); }
   and at the call site.
 - Target-neutral preparation performs conformance, specialization, receiver
   resolution, and erasure after target selection and before resource/SDK
-  collection or Game Boy/NES emission. Targets receive only concrete aggregate
+  collection or any target's emission. Targets receive only concrete aggregate
   parameters and concrete calls. No interface table, slot, RTTI record, object
   header, box, hidden reference, thunk, interface parameter frame, heap
   allocation, or dynamic dispatch exists in the generated program.
@@ -2059,7 +2059,7 @@ inline u8 Observe(RoundMode mode) => mode.Score();
   allocation, box, object header, reference wrapper, RTTI, vtable, reflection
   metadata, lifetime state, generic dictionary, interface table, or dynamic
   dispatch. The generated shape and proportional CPU cost are tested against a
-  handwritten tag-plus-payload implementation on both targets.
+  handwritten tag-plus-payload implementation on Game Boy and NES.
 
 Projected calls work through locals, fields, arrays, ordinary parameters, and closed generic modules without changing the physical union representation:
 
@@ -2114,14 +2114,9 @@ The author owns that RAM/code tradeoff explicitly.
 
 ## 7. Intrinsics
 
-Portable core (examples):
-- halt, di, ei, nop
-- memcpy(dst, src, n), memset(dst, v, n)
-- vblank_wait, pad_read
-
-Platform-specific (examples): Spectrum out/in/map_bank, GameBoy oam_dma/ppu_*, NES ppu_*/nmi_enable.
-
-Implemented prototype: top-level extern functions can carry target-intrinsic metadata:
+An intrinsic names hardware work a target does for a library's source, such as
+`vblank_wait`, `pad_read` or `bank_read`. A top-level extern function carries its
+id as metadata:
 
 ```c
 [target("gb")]
@@ -2133,7 +2128,7 @@ inline void WaitFrame() {
 }
 ```
 
-All four machines resolve `vblank_wait` through the target intrinsic catalog.
+Every target resolves `vblank_wait` through the target intrinsic catalog.
 The example restricts the declaration to the Game Boy. Omit the target
 attribute to make the same wait available on every machine. The call waits
 for a fresh vertical blank and publishes pending hardware transfers. See
@@ -2193,11 +2188,9 @@ its references to declared package static methods included. The built-in `RetroS
 package lives under `sdk/RetroSharp.Portable2D` and defines helpers such as
 `Video.WaitVBlank()`, `Input.Poll()`, `Audio.Update()`, `Music.Play(...)`,
 `Sfx.Play(...)`, `Camera.SetPosition(x, y)`, `Camera.Apply()`, camera AABB
-queries, and `Sprite.Draw(...)`. `Input.Poll()` is a descriptor-owned operation
-rather than a target intrinsic: the matching external Portable2D plugin
-validates it and selects the target-owned bounded input port. The other helpers
-are inline wrappers over target-selected extern intrinsics. Functions and the
-methods of a struct can carry `[target("gb")]` or `[target("nes")]`; the active
+queries, and `Sprite.Draw(...)`. They are library source over target-selected
+extern intrinsics and plugin operations. Functions and the
+methods of a struct can carry `[target("gb")]`, or `"nes"`, `"sms"`, `"gg"` or `"md"`; the active
 cartridge compiler filters non-matching variants before constant folding and
 function indexing, so portable helper code can share one helper name while
 selecting the correct target extern. Two declarations of one name that both
@@ -2239,8 +2232,8 @@ roles. The resolver rejects extern declarations whose source
 return type does not match the descriptor before backend emission. Library
 helpers can be capability-gated and value-returning: Game Boy exposes
 `Scene.TileFlagsAt(x, y)` (a two-argument query returning the tile flags) over the
-`RetroSharp.Portable2D.WorldTileFlagsAt` plugin operation, while NES — which lacks the scene tile-flag
-collision query — removes that `[target("gb")]` helper before function indexing.
+`RetroSharp.Portable2D.WorldTileFlagsAt` plugin operation, while the other targets — which lack the scene tile-flag
+collision query — remove that `[target("gb")]` helper before function indexing.
 Parameterized `inline` helpers substitute their arguments directly into the
 operation, so these calls stay byte-identical to the direct SDK form. Physical
 package rewriting only captures dot-calls for static methods the package
@@ -2405,7 +2398,7 @@ and host-only NuGet source-library fields `packageSources`, optional
 `packageSourceMappings`, and `packageDependencies`. The latter uses isolated,
 explicitly mapped feeds and exact direct versions, records transitives in
 `retrosharp.lock.json`, and is resolved by the
-CLI before either target begins compiling; compiler/frontend/target layers do
+CLI before any target begins compiling; compiler/frontend/target layers do
 not receive feeds, credentials, locks, or NuGet types. `--restore`,
 `--locked-mode`, `--no-restore`, and `--offline` control only this host step.
 The listed source files are read in order, relative to the project file, and
@@ -2510,10 +2503,10 @@ ImportDecl    = "import" QualifiedIdent ";" ;
 UsingDecl     = "using" QualifiedIdent ";" ;
 ResourceDecl  = Type Ident "=" DotCall ";" ;
 QualifiedIdent = Ident ("." Ident)* ;
-Type          = "void" | "u8" | "i8" | "u16" | "i16" | "bool"
-              | "ptr" "<" Type ">" | QualifiedIdent TypeArguments? ;
-TypeParameters = "<" Ident ("," Ident)* ">" ;
-TypeArguments = "<" Type ("," Type)* ">" ;
+Type          = "void" | "u8" | "i8" | "u16" | "i16" | "bool" | "string"
+              | "ptr" "<" Type ">" | ("global" "::")? QualifiedIdent TypeArguments? ;
+TypeParameters = "<" "const"? Ident ("," "const"? Ident)* ">" ;
+TypeArguments = "<" (Type | Literal) ("," (Type | Literal))* ">" ;
 TypeConstraint = "where" Ident ":" QualifiedIdent ("," QualifiedIdent)* ;
 QualifiedCall = Ident TypeArguments? ("." Ident)+ TypeArguments? "(" Arguments? ")" ;
 ConstDecl     = "const" Type? Ident "=" ConstExpr ";" ;
@@ -2542,7 +2535,7 @@ Field         = Type Ident ("[" Expr "]")? ";" ;
 StaticField   = "static" VarDeclarator ";" ;
 Statement     = Block | ConstDecl | RefLocalDecl | VarDecl | Assignment ";"
               | LValue "=" TypedStructInitializer ";" | PostfixMutation ";"
-              | If | Switch | While | DoWhile | Loop | ForLoop | RangeForLoop
+              | If | Switch | While | DoWhile | ForLoop | RangeForLoop
               | Break | Continue | Return ;
 Return        = "return" ("ref"? Expr)? ";" ;
 Function      = Attribute* ("inline" | "pure")* Attribute* "ref"? Type Ident TypeParameters? "(" Parameters? ")" TypeConstraint* (Block | "=>" "ref"? Expr ";") ;
@@ -2569,6 +2562,7 @@ RangeMembershipExpr = ShiftExpr "in" ShiftExpr ".." ShiftExpr ;
 PostfixMutation = LValue ("++" | "--") ;
 ForLoop       = "for" "(" (VarDeclarator | Assignment)? ";" Expr? ";" (Assignment | PostfixMutation)? ")" Block ;
 RangeForLoop  = "for" "(" Type Ident "in" Expr ".." Expr ")" Block ;
+While         = "while" "(" Expr ")" Block ;
 DoWhile       = "do" Block "while" "(" Expr ")" ";" ;
 If            = "if" "(" Expr ")" Block ("else" (If | Block))? ;
 Switch        = "switch" "(" Expr ")" "{" SwitchCase+ DefaultCase? "}" ;
@@ -2603,18 +2597,18 @@ helper-argument expressions through compile-time tables and structured scopes.
 `countof(array)` is the bind's: the length of the array its symbol declares,
 under a generic's type arguments, which the generic specialization writes as a
 literal before any later pass reads it.
-Game Boy and NES normalize aliases to their underlying types, fold top-level and
+Every target normalizes aliases to their underlying types, folds top-level and
 block-local constants with or without type annotations, `sizeof(type)`,
-`offsetof(type, field)`, `countof(array)`, and enum members into literals, lower
-named helper arguments and defaults to positional parameter substitutions, lower
+`offsetof(type, field)`, `countof(array)`, and enum members into literals, lowers
+named helper arguments and defaults to positional parameter substitutions, lowers
 struct and byte-backed array initializer lists to the same direct stores as
-explicit assignments, lower range `for` loops to counted `for` loops, lower
-`++`/`--` to compound assignments, lower `switch` statements to `if`/`else`
-compare chains, lower multi-value cases to short-circuit `||` comparisons, lower
+explicit assignments, lowers range `for` loops to counted `for` loops, lowers
+`++`/`--` to compound assignments, lowers `switch` statements to `if`/`else`
+compare chains, lowers multi-value cases to short-circuit `||` comparisons, lowers
 half-open range cases and `value in start..end` expressions to `>=` and `<`
-short-circuit bounds checks, lower logical value expressions and
-`condition ? whenTrue : whenFalse` to direct branch materialization, lower
-bitwise flag operations to direct AND/OR/XOR instructions, and lower current
+short-circuit bounds checks, lowers logical value expressions and
+`condition ? whenTrue : whenFalse` to direct branch materialization, lowers
+bitwise flag operations to direct AND/OR/XOR instructions, and lowers current
 local struct fields and fixed array elements by flattening names such as
 `position.x`, `values[0]`, and `actors[0].x` into adjacent local byte storage.
 Runtime struct-array field access computes the field base plus
@@ -2680,7 +2674,6 @@ while targets resolve any ROM/RAM addresses behind those facades.
 - Keep pointer member access, address-of fields, pointer-backed arrays, raw
   buffers, and hardware addresses out of public gameplay source unless a future,
   separately justified low-level profile is defined.
-- Enforce canonical types and friendly errors for disallowed aliases (int/long).
 - Keep unit tests covering rejected public pointer/address forms, and add any internal addressability descriptors needed by SDK/backend code.
 - Document ABI details per backend (register conventions, preserved registers).
 

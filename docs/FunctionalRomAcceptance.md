@@ -18,7 +18,7 @@ fidelity checks must not silently override an observed cadence defect.
 ## Ownership
 
 `RetroSharp.FunctionalAcceptance` is validation infrastructure. It does not
-belong to the language, portable SDK, or either target runtime, and it does not
+belong to the language, portable SDK, or any target runtime, and it does not
 add gameplay APIs. Target-specific test CPUs and emulator sessions remain responsible
 for executing hardware behavior; the shared runner owns scenario timing,
 integrity rules, and reports.
@@ -30,7 +30,7 @@ checked-in scenario + freshly compiled ROM
                   |
    GB adapter / NES adapter / SMS adapter
                   |
- test machine, Zafiro.GameBoy.Debug, Zafiro.Nes.Debug, Zafiro.MasterSystem.Debug, or emulator session
+            test machine or emulator session
                   |
        per-frame observations
                   |
@@ -150,8 +150,8 @@ instead of disappearing into a final aggregate.
 
 `GameBoyFunctionalRomAdapter`, `NesFunctionalRomAdapter`, and
 `MasterSystemFunctionalRomAdapter` share `IFunctionalRomMachineFactory` and
-`IFunctionalRomMachine`. Each accepts in-process and external-emulator sources
-plus its own target's debugger as an execution source. A machine receives the exact ROM bytes,
+`IFunctionalRomMachine`. Mega Drive has no adapter. Each accepts in-process and
+external-emulator sources. A machine receives the exact ROM bytes,
 captures frame zero, applies the runner's held-input set for each requested
 physical frame, and returns one actual `FunctionalFrameObservation` with the
 matching frame number and monotonic cumulative counters. Visual scenarios also
@@ -166,7 +166,7 @@ The adapters deliberately do not introduce target-specific acceptance rules:
   execution, an integer PPU-dot clock with rendering-dependent odd-frame skip,
   controller reads, nametable/attribute/palette/OAM state, scroll state, and
   cycle-positioned PPU/OAM writes.
-- Master System and Game Gear scenarios run on `MasterSystemTestMachine`
+- Master System scenarios run on `MasterSystemTestMachine`
   (`RetroSharp.MasterSystem.Testing`), which drives the in-process emulator
   session from `Zafiro.MasterSystem.Debug.Emulator` for held input, whole frames,
   RAM/VRAM/CRAM/VDP reads, screen capture, per-frame VRAM writes with cycle and
@@ -184,9 +184,6 @@ The adapters deliberately do not introduce target-specific acceptance rules:
   it already played) or ends it (zero), and whether it plays is the byte in RAM.
   The frame's PSG writes are its ordered `psg` register events, and DPCM is
   always inactive.
-- `Zafiro.GameBoy.Debug`, `Zafiro.Nes.Debug`, and `Zafiro.MasterSystem.Debug`
-  transports implement the same machine interface, so they feed the shared
-  runner rather than introducing target-specific acceptance logic.
 - External-emulator launch scripts may provide transport; the shared .NET
   runner remains the deterministic contract evaluator and report producer.
 
@@ -222,15 +219,14 @@ logical draws update the `$C200` shadow page and a ten-byte HRAM routine starts
 one `$FF46` DMA at the accepted VBlank boundary; the CPU remains in HRAM for the
 complete transfer. NES logical draws update page `$0200`, publish it once from
 `Video.WaitVBlank()`, and reset the statically used call-site bytes to `$FF`
-for the next frame so an unexecuted branch cannot retain a sprite. Transitional
-raw/direct OAM intrinsics keep their existing compatibility paths and are not
-silently reinterpreted as retained logical draws.
+for the next frame so an unexecuted branch cannot retain a sprite. The raw
+`sprite_entry_set` writes one entry of the same shadow table and is not
+reinterpreted as a retained logical draw.
 
 ## Where scenarios run
 
 1. The merge gate (`suite.py focus --gate`, when the change affects them, see `docs/workflow/Validation.md`) runs the deterministic in-process scenarios and the contract probes. There is no hosted CI.
-2. Selected packed, audio, sprite, and runner scenarios execute the same scenario/oracle contract through Zafiro.GameBoy.Debug, Zafiro.Nes.Debug, or Zafiro.MasterSystem.Debug.
-3. Parity with slower external emulators must feed the same observations into the .NET runner instead of introducing a second Python oracle.
+2. Parity with slower external emulators must feed the same observations into the .NET runner instead of introducing a second Python oracle.
 
 Focused validation:
 

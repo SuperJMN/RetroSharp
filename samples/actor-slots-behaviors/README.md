@@ -47,9 +47,8 @@ struct Hound : IActor
 }
 ```
 
-Each actor type is the single type of its pool. A union case cannot embed a
-piece yet, because union cases hold only scalar fields; "Enemy behaviors as
-source pieces" in `../../docs/Portable2DSdk.md` describes the limit. A pool
+Each actor type is the single type of its pool. A union case can embed a piece
+too, as `../actor-framework` does. A pool
 whose type embeds a piece can use `pool.Retire` and Tiled spawns: retiring a
 `Drop` clears its `FlyerMotion` with the rest of the slot.
 

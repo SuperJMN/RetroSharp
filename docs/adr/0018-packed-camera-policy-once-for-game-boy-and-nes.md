@@ -1,6 +1,7 @@
 # ADR 0018: The packed camera's policy is written once for Game Boy and NES
 
-- Status: Accepted
+- Status: Accepted; D3 (step 3, closed as not planned) and NES packed row
+  streaming (step 5) are not built
 - Date: 2026-10-24
 - Amends: ADR 0016 D5, "What is not unified" (its exclusion of the packed
   camera's window policy from the shared plan), for the packed camera only
