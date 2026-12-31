@@ -87,7 +87,7 @@ internal sealed class LoweredCallees
             ? $"{spellings.TypeName(method.Owner)}.{method.Name}"
             : spellings.Spell(BoundTypes.Called(bound)!.Value.Name);
         return (null, new MissingTargetVariant(name, caller, candidates.Any(candidate => candidate.Span.IsAuthored),
-            types.ResultOf(instance.TypeOf((ExpressionSyntax)bound))));
+            types.ResultOf(instance.TypeOf((ExpressionSyntax)bound)), ExpressionSourceText.Write((ExpressionSyntax)bound)));
     }
 
     /// <summary>

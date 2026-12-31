@@ -4,21 +4,23 @@ namespace RetroSharp.Parser;
 /// A call for which only other targets have candidates. The written names survive expansion and the
 /// result type is the one the candidates agree on, if any. Only emission reports the missing variant.
 /// </summary>
-public sealed record MissingTargetVariant(string Name, string Caller, bool IsAuthored, string? ResultType);
+public sealed record MissingTargetVariant(string Name, string Caller, bool IsAuthored, string? ResultType, string Written);
 
 public class FunctionCall : ExpressionSyntax
 {
-    public FunctionCall(
-        string name,
-        IEnumerable<ExpressionSyntax> parameters,
-        bool hasExplicitReceiver = false,
-        MissingTargetVariant? missingVariant = null)
+    public FunctionCall(string name, IEnumerable<ExpressionSyntax> parameters, bool hasExplicitReceiver = false)
     {
         Name = name;
         Parameters = parameters as IReadOnlyList<ExpressionSyntax> ?? parameters.ToList();
         HasExplicitReceiver = hasExplicitReceiver;
-        MissingVariant = missingVariant;
     }
+
+    /// <summary>
+    /// A deferred diagnostic with operands to evaluate in order. It has no receiver or parameter
+    /// conventions, and its name cannot resolve to another function of the same source name.
+    /// </summary>
+    public static FunctionCall Unavailable(int ordinal, MissingTargetVariant missing, IEnumerable<ExpressionSyntax> operands) =>
+        new($"<missing:{ordinal}>", operands) { MissingVariant = missing };
 
     public override void Accept(ISyntaxVisitor visitor)
     {

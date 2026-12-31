@@ -60,15 +60,17 @@ internal static class ExpressionSourceText
             MemberAccessSyntax member => $"{WriteParenthesisedOperation(member.Target)}.{member.Member}",
             IndexExpressionSyntax index => $"{Write(index.Base)}[{Write(index.Index)}]",
             CastSyntax cast => $"({Type(cast.Type)}){WriteParenthesisedOperation(cast.Expression)}",
+            NamedArgumentSyntax named => $"{named.Name}: {Write(named.Expression)}",
             RefArgumentSyntax reference => $"ref {Write(reference.Target)}",
             UnaryExpressionSyntax unary => $"{unary.OperatorSymbol}{WriteParenthesisedOperation(unary.Operand)}",
             SizeOfSyntax sizeOf => $"sizeof({Type(sizeOf.Type)})",
             OffsetOfSyntax offsetOf => $"offsetof({Type(offsetOf.Type)}, {offsetOf.Field})",
             CountOfSyntax countOf => $"countof({Write(countOf.Base)})",
+            FunctionCall { MissingVariant: { } missing } => missing.Written,
             FunctionCall call when call.HasExplicitReceiver && call.Parameters.Any() => Names(call.Parameters.First(), receiver)
                 ? $"{Method(call)}({Arguments(call.Parameters.Skip(1))})"
                 : $"{WriteParenthesisedOperation(call.Parameters.First())}.{Method(call)}({Arguments(call.Parameters.Skip(1))})",
-            FunctionCall call => $"{call.MissingVariant?.Name ?? spellings?.Spell(call.Name) ?? call.Name}({Arguments(call.Parameters)})",
+            FunctionCall call => $"{spellings?.Spell(call.Name) ?? call.Name}({Arguments(call.Parameters)})",
             QualifiedCallSyntax call => $"{WriteParenthesisedOperation(call.Receiver)}.{call.Method}({Arguments(call.Parameters)})",
             BinaryExpressionSyntax { Compound: { } form } compound =>
                 $"{form.AuthoredTarget ?? Write(compound.Left)} {form.Symbol} {Write(compound.Right)}",
@@ -103,7 +105,7 @@ internal static class ExpressionSourceText
 
         private string Type(string type) => spellings?.TypeName(type) ?? type;
 
-        private string Method(FunctionCall call) => call.MissingVariant?.Name ?? spellings?.ReceiverMethodName(call.Name) ?? call.Name;
+        private string Method(FunctionCall call) => spellings?.ReceiverMethodName(call.Name) ?? call.Name;
 
         private string Arguments(IEnumerable<ExpressionSyntax> arguments) => string.Join(", ", arguments.Select(Write));
 

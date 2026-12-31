@@ -142,7 +142,13 @@ public sealed class BuildErrorOutputTests : IDisposable
     private const string Box = "struct Hero { u8 x; }\nstruct Box<T> { T item; }\n";
     private const string BoxVariant = Box + "[target(\"nes\")] Box<Hero> Draw(this Hero h) { Box<Hero> result; result.item = h; return result; }\n";
     private const string BoxTemplate = Box + "[target(\"nes\")] Box<T> Draw<T>(this T h) { Box<T> result; result.item = h; return result; }\n";
-    private const string UnionVariant = "struct Hero { u8 x; }\nstruct None { u8 marker; }\nunion Opt<T>(T, None);\n[target(\"nes\")] Opt<Hero> Draw(this Hero h) { Opt<Hero> result; result = h; return result; }\n";
+    private const string Option = "struct Hero { u8 x; }\nstruct None { u8 marker; }\nunion Opt<T>(T, None);\n";
+    private const string UnionVariant = Option + "[target(\"nes\")] Opt<Hero> Draw(this Hero h) { Opt<Hero> result; result = h; return result; }\n";
+    private const string Case = "void Main() { Hero h; Opt<Hero> value = h; switch (value) { case Hero x { ";
+    private const string EndCase = " } case None n { } } }";
+    private const string ReadCase = Option + "pure [target(\"nes\")] u8 Draw(this Hero h) { return 7; }\n" + Case;
+    private const string WriteCase = Option + "[target(\"nes\")] void Draw(this Hero h) { h.x = 2; }\n" + Case;
+    private const string RefCase = Option + "[target(\"nes\")] void Draw(ref Hero item, u8 amount) { item.x = amount; }\n" + Case;
 
     // Another Draw survives selection, but on a different type, outside this call's candidates.
     private const string GenericVariants = """
@@ -187,6 +193,13 @@ public sealed class BuildErrorOutputTests : IDisposable
     [InlineData(UnionVariant + "void Main() { Hero h; Opt<Hero> x; x = h.Draw(); }", "Draw", 5, 40)]
     [InlineData(UnionVariant + "struct Board { Opt<Hero> value; }\nvoid Main() { Hero h; Board b; b.value = h.Draw(); }", "Draw", 6, 42)]
     [InlineData(UnionVariant + "void Take(Opt<Hero> a) { }\nvoid Main() { Hero h; Take(Draw(h)); }", "Draw", 6, 28)]
+    [InlineData(ReadCase + "u8 res = Draw(x);" + EndCase, "Draw", 5, 84)]
+    [InlineData(ReadCase + "u8 res = x.Draw();" + EndCase, "Draw", 5, 84)]
+    [InlineData(WriteCase + "Draw(x);" + EndCase, "Draw", 5, 75)]
+    [InlineData(WriteCase + "x.Draw();" + EndCase, "Draw", 5, 75)]
+    [InlineData(RefCase + "Draw(ref x, 2);" + EndCase, "Draw", 5, 75)]
+    [InlineData(RefCase + "Draw(amount: 2, item: ref x);" + EndCase, "Draw", 5, 75)]
+    [InlineData("struct Actor { u8 level; [target(\"nes\")] void Draw() { level = 1; } void Update() { Draw(); } }\nvoid Main() { Actor a; a.Update(); }", "Draw", 1, 85, "Update")]
     public void A_call_of_a_function_without_a_variant_for_the_target_is_placed_at_the_call(string text, string name, int line, int column, string caller = "Main")
     {
         var source = Write("bad.rcs", text);
@@ -206,6 +219,9 @@ public sealed class BuildErrorOutputTests : IDisposable
     [InlineData(BoxVariant + "void Main() { Hero h; Hero x; x = Draw(h).item; }")]
     [InlineData(BoxTemplate + "void Main() { Hero h; Box<Hero> x = Draw<Hero>(h); x = h.Draw(); }")]
     [InlineData(UnionVariant + "void Main() { Hero h; Opt<Hero> x = Draw(h); }")]
+    [InlineData(ReadCase + "u8 a = Draw(x); u8 b = x.Draw();" + EndCase)]
+    [InlineData(WriteCase + "Draw(x); x.Draw();" + EndCase)]
+    [InlineData(RefCase + "Draw(ref x, 2); Draw(amount: 2, item: ref x);" + EndCase)]
     [InlineData(PureVariant + "pure u8 Update(Hero h) { return h.Draw(); }\nvoid Main() { Hero h; u8 x = Update(h); }")]
     public void A_call_with_a_variant_for_the_target_compiles(string text)
     {
@@ -217,21 +233,40 @@ public sealed class BuildErrorOutputTests : IDisposable
     }
 
     [Fact]
-    public void The_argument_of_a_call_without_a_variant_still_writes_in_a_pure_function()
+    public void A_type_error_quotes_the_written_call_without_a_variant()
     {
         var source = Write("bad.rcs", """
             struct Hero { u8 x; }
-            [target("nes")] void Draw(this Hero h, u8 x) { }
+            [target("nes")] u16 Draw(this Hero h, ref Hero item) { return item.x; }
+            void Main() { Hero h; Hero a; u8 x = h.Draw(item: ref a); }
+            """);
+
+        var (exitCode, _, stderr) = Run("--target", "gb", source);
+
+        Assert.Equal(1, exitCode);
+        Assert.StartsWith($"{source}:3:38: error: Cannot store 'h.Draw(item: ref a)', a value of type u16", stderr, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("this Hero h, u8 x", "Hero h; h.Draw(Next());", 37)]
+    [InlineData("this Hero h, u8 a, u8 b", "Hero h; h.Draw(b: Next(), a: Next());", 40)]
+    [InlineData("this Hero h", "Hero items[2]; items[Next()].Draw();", 43)]
+    [InlineData("ref Hero h", "Hero items[2]; Draw(h: ref items[Next()]);", 55)]
+    public void The_argument_of_a_call_without_a_variant_still_writes_in_a_pure_function(string parameters, string body, int column)
+    {
+        var source = Write("bad.rcs", $$"""
+            struct Hero { u8 x; }
+            [target("nes")] void Draw({{parameters}}) { }
             static class Board { static u8 frame; }
             u8 Next() { Board.frame += 1; return Board.frame; }
-            pure void Update(Hero h) { h.Draw(Next()); }
+            pure void Update() { {{body}} }
             void Main() { }
             """);
 
         var (exitCode, _, stderr) = Run("--target", "gb", source);
 
         Assert.Equal(1, exitCode);
-        Assert.StartsWith($"{source}:5:35: error: pure function 'Update' writes outside its own locals", stderr, StringComparison.Ordinal);
+        Assert.StartsWith($"{source}:5:{column}: error: pure function 'Update' writes outside its own locals", stderr, StringComparison.Ordinal);
     }
 
     // The NES and Z80 backends (Game Boy is the theory above; Game Gear shares the Master System's) place it at the
@@ -310,6 +345,8 @@ public sealed class BuildErrorOutputTests : IDisposable
     [InlineData(StructVariant + "void Main() { Hero h; if (false) { let a = h.Draw(); } }")]
     [InlineData(BoxVariant + "void Main() { Hero h; if (false) { let a = h.Draw(); } }")]
     [InlineData(UnionVariant + "void Main() { Hero h; if (false) { Opt<Hero> x = h.Draw(); } }")]
+    [InlineData(ReadCase + "if (false) { u8 res = x.Draw(); }" + EndCase)]
+    [InlineData(RefCase + "if (false) { Draw(amount: 2, item: ref x); }" + EndCase)]
     [InlineData("import RetroSharp.Portable2D;\nvoid Main() { Video.Init(); if (Viewport.Width == 256) { ApplyColors(); } }\ninline [target(\"nes\")] void ApplyColors() { }\n")]
     [InlineData("import RetroSharp.Portable2D;\nvoid Setup() { if (Viewport.Width == 160) { return; } ApplyColors(); }\nvoid Main() { Video.Init(); Setup(); }\ninline [target(\"nes\")] void ApplyColors() { }\n")]
     public void Dead_code_that_calls_a_function_of_another_target_still_compiles(string text)

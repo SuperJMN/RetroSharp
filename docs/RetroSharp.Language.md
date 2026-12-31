@@ -2194,8 +2194,10 @@ says to choose another name. A game type may still hide a type of an imported
 library's own namespace. A call whose candidates all have variants only for
 other targets gives the same error in direct and receiver syntax (`Draw(h)`
 and `h.Draw()`), including generic calls. A function of the same name outside
-the call's candidates does not supply a variant. The call's arguments still
-count when checking a pure function. Inferring a missing call's result for
+the call's candidates does not supply a variant. A missing call requires no
+storage to pass a receiver or a `ref` argument, so either can name a union case
+in a branch the compiler folds away. The receiver and arguments still count
+in written order when checking a pure function. Inferring a missing call's result for
 `let` requires all variants to agree on a type, even in a branch the compiler
 folds away. Give the local an explicit type if the variants disagree. For a
 returned struct or union, use a mutable local such as `Box<Hero> x = Draw(h);`.

@@ -766,11 +766,10 @@ internal static class StaticInterfaceLowerer
                 mutation.OperatorSymbol);
         }
 
-        // A separate name keeps a different method of the same name from running in its place.
-        // The call retains its operands for the effect and type checks that precede emission.
+        // No function takes these arguments. Keep their evaluations in written order, including
+        // the receiver and any index of a ref argument, without requiring storage to pass.
         private FunctionCall Unavailable(Syntax call, IEnumerable<ExpressionSyntax> arguments, MissingTargetVariant missing) =>
-            new FunctionCall($"<missing:{missingOrdinal++}>", arguments,
-                call is QualifiedCallSyntax or FunctionCall { HasExplicitReceiver: true }, missing).From(call).Rebuilt(call);
+            FunctionCall.Unavailable(missingOrdinal++, missing, arguments.Select(UnwrapArgument)).From(call).Rebuilt(call);
 
         private ExpressionSyntax RewriteQualifiedCall(QualifiedCallSyntax call, BindingScope scope)
         {
