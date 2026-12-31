@@ -3,6 +3,9 @@ namespace RetroSharp.Sdk.Portable2D;
 using RetroSharp.Core;
 using RetroSharp.Sdk.CompilerModel;
 
+/// <param name="Frame">
+/// A byte read as a word whose high byte is 0, or a word in a program with a sprite of more than 256 frames.
+/// </param>
 /// <param name="Effect">
 /// The sprite effect of a draw that takes one (Effect, #2400), which a target that shows Flash and Glow by changing
 /// the sprite's colors reads (<see cref="SdkSpriteEffectPalette"/>); null for a draw without one.
@@ -11,7 +14,7 @@ public sealed record SpriteDraw(
     string SpriteId,
     SdkWordExpression X,
     SdkWordExpression Y,
-    SdkByteExpression Frame,
+    SdkWordExpression Frame,
     SdkByteExpression? FlipX,
     int PaletteSlot,
     SpriteTransform StaticTransform,
@@ -32,7 +35,7 @@ public sealed record SpriteDraw(
             SpriteId,
             new SdkWordExpression.Constant(X),
             new SdkWordExpression.Constant(Y),
-            new SdkByteExpression.Constant(Frame),
+            new SdkWordExpression.Constant(Frame),
             null,
             PaletteSlot,
             StaticTransform)
@@ -45,7 +48,7 @@ public sealed record SpriteDraw(
     public Sdk2DCallSite Site { get; init; } = Sdk2DCallSite.None;
 
     // Copies of the same draw at different sites describe the same sprite work.
-    private (string, SdkWordExpression, SdkWordExpression, SdkByteExpression, SdkByteExpression?, int,
+    private (string, SdkWordExpression, SdkWordExpression, SdkWordExpression, SdkByteExpression?, int,
         SpriteTransform, SdkByteExpression?, bool, DrawBand?, IReadOnlyList<int>?, SdkByteExpression?) Value =>
         (SpriteId, X, Y, Frame, FlipX, PaletteSlot, StaticTransform, FlipY, FullWordCoordinates, Band, Loops, Effect);
 

@@ -99,6 +99,9 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
     /// <summary>The sprites paged through a double buffer of tiles (#4586), in the order of their slots.</summary>
     internal IReadOnlyList<PlannedPagedSpriteAsset> PagedAssets => tilePlan.PagedAssets;
 
+    /// <summary>Whether a paged sprite has more frames than a byte numbers beside none.</summary>
+    internal bool WidePagedFrames => PagedAssets.Any(asset => asset.Frames.Count > byte.MaxValue);
+
     /// <summary>The object palette no draw uses, in which Flash and Glow draws show (#2403), chosen from the program's draws.</summary>
     internal SdkSpriteEffectPalette EffectPalette { get; }
 
@@ -168,7 +171,7 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
                     MaxConcurrentInstances: info?.MaxConcurrentInstances ?? 1,
                     MultiInstanceDraws: info?.MultiInstanceDraws,
                     Sheet: entry.Sheet,
-                    Pageable: !NumbersTilesAsBackground && entry.Asset.FrameCount <= byte.MaxValue);
+                    Pageable: !NumbersTilesAsBackground);
             })
             .ToArray();
         var hasMultipleScenes = residency.DeclaredScenes.Count > 1;

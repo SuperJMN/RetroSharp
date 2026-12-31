@@ -186,7 +186,7 @@ internal sealed class Portable2DGameBoyRam
     /// sprites, the double buffers' state for its paged assets, and the recolored object palette's state for a program
     /// whose draws ask for Flash or Glow.
     /// </summary>
-    internal void ReserveSprites(IZ80FamilyRamAllocator ram, bool draws, int pagedAssets, bool recolorsPalette)
+    internal void ReserveSprites(IZ80FamilyRamAllocator ram, bool draws, int pagedAssets, bool widePagedFrames, bool recolorsPalette)
     {
         if (draws)
         {
@@ -197,7 +197,7 @@ internal sealed class Portable2DGameBoyRam
 
         if (pagedAssets > 0)
         {
-            PagedSprites = ram.Reserve(fields => new PagedSpritesBlock(fields, pagedAssets));
+            PagedSprites = ram.Reserve(fields => new PagedSpritesBlock(fields, pagedAssets, widePagedFrames));
         }
 
         if (recolorsPalette)
@@ -740,18 +740,22 @@ internal sealed class Portable2DGameBoyRam
     }
 
     // The double buffers of the paged sprites (#4586): four bytes per paged asset (its shown, other and loading frames,
-    // 0 for none and f + 1 for frame f, and the buffer it shows), then the one copy cursor the vertical blank resumes.
-    internal sealed class PagedSpritesBlock(RamBlockFields ram, int assets) : RamBlock(ram), IRamBlock
+    // 0 for none and f + 1 for frame f, and the buffer it shows), then the one copy cursor the vertical blank resumes. In a
+    // program with a paged sprite of more than 255 frames each asset has eight: the frames in its two buffers and its
+    // loading one, a word each whose high byte is 0 for none and one more than the frame's, the buffer it shows and one free.
+    internal sealed class PagedSpritesBlock(RamBlockFields ram, int assets, bool wide) : RamBlock(ram), IRamBlock
     {
         public static string Name => "paged_sprites";
 
-        internal const int BytesPerAsset = 4;
-        internal const int ShownFrameOffset = 0;
-        internal const int OtherFrameOffset = 1;
-        internal const int LoadingFrameOffset = 2;
-        internal const int ShownBufferBitOffset = 3;
+        internal bool Wide => wide;
 
-        internal RamField Slots { get; } = ram.Field(assets * BytesPerAsset, "paged sprites");
+        internal int BytesPerAsset => wide ? 8 : 4;
+
+        // The byte that is 0 while the asset loads no frame.
+        internal int LoadingFrameOffset => wide ? 5 : 2;
+        internal int ShownBufferBitOffset => wide ? 6 : 3;
+
+        internal RamField Slots { get; } = ram.Field(assets * (wide ? 8 : 4), "paged sprites");
         internal RamField CursorActive { get; } = ram.Field(1, "paged sprites");
         internal RamField CursorRemain { get; } = ram.Field(1, "paged sprites");
         internal RamField CursorBank { get; } = ram.Field(1, "paged sprites");

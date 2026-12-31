@@ -368,8 +368,8 @@ public sealed class SdkPluginProgramAnalysis(
     /// which the build keeps. A constant whose value never holds is an error at its last declaration. A run declares a
     /// constant at most once; one it does not declare keeps the target's value. Only the constants a program's analyses
     /// decide may be declared: <c>Viewport.Height</c>, the playfield's, <c>__rs_sprite_palette_effects</c>, whether
-    /// the program's Flash and Glow show in a free sprite palette, and <c>__rs_screen_effects</c>, whether it plays a
-    /// screen effect; any other is a <see cref="SdkPluginContractException"/>.
+    /// the program's Flash and Glow show in a free sprite palette, <c>__rs_screen_effects</c>, whether it plays a
+    /// screen effect, and <c>__rs_no_frame</c>, the number no frame of its sprites has; any other is a <see cref="SdkPluginContractException"/>.
     /// </summary>
     public void DeclareConstant(string owner, string name, int value, SdkPluginSourceSpan at) => declareConstant(owner, name, value, at);
 

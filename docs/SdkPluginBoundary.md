@@ -142,7 +142,7 @@ declare no other value binds and runs them once. Roslyn's generators cannot
 change a compilation's constants. Here a fact of the program, such as the
 playfield's height under a HUD, is a constant that a game reads at no run-time
 cost, and every such constant settles through this one fixed point. Portable2D
-declares three of them. `Portable2DHud` declares `Viewport.Height` under the HUD,
+declares four of them. `Portable2DHud` declares `Viewport.Height` under the HUD,
 and the rows below it a television may crop (the target's `__rs_cropped_rows`,
 1 on the NES), and its rows give the HUD's first screen row, both to SDK source
 and to the targets. `Portable2DSpriteEffects` declares `__rs_sprite_palette_effects`, 1
@@ -150,6 +150,9 @@ where a draw can ask for Flash or Glow. SDK source steps the effects by it, and
 the targets look for their colors by it. It also declares `__rs_screen_effects`, 1
 where the program plays a screen effect (`Screen.Play`), by which each target's
 source keeps and darkens the palettes' colors (#4954, #4955, #4956).
+`Portable2DSprites` declares `__rs_no_frame`, the number no frame has, past 255
+where a sprite's frames need two bytes (#442): `SpriteFrame` holds it, so the
+language gives the type the width it needs.
 
 Portable2D's tile kinds are SDK source: `Scene.TouchTiles`
 that answers a walk (`TileTouch`) over the tiles of the box with a kind, and the
@@ -172,12 +175,16 @@ A value operation uses `SdkPluginIntegerLoweringContext`, which exposes
 immutable compile-time operands and the bounded result terminal, with no raw
 emitter or runtime evaluator. An integer operation's return kind is its
 result's language type: `U8` or `I16`, which its extern declares as `u8` or
-`i16`. The preflight requires the matching bounded result terminal before a
-hook can run. A `U8` result is a byte in `A`, which the target widens where a
-word is needed as it widens any `u8`; an `I16` result is a complete word in
-`HL` on Game Boy and `A:X` on NES. Portable2D's `Input` is no plugin
-operation: it is the library's source over the target's `pad_read` hardware
-work (#3347).
+`i16`, or `Unsigned`, which its extern declares as `u8` or `u16`, such as an
+enum of the library that takes the width the program needs. Only an operation that
+the library's own emitter lowers may be `Unsigned`; a `LowerInteger` hook declares
+`U8` or `I16`. The preflight
+requires the matching bounded result terminal before a hook can run. A `U8`
+result is a byte in `A`, which the target widens where a word is needed as it
+widens any `u8`; an `I16` result is a complete word in `HL` on Game Boy and
+`A:X` on NES; and an `Unsigned` one is either, as its extern's type says.
+Portable2D's `Input` is no plugin operation: it is the library's source over the
+target's `pad_read` hardware work (#3347).
 
 `RetroSharp.Portable2D.CameraAabbHitTop` illustrates a library operation
 with runtime operands. The plugin declares their roles, the folded flags
@@ -1097,7 +1104,8 @@ The plugin boundary must be opt-in: a project that loads only
 not register or support a plugin capability should fail before lowering with a
 deterministic diagnostic naming the plugin feature and target id.
 
-`RetroSharp.Portable2D.AnimationFrame` is a bounded I16 value operation.
+`RetroSharp.Portable2D.AnimationFrame` is a bounded `Unsigned` value operation,
+a byte or a word as the program's frames take.
 Portable2D's lowering for each target reads the clip and its tick from the call
 and emits the frame over the target's clip storage and code builder; the plugin
 receives neither syntax nor an evaluator.

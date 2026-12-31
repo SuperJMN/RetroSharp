@@ -499,7 +499,7 @@ Literals:
   explicit cast, `(B)a`, converts a value of one enum to another by its number,
   not by its member's name.
 - An `[opaque]` enum is a type whose values are no numbers, such as the SDK's
-  `[opaque] enum SpriteFrame { }`. It may have no members. A number or a value of
+  `SpriteFrame`. It may have no members, as `[opaque] enum Ticket { }`. A number or a value of
   another plain enum converts to it with no cast, if it fits the type that stores
   it, so `SpriteFrame f = 2;` compiles, and a `?:` or a `switch` expression with
   one of its values beside numbers gives the opaque enum, as

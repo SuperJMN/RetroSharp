@@ -254,9 +254,6 @@ public sealed class SpriteArtTests : IDisposable
         Assert.Equal(
             "Animation clip 'HeroWalk': frame 2 of 'hero.aseprite', in tag 'walk', shows for 5 ms, which gives it no tick of 60 Hz; make it last 17 ms or more, or take it out of the tag.",
             ClipError(Frames(100, 5).Tag("walk", 0, 1)));
-        Assert.Equal(
-            "Animation clip 'HeroWalk': tag 'walk' of 'hero.aseprite' reaches frame 257, and a clip shows the first 256; move the tag forward, or give the character a second file.",
-            ClipError(Frames([.. Enumerable.Repeat(100, 257)]).Tag("walk", 255, 256)));
     }
 
     // A file per console

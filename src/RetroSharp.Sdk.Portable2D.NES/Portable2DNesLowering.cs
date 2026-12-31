@@ -800,6 +800,11 @@ public sealed partial class Portable2DNesExtension : NesMachineExtension, IPorta
             return false;
         }
 
+        if (SdkSpriteOperations.TryEmitValueCall(function, descriptor, call, context.Intrinsics, context.ResourceDeclarations, () => RequireSprites(context)))
+        {
+            return true;
+        }
+
         if (SdkTileChangeOperations.TryClassify(descriptor, out var read) && read is SdkTileChangeOperationKind.ChangeCell)
             return TryEmitValueCall(call, context);
 

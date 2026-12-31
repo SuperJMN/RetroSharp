@@ -44,8 +44,8 @@ public static class SdkSpriteBudget
     /// </summary>
     public static IReadOnlyList<T> SelectableFrames<T>(
         IReadOnlyList<T> frames,
-        SdkByteExpression frame) =>
-        frame is SdkByteExpression.Constant { Value: var index } && index >= 0 && index < frames.Count
+        SdkWordExpression frame) =>
+        frame is SdkWordExpression.Constant { Value: var index } && index >= 0 && index < frames.Count
             ? [frames[index]]
             : frames;
 

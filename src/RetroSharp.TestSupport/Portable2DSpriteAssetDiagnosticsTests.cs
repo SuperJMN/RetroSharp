@@ -174,29 +174,6 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
         DiagnosticAssert.ThrowsAt(() => Target.Compile(Source(use), directory), code, at);
     }
 
-    // At run time a position the tag does not have is frame 255, which a file with more frames would show.
-    [Fact]
-    public void A_run_time_pose_needs_a_frame_number_the_file_does_not_use()
-    {
-        const string Rejected = "'Animation.Pose' argument 2 is computed at run time, and 'meter.aseprite' has 256 frames, any of Animation.Over and Sprite.Variant included: with more than 255, no number is left for a position the tag does not have. Move some frames to another sprite, or use a constant.";
-        Compile(255, "at");
-        Compile(256, "1");
-        Assert.Equal(Rejected, DiagnosticAssert.ThrowsAt(() => Compile(256, "at"), DiagnosticCodes.SdkArgumentOutOfRange, "at").Message);
-
-        object Compile(int frames, string index)
-        {
-            var art = Enumerable.Repeat(TestAseprite.Cel.Of(0, 0, 0, "1"), frames).Aggregate(new TestAseprite(8, 8).Layer("only"), (file, cel) => file.Frame(100, cel));
-            return Target.Compile(
-                $$"""
-                  import RetroSharp.Portable2D;
-                  SpriteAsset Meter = Sprite.Asset("meter.aseprite");
-                  AnimationClip Level = Animation.Clip(Meter, "level");
-                  void Main() { u8 at = 0; SpriteFrame shown = 0; while (true) { at += 1; shown = Animation.Pose(Level, {{index}}); Sprite.Draw(Meter, 40, 40, shown); Video.WaitVBlank(); } }
-                  """,
-                DirectoryWith("meter.aseprite", art.Tag("level", 0, 1).Encode()));
-        }
-    }
-
     // Hero's file has the point hand in both frames, foot in the first only and tail in the shared file but not in Mega
     // Drive's: what keeps a point from being read is reported whichever target is built, and only where the game reads it.
     [Theory]
@@ -234,33 +211,14 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
         Assert.Equal("Sprite.Point: " + message, DiagnosticAssert.ThrowsAt(() => Target.Compile(Source(point), directory), DiagnosticCodes.PluginSourceError, at).Message);
     }
 
-    // The frame a call names is a byte, so the places past the 256th are never read.
-    [Fact]
-    public void A_point_is_read_from_a_file_with_more_frames_than_a_call_can_name()
-    {
-        var art = Enumerable.Range(0, 257).Aggregate(
-            new TestAseprite(8, 8).Layer("body").Layer("points", type: 1).Layer("hand", level: 1),
-            (file, frame) => file.Frame(100, TestAseprite.Cel.Of(0, 0, 0, "1"), TestAseprite.Cel.Of(2, frame % 8, 0, "1")));
-
-        Assert.NotEmpty(Target.Compile(
-            """
-            import RetroSharp.Portable2D;
-            SpriteAsset Hero = Sprite.Asset("hero.aseprite");
-            void Main() { Video.Init(); u8 frame = 0; while (true) { frame += 1; SpritePoint hand = Sprite.Point(Hero, "hand", frame); Sprite.Draw(Hero, hand.x, 40, 0); Video.WaitVBlank(); } }
-            """,
-            DirectoryWith("hero.aseprite", art.Encode())));
-    }
-
-    // Hero walks in 30 drawings and creeps in 90; blink and high draw only the head, and the head of high, as tall as the
-    // canvas, does not fit where the walk has it, a pixel lower.
+    // Hero walks in 30 drawings; blink and high draw only the head, and the head of high, as tall as the canvas, does not fit
+    // where the walk has it, a pixel lower.
     [Theory]
     [InlineData("Animation.Over(Blink, 0, Cat, 0)", "Cat", "Blink is an animation of Hero and Cat of Other; an animation plays over another of its own sprite.")]
     [InlineData("Play(Cat)", "Cat", "Blink is an animation of Hero and Cat of Other; an animation plays over another of its own sprite.")]
-    [InlineData("Animation.Over(High, 0, Walk, 0)", "High", "'hero.aseprite': tag 'high' over 'walk' puts part 'head' past the canvas, frame 123 over frame 1; make the canvas larger.")]
+    [InlineData("Animation.Over(High, 0, Walk, 0)", "High", "'hero.aseprite': tag 'high' over 'walk' puts part 'head' past the canvas, frame 33 over frame 1; make the canvas larger.")]
     [InlineData("Animation.Over(at == 0 ? High : Blink, 0, Walk, 0)", "at == 0 ? High : Blink",
-        "'hero.aseprite': tag 'high' over 'walk' puts part 'head' past the canvas, frame 123 over frame 1; make the canvas larger. A clip chosen while the game runs may be any of its sprite's; name both in each call to keep to those the game plays together.")]
-    [InlineData("at == 0 ? Animation.Over(Blink, 0, Walk, 0) : Animation.Over(Blink, at, Creep, 0)", "Blink",
-        "Hero would have 363 frames, and a sprite has at most 256: 123 of 'hero.aseprite' and 60 of 'blink' over 'walk', 180 of 'blink' over 'creep'. Give the animations fewer drawings.")]
+        "'hero.aseprite': tag 'high' over 'walk' puts part 'head' past the canvas, frame 33 over frame 1; make the canvas larger. A clip chosen while the game runs may be any of its sprite's; name both in each call to keep to those the game plays together.")]
     public void What_an_animation_cannot_play_over_is_reported_where_the_game_plays_it(string over, string at, string message) =>
         Assert.Equal("Animation.Over: " + message, DiagnosticAssert.ThrowsAt(() => Target.Compile(Over(over), Bodies()), DiagnosticCodes.PluginSourceError, at).Message);
 
@@ -323,36 +281,68 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
         }
     }
 
-    // 60 frames, and in 40 of them each of two swords looks different, as each of two shields does in another 40.
+    // 4100 frames in which each of two swords and each of two shields looks different.
     [Fact]
     public void Variants_that_would_make_too_many_frames_are_reported_where_the_game_puts_the_last_one_on()
     {
-        TestAseprite.Cel Dot(int layer, int frame) => TestAseprite.Cel.Of(layer, frame % 8, frame / 8, "1");
-        var art = new TestAseprite(8, 8).Layer("sword", type: 1);
+        TestAseprite.Cel Dot(int layer, int row) => TestAseprite.Cel.Of(layer, 0, row, "1");
+        var art = new TestAseprite(8, 8);
         foreach (var part in new[] { "sword", "shield" })
         {
-            if (part == "shield") art.Layer(part, type: 1);
-            foreach (var (name, flags) in new[] { ("a", 1), ("b", 0), ("c", 0) }) art.Layer(name, flags, type: 1, level: 1).Layer("only", level: 2);
+            art.Layer(part, type: 1).Layer("a", type: 1, level: 1).Layer("only", level: 2).Layer("b", 0, type: 1, level: 1).Layer("only", level: 2);
         }
 
-        for (var frame = 0; frame < 60; frame++)
-        {
-            art.Frame(100, [.. frame < 40 ? [Dot(4, frame), Dot(6, frame + 1)] : Array.Empty<TestAseprite.Cel>(), .. frame >= 20 ? [Dot(11, frame), Dot(13, frame + 1)] : Array.Empty<TestAseprite.Cel>()]);
-        }
+        var directory = DirectoryWith("hero.aseprite", Enumerable.Range(0, 4100).Aggregate(art, (file, _) => file.Frame(100, Dot(2, 0), Dot(4, 1), Dot(7, 2), Dot(9, 3))).Encode());
+        const string Source =
+            """
+            import RetroSharp.Portable2D;
+            SpriteAsset Hero = Sprite.Asset("hero.aseprite");
+            void Main() { Video.Init(); while (true) { SpriteFrame frame = Sprite.Variant(Hero, "sword/b", 0); frame = Sprite.Variant(Hero, "shield/b", frame); Sprite.Draw(Hero, 40, 40, frame); Video.WaitVBlank(); } }
+            """;
 
-        var directory = DirectoryWith("hero.aseprite", art.Encode());
-        string Source(string worn) =>
-            $$"""
-              import RetroSharp.Portable2D;
-              SpriteAsset Hero = Sprite.Asset("hero.aseprite");
-              void Main() { Video.Init(); u8 at = 0; while (true) { at = (at + 1) & 31; SpriteFrame frame = at; {{worn}} Sprite.Draw(Hero, 40, 40, frame); Video.WaitVBlank(); } }
-              """;
-        const string Swords = "frame = Sprite.Variant(Hero, \"sword/b\", frame); frame = Sprite.Variant(Hero, \"sword/c\", frame); frame = Sprite.Variant(Hero, \"shield/b\", frame);";
-
-        Target.Compile(Source(Swords), directory);
         Assert.Equal(
-            "Sprite.Variant: Hero would have 300 frames, and a sprite has at most 256: 60 of 'hero.aseprite' and 40 of 'sword/b', 40 of 'sword/c', 40 of 'shield/b', 40 of 'shield/c', 80 of several variants at once. Put on fewer variants, or give the animations fewer drawings.",
-            DiagnosticAssert.ThrowsAt(() => Target.Compile(Source(Swords + " frame = Sprite.Variant(Hero, \"shield/c\", frame);"), directory), DiagnosticCodes.PluginSourceError, "\"shield/c\"").Message);
+            "Sprite.Variant: Hero would have 16400 frames, and a sprite has at most 16384: 4100 of 'hero.aseprite' and 4100 of 'sword/b', 4100 of 'shield/b', 4100 of several variants at once. Put on fewer variants, or give the animations fewer drawings.",
+            DiagnosticAssert.ThrowsAt(() => Target.Compile(Source, directory), DiagnosticCodes.PluginSourceError, "\"shield/b\"").Message);
+    }
+
+    // What a sprite declared in Main has does not reach the width of a frame, and one chosen as the game runs is none of those the program declares.
+    [Theory]
+    [InlineData("", "SpriteAsset Hero = Sprite.Asset(\"hero.aseprite\");", "Hero", 300)]
+    [InlineData("SpriteAsset Hero = Sprite.Asset(\"hero.aseprite\"); SpriteAsset Foe = Sprite.Asset(\"hero.aseprite\");", "u8 n = 0;", "n > 4 ? Hero : Foe", 2)]
+    public void A_frame_past_255_that_no_sprite_declared_at_top_level_has_asks_for_one_there(string declared, string local, string sprite, int frames) =>
+        Assert.Equal(
+            "Sprite.Draw: no sprite declared at top level has a frame 299: they have 256 at most. Declare a larger one there, as SpriteAsset Name = Sprite.Asset(...);, since one declared in a function does not count.",
+            DiagnosticAssert.ThrowsAt(
+                () => Target.Compile(
+                    $$"""
+                    import RetroSharp.Portable2D;
+                    {{declared}}
+                    void Main() { {{local}} Video.Init(); while (true) { Sprite.Draw({{sprite}}, 40, 40, 299); Video.WaitVBlank(); } }
+                    """,
+                    DirectoryWith("hero.aseprite", Enumerable.Range(0, frames).Aggregate(new TestAseprite(8, 8).Layer("only"), (file, _) => file.Frame(100, TestAseprite.Cel.Of(0, 0, 0, "1"))).Encode())),
+                DiagnosticCodes.PluginSourceError, "299").Message);
+
+    // A walk of 130 drawings of the body, and a blink of 130 of the head.
+    [Fact]
+    public void Animations_whose_combinations_would_make_too_many_frames_are_reported_where_the_game_plays_them()
+    {
+        var art = Enumerable.Range(0, 260).Aggregate(new TestAseprite(8, 8).Layer("body").Layer("head"), (file, frame) => file.Frame(20, frame < 130
+            ? [TestAseprite.Cel.Of(0, 0, 7, "1"), TestAseprite.Cel.Of(1, 0, 0, "1")]
+            : [TestAseprite.Cel.Of(1, 0, 0, "2")]));
+
+        Assert.Equal(
+            "Animation.Over: Hero would have 17160 frames, and a sprite has at most 16384: 260 of 'hero.aseprite' and 16900 of 'blink' over 'walk'. Give the animations fewer drawings.",
+            DiagnosticAssert.ThrowsAt(
+                () => Target.Compile(
+                    """
+                    import RetroSharp.Portable2D;
+                    SpriteAsset Hero = Sprite.Asset("hero.aseprite");
+                    AnimationClip Walk = Animation.Clip(Hero, "walk");
+                    AnimationClip Blink = Animation.Clip(Hero, "blink");
+                    void Main() { Video.Init(); while (true) { Sprite.Draw(Hero, 40, 40, Animation.Over(Blink, 0, Walk, 0)); Video.WaitVBlank(); } }
+                    """,
+                    DirectoryWith("hero.aseprite", art.Tag("walk", 0, 129).Tag("blink", 130, 259).Encode())),
+                DiagnosticCodes.PluginSourceError, "Blink").Message);
     }
 
     [Fact]
@@ -384,7 +374,6 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
           SpriteAsset Hero = Sprite.Asset("hero.aseprite");
           SpriteAsset Other = Sprite.Asset("other.aseprite");
           AnimationClip Walk = Animation.Clip(Hero, "walk");
-          AnimationClip Creep = Animation.Clip(Hero, "creep");
           AnimationClip Blink = Animation.Clip(Hero, "blink");
           AnimationClip High = Animation.Clip(Hero, "high");
           AnimationClip Cat = Animation.Clip(Other, "walk");
@@ -396,11 +385,11 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
     {
         TestAseprite Body() => new TestAseprite(8, 8).Layer("body").Layer("head").Layer("points", type: 1).Layer("head", level: 1);
         TestAseprite.Cel Point(int y) => TestAseprite.Cel.Of(3, 1, y, "1");
-        var walk = Enumerable.Range(0, 120).Aggregate(Body(), (art, frame) => art.Frame(40, TestAseprite.Cel.Of(0, frame % 8, 7, "1"), TestAseprite.Cel.Of(1, 1, 1, "1"), Point(1)));
+        var walk = Enumerable.Range(0, 30).Aggregate(Body(), (art, frame) => art.Frame(40, TestAseprite.Cel.Of(0, frame % 8, 7, "1"), TestAseprite.Cel.Of(1, 1, 1, "1"), Point(1)));
         var directory = DirectoryWith("hero.aseprite", walk
             .Frame(100, TestAseprite.Cel.Of(1, 1, 1, "2"), Point(1)).Frame(100, TestAseprite.Cel.Of(1, 1, 1, "4"), Point(1))
             .Frame(100, TestAseprite.Cel.Of(1, 1, 0, "1", "1", "1", "1", "1", "1", "1", "1"), Point(0))
-            .Tag("walk", 0, 29).Tag("creep", 30, 119).Tag("blink", 120, 121).Tag("high", 122, 122).Encode());
+            .Tag("walk", 0, 29).Tag("blink", 30, 31).Tag("high", 32, 32).Encode());
         Body().Frame(100, TestAseprite.Cel.Of(0, 0, 0, "1"), Point(0)).Tag("walk", 0, 0).Write(directory, "other.aseprite");
         return directory;
     }

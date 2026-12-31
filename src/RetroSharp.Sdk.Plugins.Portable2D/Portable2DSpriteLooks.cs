@@ -36,6 +36,9 @@ internal sealed class Portable2DSpriteLooks
         Added = [.. all.Skip(frames.Length).Select(look => (look.Frame, look.Worn.Where(variant => !variants[variant].Initial).ToArray()))];
     }
 
+    /// <summary>How many frames the sprite has.</summary>
+    public int Count => all.Length;
+
     /// <summary>The frames after those of the file and of the pairs: the one of those each is, and the variants it wears instead of the initial ones.</summary>
     public IReadOnlyList<(int Frame, int[] Worn)> Added { get; }
 

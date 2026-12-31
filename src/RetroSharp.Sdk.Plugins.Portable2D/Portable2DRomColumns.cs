@@ -48,6 +48,22 @@ internal sealed class Portable2DRomColumns(Action<string, byte[]> declareTable)
         return new Portable2DRead(lowRead.Statements + highRead.Statements, $"({type})((u16){highRead.Expression} * 256 + {lowRead.Expression})");
     }
 
+    // A word column with a row for each frame of a sprite, by the frame of a call: as Word reads it where a byte numbers them,
+    // and otherwise in tables of 256 rows, which the frame's high byte chooses among.
+    public Portable2DRead Frames(string name, int[] values, bool signed, string frame, string low, string high)
+    {
+        if (values.Length <= Portable2DSprites.ByteFrames || values.Distinct().Count() == 1)
+            return Word(name, values, signed, $"(u8){frame}", low, high, declare: true);
+        var pages = values.Chunk(Portable2DSprites.ByteFrames).ToArray();
+        var wide = values.Any(value => ((value >> 8) & 0xFF) != 0);
+        var branches = pages.Select((page, index) =>
+            (index == pages.Length - 1 ? "" : $"if ((u16){frame} < {Literal((index + 1) * Portable2DSprites.ByteFrames)}) ")
+            + $"{{ {low} = {Low($"{name}_{index}_", page, $"(u8){frame}").Value}; {(wide ? $"{high} = {High($"{name}_{index}_", page, $"(u8){frame}").Value}; " : "")}}}");
+        return new Portable2DRead(
+            $"u8 {low} = 0; {(wide ? $"u8 {high} = 0; " : "")}{string.Join(" else ", branches)} ",
+            $"({(signed ? "i16" : "u16")}){(wide ? $"((u16){high} * 256 + {low})" : low)}");
+    }
+
     // The low byte column of the word column name, which Word reads too, so a reader of the low bytes alone shares its table.
     public Portable2DRead Low(string name, int[] values, string index, string low = "low", bool declare = false) =>
         Byte($"{name}0", values.Select(value => value & 0xFF).ToArray(), index, low, declare);

@@ -266,8 +266,8 @@ public static partial class Portable2DPlugin
                 // draw shows. A game keeps it, passes it, compares it with == and chooses between two. A number names a frame
                 // of the file, counted from 0, as in frame = hurt ? 2 : Animation.Frame(Walk, tick), but a frame is no number:
                 // only a cast, such as (u8)frame, gives one, and what it gives for a frame of Animation.Over or Sprite.Variant
-                // is the build's own.
-                [opaque] enum SpriteFrame { }
+                // is the build's own. It takes a byte, or two in a program with a sprite of more than 256 frames.
+                [opaque] enum SpriteFrame { __rs_none = __rs_no_frame }
 
                 // The frame of two animations played together, from the document that the game analyzer adds.
                 [extension] SpriteFrame __rs_animation_Over(AnimationClip over, i16 overTick, AnimationClip under, i16 tick) { return 0; }
@@ -560,13 +560,13 @@ public static partial class Portable2DPlugin
             new SdkPluginOperationDescriptor(SpriteDrawTransformedOperationId, SdkPluginReturnKind.Void, 6, SdkPluginOperationCallKind.Statement,
                 [new(0, SdkPluginOperandRole.AssetRef, SpriteAssetResourceId), new(6, SdkPluginOperandRole.ConstPaletteSlot)], [],
                 new SdkPluginOperationEffect(new SdkPluginRequirementEffect(SdkPluginRequirementEffectKind.FrameLocal, [new("spriteId", SpriteAssetResourceId)]))),
-            new SdkPluginOperationDescriptor(AnimationFrameOperationId, SdkPluginReturnKind.U8, 1, SdkPluginOperationCallKind.Value,
+            new SdkPluginOperationDescriptor(AnimationFrameOperationId, SdkPluginReturnKind.Unsigned, 1, SdkPluginOperationCallKind.Value,
                 [new(0, SdkPluginOperandRole.AssetRef, AnimationClipResourceId)], [AnimationFrameCapabilityId],
                 new SdkPluginOperationEffect(new SdkPluginRequirementEffect(SdkPluginRequirementEffectKind.ImmutableAffinity, [new("name", AnimationClipResourceId)]))),
             new SdkPluginOperationDescriptor(AnimationAdvanceOperationId, SdkPluginReturnKind.U8, 1, SdkPluginOperationCallKind.Value,
                 [new(0, SdkPluginOperandRole.AssetRef, AnimationClipResourceId)], [AnimationAdvanceCapabilityId],
                 new SdkPluginOperationEffect(new SdkPluginRequirementEffect(SdkPluginRequirementEffectKind.ImmutableAffinity, [new("name", AnimationClipResourceId)]))),
-            new SdkPluginOperationDescriptor(AnimationPoseOperationId, SdkPluginReturnKind.U8, 1, SdkPluginOperationCallKind.Value,
+            new SdkPluginOperationDescriptor(AnimationPoseOperationId, SdkPluginReturnKind.Unsigned, 1, SdkPluginOperationCallKind.Value,
                 [new(0, SdkPluginOperandRole.AssetRef, AnimationClipResourceId)], [AnimationPoseCapabilityId],
                 new SdkPluginOperationEffect(new SdkPluginRequirementEffect(SdkPluginRequirementEffectKind.ImmutableAffinity, [new("name", AnimationClipResourceId)]))),
             new SdkPluginOperationDescriptor(WorldBeginActivateOperationId, SdkPluginReturnKind.Void, 0, SdkPluginOperationCallKind.Statement,

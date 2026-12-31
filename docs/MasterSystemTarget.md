@@ -704,7 +704,7 @@ draws three faces and answers its functional scenario like Game Boy and NES.
 ## Actors and Animation Clips
 
 A clip is compile-time data: the frames of its tag, each for its duration in
-ticks. Its frame indices and total length must fit in a byte. `Animation.Frame(clip, tick)` is a
+ticks. Its total length must fit in a byte. `Animation.Frame(clip, tick)` is a
 constant for a constant tick; otherwise the shared Z80-family lookup
 (`Z80FamilySpriteAnimation`, ADR 0004) wraps the tick in A by subtracting the
 clip's length until it is shorter, then compares it against each frame's start,

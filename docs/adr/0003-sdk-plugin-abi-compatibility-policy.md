@@ -694,6 +694,12 @@ and `0.5.0.0`; the nominal ABI stays `sdk-plugin-static-v2`.
 durations of an animation, which now come from its Aseprite file. No release was tagged since #2623,
 so this shares `0.5.0-preview.1` and `0.5.0.0`; the nominal ABI stays `sdk-plugin-static-v2`.
 
+*Update (2026-12-31, #442):* `SdkPluginReturnKind` gains `Unsigned`, a byte or a word as the
+operation's extern declares `u8` or `u16`: the frame of a sprite, whose enum takes the width the
+program's sprites need. Only an operation its library's emitter lowers may return it. No release was
+tagged since #2623, so this shares `0.5.0-preview.1` and `0.5.0.0`; the nominal ABI stays
+`sdk-plugin-static-v2`.
+
 Production implementation in #946 fixed `ContractVersion=0.1.0-preview.1`
 independently of the CLI version and used `AssemblyVersion=0.1.0.0` (since #1438,
 `0.2.0-preview.1` and `0.2.0.0`; since #1442, #1445, #1444 and #1502, `0.3.0-preview.1` and `0.3.0.0`; since #2448, `0.4.0-preview.1` and `0.4.0.0`;

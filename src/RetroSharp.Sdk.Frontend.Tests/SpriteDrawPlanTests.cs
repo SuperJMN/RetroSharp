@@ -25,7 +25,7 @@ public sealed class SpriteDrawPlanTests
         var variable = new SdkByteExpression.Variable(new SdkStorageLocation.Local("flip"));
         IReadOnlyList<SpriteTransform> Flips(SdkByteExpression? flipX, SdkByteExpression? flipY, SpriteTransform staticTransform = SpriteTransform.None) =>
             SpriteDrawPlan.Flips(new SpriteDraw(
-                "hero", new SdkWordExpression.Constant(0), new SdkWordExpression.Constant(0), new SdkByteExpression.Constant(0),
+                "hero", new SdkWordExpression.Constant(0), new SdkWordExpression.Constant(0), new SdkWordExpression.Constant(0),
                 flipX, 0, staticTransform, flipY));
 
         Assert.Equal([SpriteTransform.None], Flips(null, null));

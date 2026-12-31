@@ -12,6 +12,7 @@ public static class SdkPluginAdapter
         SdkPluginReturnKind.Bool => TargetIntrinsicReturnKind.Bool,
         SdkPluginReturnKind.U8 => TargetIntrinsicReturnKind.U8,
         SdkPluginReturnKind.I16 => TargetIntrinsicReturnKind.I16,
+        SdkPluginReturnKind.Unsigned => TargetIntrinsicReturnKind.Unsigned,
         _ => throw new InternalCompilerError($"Unsupported SDK plugin return kind '{returnKind}'."),
     };
 

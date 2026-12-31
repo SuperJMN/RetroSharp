@@ -7,8 +7,10 @@ using static RetroSharp.NES.Lowering.NesLoweringMemory.Runtime;
 
 internal sealed partial class Portable2DNesSprites
 {
-    private sealed record FrameTable(
-        string Low, string High, string[] Pieces, string Counts, string Rows, Axis X, Axis Y);
+    // The lists of a sprite, in tables of 256 frames, which the high byte of a frame chooses among, and what they are relative to.
+    private sealed record FrameTables(FrameTable[] Pages, Axis X, Axis Y);
+
+    private sealed record FrameTable(string Low, string High, string[] Pieces, string Counts, string Rows);
 
     private readonly record struct Axis(int Origin, int Mask)
     {
@@ -20,33 +22,38 @@ internal sealed partial class Portable2DNesSprites
         }
     }
 
-    private readonly Dictionary<NesCompiledSpriteAsset, FrameTable> frameTables = [];
+    private readonly Dictionary<NesCompiledSpriteAsset, FrameTables> frameTables = [];
 
     // Keep offsets unsigned relative to the first occupied column and row. The validated offsets span at most
     // a byte, even when only the mirrored orientation is drawable. Restore the cut's start row after testing
     // scanline zero, just as ScanlineZeroOffsets does for a constant frame.
-    private FrameTable RegisterFrames(NesCompiledSpriteAsset asset)
+    private FrameTables RegisterFrames(NesCompiledSpriteAsset asset)
     {
         if (frameTables.TryGetValue(asset, out var table))
         {
             return table;
         }
 
-        var frames = asset.Frames.Take(256).ToArray();
+        var frames = asset.Frames;
         var x = Axis.Covering(frames.SelectMany(f => f.Pieces.Select(p => p.XOffset)));
         var y = Axis.Covering(frames.SelectMany(f => f.Pieces.Select(p => p.YOffset - f.StartRow)));
-        var pieces = frames.Select(frame => RegisterSpriteByteTable([.. frame.Pieces.SelectMany(piece => new byte[]
-        {
-            (byte)(piece.YOffset - frame.StartRow - y.Origin),
-            (byte)piece.TileOffset,
-            (byte)(OamFlipBits(piece.TileFlip) | piece.PaletteSlotOffset),
-            (byte)(piece.XOffset - x.Origin),
-        })])).ToArray();
-        table = new FrameTable(builder.CreateLabel("frame_low"), builder.CreateLabel("frame_high"), pieces,
-            RegisterSpriteByteTable([.. frames.Select(frame => (byte)frame.Pieces.Count)]),
-            RegisterSpriteByteTable([.. frames.Select(frame => (byte)frame.StartRow)]), x, y);
+        table = new FrameTables([.. frames.Chunk(NesCompiledSpriteAsset.ByteFrames).Select(Page)], x, y);
         frameTables.Add(asset, table);
         return table;
+
+        FrameTable Page(NesCompiledSpriteFrame[] frames)
+        {
+            var pieces = frames.Select(frame => RegisterSpriteByteTable([.. frame.Pieces.SelectMany(piece => new byte[]
+            {
+                (byte)(piece.YOffset - frame.StartRow - y.Origin),
+                (byte)piece.TileOffset,
+                (byte)(OamFlipBits(piece.TileFlip) | piece.PaletteSlotOffset),
+                (byte)(piece.XOffset - x.Origin),
+            })])).ToArray();
+            return new FrameTable(builder.CreateLabel("frame_low"), builder.CreateLabel("frame_high"), pieces,
+                RegisterSpriteByteTable([.. frames.Select(frame => (byte)frame.Pieces.Count)]),
+                RegisterSpriteByteTable([.. frames.Select(frame => (byte)frame.StartRow)]));
+        }
     }
 
     private void EmitListedFrame(SpriteDraw draw, NesCompiledSpriteAsset asset, int palette, int first, int slots)
@@ -56,30 +63,28 @@ internal sealed partial class Portable2DNesSprites
         EmitStageRuntimeDrawFlipMask(draw.FlipX, draw.FlipY);
         StageAxis(draw.X, Operands.X, SpriteXHigh, TransferLow, 0x40, table.X, asset.LogicalWidth, 0);
         StageAxis(draw.Y, Operands.Y, SpriteYHigh, TransferHigh, 0x80, table.Y, asset.LogicalHeight, BottomOverscanInset());
-        context.Expressions.EmitExpressionToA(draw.Frame);
-        context.Expressions.ReleaseIndexInX();
-        var done = EmitJumpIfFramePastLast(asset) ?? builder.CreateLabel("frame_done");
-        builder.TransferAToX();
-        if (patterns.BankPages(draw.SpriteId) is { } pages)
+        var pages = patterns.BankPages(draw.SpriteId);
+        string done;
+        if (table.Pages is [var only])
         {
-            builder.LdaAbsoluteX(RegisterSpriteByteTable(pages));
-            builder.StoreAAbsolute(NesLoweringMemory.Banking.Mmc3R0Shadow);
+            context.Expressions.EmitExpressionToA(draw.Frame.LowByte);
+            context.Expressions.ReleaseIndexInX();
+            done = EmitJumpIfFramePastLast(asset) ?? builder.CreateLabel("frame_done");
+            builder.TransferAToX();
+            StageList(only, pages);
+        }
+        else
+        {
+            done = builder.CreateLabel("frame_done");
+            StagePagedList();
         }
 
-        builder.LdaAbsoluteX(table.Counts);
-        builder.JumpIf(0xF0, done);
-        builder.StoreAZeroPage(ByteScratch);
-        builder.StoreAAbsolute(Operands.RowYHigh);
-        builder.LdaAbsoluteX(table.Low);
-        builder.StoreAZeroPage(IndexScratch);
-        builder.LdaAbsoluteX(table.High);
-        builder.StoreAZeroPage(ExpressionScratch);
         if (bandIndexedByY)
         {
             builder.StoreYAbsolute(Operands.Frame);
         }
 
-        EmitListedY(table);
+        EmitListedY(table.Pages is [var one] ? one.Rows : null);
         // The list and the shadow have the same byte order. Y indexes both and X counts pieces.
         // In a counted loop Y starts at the pass's band, so subtract it from the list pointer first.
         if (bandIndexedByY)
@@ -123,6 +128,59 @@ internal sealed partial class Portable2DNesSprites
         }
 
         builder.Label(done);
+
+        // X = the frame in its table: stages its tiles' bank, its pieces and their count, or ends the draw without any.
+        void StageList(FrameTable page, byte[]? banks)
+        {
+            if (banks is not null)
+            {
+                builder.LdaAbsoluteX(RegisterSpriteByteTable(banks));
+                builder.StoreAAbsolute(NesLoweringMemory.Banking.Mmc3R0Shadow);
+            }
+
+            builder.LdaAbsoluteX(page.Counts);
+            builder.JumpIf(0xF0, done);
+            builder.StoreAZeroPage(ByteScratch);
+            builder.StoreAAbsolute(Operands.RowYHigh);
+            builder.LdaAbsoluteX(page.Low);
+            builder.StoreAZeroPage(IndexScratch);
+            builder.LdaAbsoluteX(page.High);
+            builder.StoreAZeroPage(ExpressionScratch);
+        }
+
+        // The high byte of the frame chooses its tables, and X is left with the row the frame is cut from.
+        void StagePagedList()
+        {
+            context.Expressions.EmitWordExpressionToA(draw.Frame, highByte: true);
+            builder.StoreAAbsolute(Operands.Frame);
+            context.Expressions.EmitWordExpressionToA(draw.Frame, highByte: false);
+            context.Expressions.ReleaseIndexInX();
+            builder.TransferAToX();
+            builder.LoadAAbsolute(Operands.Frame);
+            var staged = builder.CreateLabel("frame_staged");
+            foreach (var (index, page) in table.Pages.Index())
+            {
+                var next = index == table.Pages.Length - 1 ? done : builder.CreateLabel("frame_next_table");
+                builder.CompareImmediate(index);
+                builder.JumpIf(0xD0, next); // BNE
+                if (page.Pieces.Length < NesCompiledSpriteAsset.ByteFrames)
+                {
+                    builder.CompareXImmediate(page.Pieces.Length);
+                    builder.JumpIf(0xB0, done); // BCS
+                }
+
+                StageList(page, pages is null ? null : [.. pages.Skip(index * NesCompiledSpriteAsset.ByteFrames).Take(NesCompiledSpriteAsset.ByteFrames)]);
+                builder.LdaAbsoluteX(page.Rows);
+                builder.TransferAToX();
+                if (next != done)
+                {
+                    builder.JumpAbsolute(staged);
+                    builder.Label(next);
+                }
+            }
+
+            builder.Label(staged);
+        }
     }
 
     private void EmitPieceLoop(ushort oam, int palette, bool clip)
@@ -217,8 +275,9 @@ internal sealed partial class Portable2DNesSprites
     }
 
     // If any uncut row hits physical line zero, move the whole frame down one. Otherwise subtract one for
-    // OAM. The actual cut then moves the frame down by StartRow, or up when vertically mirrored.
-    private void EmitListedY(FrameTable table)
+    // OAM. The actual cut then moves the frame down by StartRow, or up when vertically mirrored: the entry X of rows, or X
+    // itself without them.
+    private void EmitListedY(string? rows)
     {
         var scan = builder.CreateLabel("row_scan");
         var next = builder.CreateLabel("row_next");
@@ -258,17 +317,38 @@ internal sealed partial class Portable2DNesSprites
         var done = builder.CreateLabel("cut_done");
         builder.LoadAZeroPage(TransferHigh);
         builder.BranchRelative(0xF0, normal);
-        builder.LoadAAbsolute(Operands.Y);
-        builder.SetCarry();
-        builder.SubtractAbsoluteX(table.Rows);
+        if (rows is not null)
+        {
+            builder.LoadAAbsolute(Operands.Y);
+            builder.SetCarry();
+            builder.SubtractAbsoluteX(rows);
+        }
+        else
+        {
+            builder.TransferXToA();
+            builder.XorImmediate(0xFF);
+            builder.SetCarry();
+            builder.AddAbsolute(Operands.Y);
+        }
+
         builder.StoreAAbsolute(Operands.Y);
         builder.LoadAAbsolute(SpriteYHigh);
         builder.SubtractImmediate(0);
         builder.JumpAbsolute(done);
         builder.Label(normal);
-        builder.LoadAAbsolute(Operands.Y);
-        builder.ClearCarry();
-        builder.AddAbsoluteX(table.Rows);
+        if (rows is not null)
+        {
+            builder.LoadAAbsolute(Operands.Y);
+            builder.ClearCarry();
+            builder.AddAbsoluteX(rows);
+        }
+        else
+        {
+            builder.TransferXToA();
+            builder.ClearCarry();
+            builder.AddAbsolute(Operands.Y);
+        }
+
         builder.StoreAAbsolute(Operands.Y);
         builder.LoadAAbsolute(SpriteYHigh);
         builder.AddImmediate(0);

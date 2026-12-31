@@ -55,13 +55,15 @@ public enum TargetIntrinsicOperation
     ReadBankByte,
 }
 
-// The language type of an intrinsic's result. A U8 result is a byte the target widens as it widens any u8.
+// The language type of an intrinsic's result. A U8 result is a byte the target widens as it widens any u8, and an Unsigned
+// one a byte or a word, as its extern declares it u8 or u16.
 public enum TargetIntrinsicReturnKind
 {
     Void,
     Bool,
     U8,
     I16,
+    Unsigned,
 }
 
 public enum TargetIntrinsicOperandRole

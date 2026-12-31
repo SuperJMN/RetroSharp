@@ -542,7 +542,8 @@ Constant arrays and data tables live in flat ROM. A `bank_read` offset
 can span all 65,536 bytes of a table. Portable2D's `Animation.Clip`,
 `Animation.Frame`, `Animation.Pose` and `Animation.Advance` work without a display. Constant ticks fold at compile time. For a byte
 counter, `Advance` compares and increments or resets the tick. `Frame` and
-`Pose` each use a 256-byte table for each clip queried at run time.
+`Pose` each use a 256-byte table for each clip queried at run time, and a second
+one for the high byte when the clip shows a frame past 255.
 
 ## Cartridge layout
 

@@ -17,6 +17,60 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
 {
     internal override ITargetUnderTest Target => GameBoyUnderTest.Instance;
 
+    // Two paged sprites take turns to load their frames, which the NES does not do.
+    [Fact]
+    public void A_paged_sprite_of_300_frames_shows_those_past_255_beside_another_paged_one() =>
+        AssertShowsBeside(drawings: 300, moves: false, foeFrames: 70);
+
+    // 32x32 drawings load over several frames, and the game asks for others meanwhile, the one that the load overwrites too.
+    [Fact]
+    public void A_paged_sprite_of_300_frames_that_changes_its_drawing_as_another_loads_shows_whole_ones_and_the_last_it_asks_for()
+    {
+        var directory = Directory.CreateTempSubdirectory("retrosharp-wide-busy").FullName;
+        string[] Drawing(int number)
+        {
+            string[] Row(int cell) => [.. NumberedDrawing(number + cell).Zip(NumberedDrawing(number + cell + 1), (left, right) => left + right)];
+            return [.. Row(0), .. Row(2)];
+        }
+
+        Enumerable.Range(0, 300)
+            .Aggregate(new TestAseprite(32, 32).Layer("only"), (art, frame) => art.Frame(34, TestAseprite.Cel.Of(0, 0, 0, Drawing(frame % 80 * 4))))
+            .Tag("late", 290, 299).Write(directory, "hero.aseprite");
+        var build = Target.Build(
+            """
+            import RetroSharp.Portable2D;
+            SpriteAsset Hero = Sprite.Asset("hero.aseprite", 1);
+            AnimationClip Late = Animation.Clip(Hero, "late");
+            void Main() {
+                Video.Init();
+                u8 at = 0;
+                while (true) { Video.WaitVBlank(); Sprite.Draw(Hero, 40, 48, Animation.Pose(Late, at)); }
+            }
+            """,
+            directory);
+        Assert.Equal("paged", Assert.Single(build.ReportSections.Sprites().Assets).Residency);
+        var run = Target.Run(build);
+        var frames = 20;
+        run.RunFrames(frames);
+        string Shown(int at, int later)
+        {
+            run.SetByteAt(run.Variables["at"].Address, at);
+            run.RunFrames(frames += later);
+            return string.Join(' ', Picture(run).OrderBy(pixel => pixel.Key));
+        }
+
+        string[] whole = [.. Enumerable.Range(0, 3).Select(at => Shown(at, 20))];
+        Assert.Equal(3, whole.Distinct().Count());
+        Assert.All(whole, picture => Assert.NotEmpty(picture));
+
+        var asks = new Random(442);
+        for (var round = 0; round < 60; round++)
+        {
+            Assert.All(Enumerable.Range(0, 5).Select(_ => Shown(asks.Next(3), 1)).ToArray(), picture => Assert.Contains(picture, whole));
+            Assert.Equal(whole[round % 3], Shown(round % 3, 12));
+        }
+    }
+
     [Fact]
     public void Sprite_draw_skipped_in_a_frame_does_not_republish_its_previous_slots()
     {
@@ -334,7 +388,7 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
         Assert.Equal("PlayerRun", draw.SpriteId);
         Assert.Equal(new SdkWordExpression.Constant(72), draw.X);
         Assert.Equal(WordLocal("y"), draw.Y);
-        Assert.Equal(Local("frame"), draw.Frame);
+        Assert.Equal(SdkWordExpression.ZeroExtended(Local("frame")), draw.Frame);
         Assert.Equal(Local("flipX"), draw.FlipX);
         Assert.Equal(1, draw.PaletteSlot);
         Assert.Equal(SpriteTransform.None, draw.StaticTransform);
@@ -359,7 +413,7 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
         Assert.Equal("PlayerRun", draw.SpriteId);
         Assert.Equal(new SdkWordExpression.Constant(72), draw.X);
         Assert.Equal(WordLocal("y"), draw.Y);
-        Assert.Equal(Local("frame"), draw.Frame);
+        Assert.Equal(SdkWordExpression.ZeroExtended(Local("frame")), draw.Frame);
         Assert.Equal(Local("flipX"), draw.FlipX);
         Assert.Equal(1, draw.PaletteSlot);
     }

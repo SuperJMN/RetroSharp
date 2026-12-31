@@ -444,7 +444,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         return new(sheet.Name, sheet.SourcePath, sheet.Frames.Count, count, pieces) { First = pieces[0].Tile, Block = sheet.Frames.Count * count };
     }
 
-    private readonly Dictionary<(string Clip, SdkSpriteOperations.Kind Kind), CompilerGeneratedRomTable> tables = [];
+    private readonly Dictionary<(string Clip, SdkSpriteOperations.Kind Kind, bool High), CompilerGeneratedRomTable> tables = [];
 
     public override bool TryEmitValueCall(FunctionCall call, M68kOperands operands)
     {
@@ -505,7 +505,11 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         var clip = SpriteAnimationClip.For(clips, value);
         bool advance = value.Advances;
         if (operands.Constant(1) is int tick)
-            rom.Word(0x7000 | (byte)(advance ? clip.NextTick(tick) : clip.FrameAtTick(tick)));
+        {
+            var known = advance ? clip.NextTick(tick) : clip.FrameAtTick(tick);
+            if (value.Word) rom.Instruction(0x303C, known); // MOVE.W #n,D0
+            else rom.Word(0x7000 | (byte)known);
+        }
         else if (advance)
         {
             operands.Byte(1, 0);
@@ -520,11 +524,26 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         }
         else
         {
-            if (!tables.TryGetValue((value.Asset, value.Kind), out var table))
-                tables[(value.Asset, value.Kind)] = table = new($"$lookup{tables.Count}", [.. Enumerable.Range(0, 256).Select(i => (byte)clip.FrameAtTick(i))]);
-            operands.Lookup(1, table);
+            // A lookup leaves a byte in a clear word, so the high one is read only where a frame has it.
+            if (clip.FrameIndices.Any(frame => frame > byte.MaxValue))
+            {
+                operands.Lookup(1, Table(high: true));
+                rom.Word(0xE148); // LSL.W #8,D0
+                rom.Word(0x3200); // MOVE.W D0,D1
+                operands.Lookup(1, Table(high: false));
+                rom.Word(0x8041); // OR.W D1,D0
+            }
+            else operands.Lookup(1, Table(high: false));
         }
         return true;
+
+        CompilerGeneratedRomTable Table(bool high)
+        {
+            var key = (value.Asset, value.Kind, high);
+            if (!tables.TryGetValue(key, out var table))
+                tables[key] = table = new($"$lookup{tables.Count}", [.. Enumerable.Range(0, 256).Select(i => (byte)(clip.FrameAtTick(i) >> (high ? 8 : 0)))]);
+            return table;
+        }
     }
 
     public override void EnterForBody(ForSyntax loop) => reader.EnterLoop(loop);

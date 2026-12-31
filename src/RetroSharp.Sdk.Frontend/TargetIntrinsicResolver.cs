@@ -7,7 +7,8 @@ using RetroSharp.Parser;
 using RetroSharp.Sdk.CompilerModel;
 using RetroSharp.Sdk.Plugin;
 
-public sealed record TargetIntrinsicRuntimeOperand(int Slot, ExpressionSyntax Expression);
+/// <param name="IsWord">Whether the extern's parameter takes 16 bits.</param>
+public sealed record TargetIntrinsicRuntimeOperand(int Slot, ExpressionSyntax Expression, bool IsWord);
 
 public sealed record TargetIntrinsicCompileTimeValue(
     int Slot,
@@ -145,12 +146,12 @@ public static class TargetIntrinsicResolver
             return false;
         }
 
-        var expectedReturnType = SourceReturnType(descriptor.ReturnKind);
-        if (!string.Equals(function.Type, expectedReturnType, StringComparison.Ordinal))
+        var returnTypes = SourceReturnTypes(descriptor.ReturnKind);
+        if (!returnTypes.Contains(function.Type, StringComparer.Ordinal))
         {
             rejection = Diagnostics.At(
                 function.Span, DiagnosticCodes.ExternIntrinsicDeclaration,
-                $"Extern intrinsic '{name}' declares return type '{function.Type}', but intrinsic '{descriptor.IntrinsicId}' returns '{expectedReturnType}'.");
+                $"Extern intrinsic '{name}' declares return type '{function.Type}', but intrinsic '{descriptor.IntrinsicId}' returns '{string.Join("' or '", returnTypes)}'.");
             descriptor = null;
             return false;
         }
@@ -260,7 +261,7 @@ public static class TargetIntrinsicResolver
             }
             else
             {
-                runtimeOperands.Add(new TargetIntrinsicRuntimeOperand(slot, args[slot]));
+                runtimeOperands.Add(new TargetIntrinsicRuntimeOperand(slot, args[slot], LocalStorageTypes.IsWordBackedType(function.Parameters[slot].Type)));
             }
         }
 
@@ -346,14 +347,15 @@ public static class TargetIntrinsicResolver
         }
     }
 
-    private static string SourceReturnType(TargetIntrinsicReturnKind returnKind)
+    private static string[] SourceReturnTypes(TargetIntrinsicReturnKind returnKind)
     {
         return returnKind switch
         {
-            TargetIntrinsicReturnKind.Void => "void",
-            TargetIntrinsicReturnKind.Bool => "bool",
-            TargetIntrinsicReturnKind.U8 => "u8",
-            TargetIntrinsicReturnKind.I16 => "i16",
+            TargetIntrinsicReturnKind.Void => ["void"],
+            TargetIntrinsicReturnKind.Bool => ["bool"],
+            TargetIntrinsicReturnKind.U8 => ["u8"],
+            TargetIntrinsicReturnKind.I16 => ["i16"],
+            TargetIntrinsicReturnKind.Unsigned => ["u8", "u16"],
             _ => throw new InternalCompilerError($"Unsupported target intrinsic return kind '{returnKind}'."),
         };
     }

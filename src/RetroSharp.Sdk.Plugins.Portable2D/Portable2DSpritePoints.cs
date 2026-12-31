@@ -37,7 +37,7 @@ internal static class Portable2DSpritePoints
 
             void Axis(string axis, int[] places, string flip, int size)
             {
-                var place = columns.Word($"__rs_point_{index}_{axis}", places[..Math.Min(places.Length, Portable2DSprites.MostFrames)], signed: true, "(u8)frame", $"{axis}0", $"{axis}1", declare: true);
+                var place = columns.Frames($"__rs_point_{index}_{axis}", places, signed: true, "frame", $"{axis}0", $"{axis}1");
                 body.AppendLine($"        {place.Statements}if ({flip}) {{ point.{axis} = {size - 1} - {place.Expression}; }} else {{ point.{axis} = {place.Expression}; }}");
             }
         }

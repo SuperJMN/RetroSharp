@@ -15,7 +15,7 @@ Declaring and drawing sprites, animating them, and the effects of a sprite or of
 | `Sprite.DrawWorld(asset, worldX, worldY, frame[, flipX[, paletteSlot[, effect]]])` | Project a full-word world position against the published camera before drawing, both in the active scene's pixels in any activated scene; offscreen pieces are clipped without coordinate wrap, as `Sprite.Draw` clips a 16-bit screen position. |
 | `Sprite.DrawTransformed(asset, x, y, frame, flipX, flipY[, paletteSlot[, effect]])` | Draw with horizontal and vertical transforms. `effect` (default `Effect.None`) is the sprite effect of all three draws ([Sprite effects](#sprite-effects)). |
 | `Sprite.Point(asset, "name", frame[, flipX[, flipY]])` | The place of a point of the sprite's Aseprite file in that frame, with those flips ([Points of the art](#points-of-the-art)): a `SpritePoint`, whose `i16` fields `x` and `y` count from the corner `Sprite.Draw` places. The name is a constant string. |
-| `Animation.Frame(clip, tick)` | Resolve a clip frame, a [`SpriteFrame`](#the-frame-of-a-sprite), for the supplied tick. A looping clip wraps around its total duration; a one-pass clip shows its held frame from its end on. Constant ticks fold. On Mega Drive, a clip queried at run time uses one 256-byte table indexed by the byte counter. |
+| `Animation.Frame(clip, tick)` | Resolve a clip frame, a [`SpriteFrame`](#the-frame-of-a-sprite), for the supplied tick. A looping clip wraps around its total duration; a one-pass clip shows its held frame from its end on. Constant ticks fold. On Mega Drive, a clip queried at run time uses one 256-byte table indexed by the byte counter, or two when it shows a frame past 255. |
 | `Animation.Over(over, overTick, under, tick)` | The frame, a `SpriteFrame`, of two animations of a sprite played together, each at its own tick: `over` moves the parts of the character it draws and `under` the rest ([Animations by parts](#animations-by-parts)). |
 | `Sprite.Variant(asset, "sword/long", frame)` | The same frame, a `SpriteFrame`, with another variant of one part of the character, such as the sword it holds ([Variants of a part](#variants-of-a-part)). The name is a constant string. |
 | `Animation.Pose(clip, index)` | The frame of the drawing at position `index` of the clip, a `SpriteFrame`, counted from 0 ([Drawings picked by a number](#drawings-picked-by-a-number)). A constant position folds, and one past the last is rejected, saying how many the clip has. One computed at run time is read as a byte, as a tick is, and past the last `Sprite.Draw` shows nothing. |
@@ -76,8 +76,8 @@ Sprite.Draw(Hero, x, y, frame, facingLeft);
 A number names a frame of the file, counted from 0, with no cast: `frame = 2`,
 `Sprite.Draw(Hero, x, y, 0)`, `frame = hurt ? 2 : Animation.Frame(HeroWalk, tick)`
 or a `u8` the game counts itself. The number must fit the type as in any other
-assignment: 300, or an `i16` that no check bounds, is an error at that place, in
-a draw too.
+assignment: 300 where a frame takes one byte, or an `i16` that no check bounds, is
+an error at that place, in a draw too.
 
 A frame is no number, so `frame + 1`, `frame < 4` and `u8 n = frame;` are errors:
 which frame comes next is the animation's to say, and what the build numbers a
@@ -85,9 +85,30 @@ frame of `Animation.Over` or `Sprite.Variant` is its own. Compare two frames wit
 a `u8` what the game counts: `Sprite.Draw(Coin, x, y, first + step)`. Where the
 number itself is wanted, a cast says so: `(u8)frame`.
 
-A frame takes one byte. The type is an `[opaque]` enum of the language
-(see "Structs, enums, and memory layout" in the language reference), which costs
-nothing over that byte.
+The type is an `[opaque]` enum of the language (see "Structs, enums, and memory
+layout" in the language reference), which costs nothing over its number. A frame
+takes one byte in a program whose sprites have 256 frames at most, those that
+[`Animation.Over`](#animations-by-parts) and [`Sprite.Variant`](#variants-of-a-part)
+add included. The limit is 255 in a program that computes at run time the number it
+gives `Animation.Pose`, which keeps one for a drawing the tag does not have.
+
+**A larger sprite** needs no other call and no change in its art, and the build
+gives a frame two bytes in the whole program:
+
+- Every `SpriteFrame` variable, field and array element takes two bytes, and
+  passing, comparing or drawing one handles both. In a game that draws one walk the
+  program grows by 19 bytes on the Game Boy and 128 on the NES.
+- The tables that hold the larger sprite's frame numbers, those of `Sprite.Variant`
+  and `Animation.Over`, have two bytes for each entry. A sprite of 256 frames or
+  fewer beside it keeps tables of one.
+- The Game Boy keeps eight bytes of RAM, not four, for each sprite it loads frame by
+  frame.
+
+Declare such a sprite at top level: one declared inside a function does not count
+for the width, and a draw that names its frame 256 or a later one with a number is
+an error that says so. A sprite has 16384 frames at most, and long before that its
+tiles fill a cartridge, or the video memory of a console that keeps them all there,
+which is an error that says so.
 
 ### Sprites from Aseprite files
 
@@ -244,14 +265,13 @@ such as `points/arm/hand`, go with that part.
 
 **Cost.** The build draws every combination of the two animations: a blink of 2
 drawings over a walk of 4 makes 8 frames more, which take tiles as any frame does
-where they differ, and a sprite has 256 frames at most, combinations included.
-Prefer a few short animations over others: when they do not fit, the error says
-how many frames each pair takes. At run time a call costs the two animations, a
-lookup and an addition. Name both clips in the call: one chosen while the game
-runs may be any animation of the sprite, so the build draws them all. It must
-name a tag of the same sprite as the other: with one of another sprite, the call
-gives frame 0. A game that
-does not call `Animation.Over` pays nothing for its parts.
+where they differ. Prefer a few short animations over others: past 256 frames,
+combinations included, [a frame takes two bytes](#the-frame-of-a-sprite). At run
+time a call costs the two animations, a lookup and an addition. Name both clips in
+the call: one chosen while the game runs may be any animation of the sprite, so
+the build draws them all. It must name a tag of the same sprite as the other: with
+one of another sprite, the call gives frame 0. A game that does not call
+`Animation.Over` pays nothing for its parts.
 
 **Mega Drive draws the parts apart.** Its sprites are large and it shares no
 tiles between frames, so storing every combination whole would repeat the
@@ -325,14 +345,14 @@ run time is an error: choose between two calls.
 
 **Cost.** Each variant the game names adds a frame for each frame, combinations
 of `Animation.Over` included, in which the character looks different or a point
-of the part moves, and with variants in two parts, one for each pair of them. A
-sprite has 256 frames at most; past them the error says how many each variant
-takes. Tiles are stored where they differ, as in any frame, and Mega Drive draws
-the parts apart ([Animations by parts](#animations-by-parts)).
-At run time a call is a lookup in a table of a byte for each frame, and a sprite
-chosen at run time is compared with each that has the variant. The next draw shows
-the new variant whole, never parts of two. A variant that no call names takes
-nothing.
+of the part moves, and with variants in two parts, one for each pair of them. Past
+256 frames [a frame takes two bytes](#the-frame-of-a-sprite). Tiles are stored
+where they differ, as in any frame, and Mega Drive draws the parts apart
+([Animations by parts](#animations-by-parts)).
+At run time a call is a lookup in a table of a byte for each frame, two in a sprite
+of more than 256, and a sprite chosen at run time is compared with each that has
+the variant. The next draw shows the new variant whole, never parts of two. A
+variant that no call names takes nothing.
 
 The build report's `spriteVariants` section lists, for each sprite, the variants
 the game puts on it with the `frames` that show each and the `tiles` that only
@@ -365,9 +385,8 @@ reports it at the call with each file's count. A tag the game only animates may
 differ.
 
 A number computed at run time is compared with the positions one by one, as
-`Animation.Frame` does with its ticks, and Mega Drive reads a 256-byte table for
-each clip. It needs a sprite of 255 frames at most, those of
-`Animation.Over` and `Sprite.Variant` included.
+`Animation.Frame` does with its ticks, and Mega Drive reads a table for each clip
+as `Animation.Frame` does.
 
 ### Hardware pieces
 

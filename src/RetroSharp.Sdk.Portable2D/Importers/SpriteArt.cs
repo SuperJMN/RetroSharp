@@ -48,7 +48,7 @@ public sealed class SpriteArt
                 targetName, platform, baseDirectory)))
             .ToArray();
         var sheets = sprites.ToDictionary(sprite => sprite.Sheet.Symbol, sprite => sprite.Sheet, StringComparer.Ordinal);
-        var clips = tags.ToDictionary(clip => clip.Key, clip => SpriteAnimationClip.From(clip.Value, sheets[clip.Value.Sprite.Symbol]), StringComparer.Ordinal);
+        var clips = tags.ToDictionary(clip => clip.Key, clip => SpriteAnimationClip.From(clip.Value, sheets[clip.Value.Sprite.Symbol]) with { NoFrame = setup.NoFrame }, StringComparer.Ordinal);
         return new SpriteArt(sprites, clips);
     }
 

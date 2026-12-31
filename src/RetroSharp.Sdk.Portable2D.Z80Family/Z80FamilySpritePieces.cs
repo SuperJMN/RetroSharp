@@ -71,6 +71,9 @@ public sealed class Z80FamilySpritePieces
     /// <summary>The bytes before the first piece of a frame that has pieces: the count and two bytes for each axis.</summary>
     public const int FrameHeaderBytes = 5;
 
+    // The frames one byte tells apart.
+    private const int ByteFrames = byte.MaxValue + 1;
+
     private readonly IZ80FamilySpritePiecePrimitives target;
     private readonly Z80FamilySpriteTable table;
     private readonly IReadOnlyDictionary<string, Z80FamilySprite> sprites;
@@ -266,13 +269,33 @@ public sealed class Z80FamilySpritePieces
     private void EmitFrameOf(SpriteDraw draw, Z80FamilySprite sprite)
     {
         var flips = SpriteDrawPlan.FlipExpressions(draw).ToArray();
-        if (draw.Frame is SdkByteExpression.Constant constant)
+        if (draw.Frame is SdkWordExpression.Constant constant)
         {
             EmitFlipBranch(flips, draw.StaticTransform, flip => Builder.LoadDe(FrameLabel(sprite, flip, constant.Value)));
             return;
         }
 
-        target.EmitByteExpressionToA(draw.Frame);
+        if (draw.Frame.IsWord(target.IsWordStorage))
+        {
+            var past = Builder.CreateLabel("sprite_frame_past");
+            EmitWideFrameToHl(Builder, target.EmitWordExpressionToA, draw.Frame, FrameCount(sprite), past);
+            if (flips.Length == 0)
+            {
+                Builder.LoadDe(FrameTableLabel(sprite, draw.StaticTransform));
+            }
+            else
+            {
+                Builder.PushHl();
+                EmitFlipBranch(flips, draw.StaticTransform, flip => Builder.LoadDe(FrameTableLabel(sprite, flip)));
+                Builder.PopHl();
+            }
+
+            Builder.Emit(0x29); // ADD HL,HL
+            EmitFrameTableRead(past);
+            return;
+        }
+
+        target.EmitByteExpressionToA(draw.Frame.LowByte);
         if (flips.Length == 0)
         {
             EmitFrameTableLookup(sprite, FrameTableLabel(sprite, draw.StaticTransform));
@@ -285,6 +308,22 @@ public sealed class Z80FamilySpritePieces
         Builder.LoadA(Layout.PieceX);
         EmitFrameTableLookup(sprite, table: null);
     }
+
+    /// <summary>HL = <paramref name="frame"/>, a word, or a jump to <paramref name="past"/> from a sprite's <paramref name="frames"/> on.</summary>
+    public static void EmitWideFrameToHl(IZ80FamilyCodeBuilder builder, Action<SdkWordExpression, bool> emitByteToA, SdkWordExpression frame, int frames, string past)
+    {
+        emitByteToA(frame, true);
+        builder.PushAf();
+        emitByteToA(frame, false);
+        builder.PopHl(); // H = the high byte
+        builder.LoadLFromA();
+        builder.SubtractAImmediate(frames & 0xFF);
+        builder.LoadAFromH();
+        builder.Emit(0xDE, (byte)(frames >> 8)); // SBC A,n
+        builder.JumpAbsolute(0xD2, past); // JP NC
+    }
+
+    private static int FrameCount(Z80FamilySprite sprite) => sprite.Frames[SpriteTransform.None].Count;
 
     // Emits one branch per runtime flip expression, invoking emitLeaf(flip) for each reachable orientation.
     private void EmitFlipBranch(IReadOnlyList<(SdkByteExpression Expression, SpriteTransform Bit)> expressions, SpriteTransform flip, Action<SpriteTransform> emitLeaf)
@@ -334,9 +373,12 @@ public sealed class Z80FamilySpritePieces
     private void EmitFrameTableLookup(Z80FamilySprite sprite, string? table)
     {
         var past = Builder.CreateLabel("sprite_frame_past");
-        var found = Builder.CreateLabel("sprite_frame_found");
-        Builder.CompareImmediate(sprite.Frames[SpriteTransform.None].Count);
-        Builder.JumpRelative(0x30, past); // JR NC
+        if (FrameCount(sprite) < ByteFrames)
+        {
+            Builder.CompareImmediate(FrameCount(sprite));
+            Builder.JumpRelative(0x30, past); // JR NC
+        }
+
         Builder.LoadLFromA();
         Builder.LoadHImmediate(0);
         Builder.Emit(0x29); // ADD HL,HL
@@ -345,6 +387,13 @@ public sealed class Z80FamilySpritePieces
             Builder.LoadDe(table);
         }
 
+        EmitFrameTableRead(past);
+    }
+
+    // HL = the entry's offset, DE = the frame table: DE = the frame's pieces, or, from past, the empty frame.
+    private void EmitFrameTableRead(string past)
+    {
+        var found = Builder.CreateLabel("sprite_frame_found");
         Builder.AddHlDe();
         Builder.LoadEFromHl();
         Builder.IncrementHl();

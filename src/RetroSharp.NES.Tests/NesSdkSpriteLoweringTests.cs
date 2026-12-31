@@ -15,6 +15,32 @@ public sealed class NesSdkSpriteLoweringTests : SdkSpriteLoweringTests
 {
     internal override ITargetUnderTest Target => NesUnderTest.Instance;
 
+    // The second table of the frames has 44 of 256 entries, and what follows them would show pieces that may be blank, so the
+    // test reads the table of hardware sprites.
+    [Fact]
+    public void A_frame_past_the_last_of_300_hides_every_hardware_sprite()
+    {
+        var directory = Directory.CreateTempSubdirectory("retrosharp-nes-past").FullName;
+        Enumerable.Range(0, 300)
+            .Aggregate(new TestAseprite(8, 16).Layer("only"), (art, _) => art.Frame(100, TestAseprite.Cel.Of(0, 0, 5, "1", "1", "1", "1", "1", "1", "1", "1")))
+            .Write(directory, "hero.aseprite");
+        var run = Target.Run(Target.Build(
+            """
+            import RetroSharp.Portable2D;
+            SpriteAsset Hero = Sprite.Asset("hero.aseprite");
+            void Main() { Video.Init(); u8 at = 0; while (true) { Video.WaitVBlank(); Sprite.Draw(Hero, 40, 48, (u16)(at + 299)); } }
+            """,
+            directory));
+        const int Shadow = 0x200, FirstHiddenLine = 0xEF;
+        int[] Shown() => [.. Enumerable.Range(0, 64).Where(sprite => run.ByteAt(Shadow + (sprite * 4)) < FirstHiddenLine)];
+
+        run.RunFrames(20);
+        Assert.Equal(0, Assert.Single(Shown()));
+        run.SetByteAt(run.Variables["at"].Address, 1);
+        run.RunFrames(25);
+        Assert.Empty(Shown());
+    }
+
     // The tiles of a frame's two palettes hold the same tones, so what one stores serves the other. The second frame's first
     // two pieces are the first frame's a pixel lower, but its cut keeps the first row: the first frame's other palette
     // already stores them there, and from the next row the third piece would be one more tile. The third frame only makes the

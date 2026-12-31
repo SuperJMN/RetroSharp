@@ -34,19 +34,22 @@ internal static class Portable2DAnimationsOver
         var body = new StringBuilder();
         foreach (var (index, (over, under)) in pairs.Index())
         {
-            string Frame(Clip clip, string tick) => $"(u8)Animation.Frame({clip.Symbol.GlobalName}, {tick})";
+            string Frame(Clip clip, string tick, string type = "u8") => $"({type})Animation.Frame({clip.Symbol.GlobalName}, {tick})";
             body.AppendLine($"    if (over == {over.Symbol.GlobalName} && under == {under.Symbol.GlobalName}) {{");
             if (Pair(over, under) is { } pair)
             {
-                // The number each frame on top adds to those of the animation below, as a byte adds it.
-                var row = columns.Byte(
-                    $"__rs_over_{index}", [.. Enumerable.Range(0, over.Tag.Count).Select(top => (firsts[pair] + (top * under.Tag.Count) - under.Tag.First) & 0xFF)],
-                    $"(u8)({Frame(over, "overTick")} - {over.Tag.First})", "row", declare: true);
-                body.AppendLine($"        {row.Statements}return (u8)({row.Expression} + {Frame(under, "tick")});");
+                // The number each frame on top adds to those of the animation below, as the bytes of a frame add it.
+                var rows = Enumerable.Range(0, over.Tag.Count).Select(top => firsts[pair] + (top * under.Tag.Count) - under.Tag.First).ToArray();
+                var type = sprites.FramesOf(over.Sprite, over.File) > Portable2DSprites.ByteFrames ? "u16" : "u8";
+                var top = $"(u8)({Frame(over, "overTick")} - {over.Tag.First & 0xFF})";
+                var row = type == "u16"
+                    ? columns.Word($"__rs_over_{index}", rows, signed: false, top, declare: true)
+                    : columns.Byte($"__rs_over_{index}", [.. rows.Select(row => row & 0xFF)], top, "row", declare: true);
+                body.AppendLine($"        {row.Statements}return ({type})({row.Expression} + {Frame(under, "tick", type)});");
             }
             else
             {
-                body.AppendLine($"        return {Frame(over, "overTick")};");
+                body.AppendLine($"        return Animation.Frame({over.Symbol.GlobalName}, overTick);");
             }
 
             body.AppendLine("    }");

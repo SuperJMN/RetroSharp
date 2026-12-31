@@ -171,6 +171,8 @@ internal sealed class Portable2DGameBoySprites(
 
     public void EmitWordExpressionToA(SdkWordExpression expression, bool highByte) => context.Expressions.EmitWordExpressionToA(expression, highByte);
 
+    public bool IsWordStorage(SdkStorageLocation location) => context.Expressions.IsWordStorage(location);
+
     public bool TrySourceConstant(ExpressionSyntax expression, out int value) => context.Expressions.TrySourceConstant(expression, out value);
 
     public void EmitSourceExpressionToA(ExpressionSyntax expression) => context.Expressions.EmitSourceExpressionToA(expression);
