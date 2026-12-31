@@ -5,7 +5,7 @@ interface IToy
     // Loses a point; answers whether it was the last one.
     bool Hit();
     // How it looks now: its frame of ToyArt, whether it faces left and whether a hit hides it.
-    u8 Frame();
+    SpriteFrame Frame();
     bool FacesLeft();
     bool Hidden();
 }
@@ -183,7 +183,7 @@ struct Mouse : IToy, IActor, IHitBox
     }
 
     // The key and the feet speed up with the state.
-    u8 Frame()
+    SpriteFrame Frame()
     {
         u8 shift = state switch { MouseState.WindUp => 1, MouseState.Dash => 2, _ => 3 };
         return (clock >> shift) & 3;
@@ -286,7 +286,7 @@ struct Drone : IToy, IActor, IHitBox
         return ahead > -Bombs.Aim && ahead < Bombs.Aim;
     }
 
-    u8 Frame() => Animation.Frame(Propeller, clock);
+    SpriteFrame Frame() => Animation.Frame(Propeller, clock);
     bool FacesLeft() => facingLeft;
     bool Hidden() => (flash & 2) != 0;
     // The game draws every toy from one place, which takes the sprites of one toy per slot.
@@ -424,7 +424,7 @@ struct Hopper : IToy, IActor, IHitBox
         Sfx.Play(BoingSfx);
     }
 
-    u8 Frame()
+    SpriteFrame Frame()
     {
         if (grounded) { return rest < 15 || rest > 41 ? 7 : 8; }
         return velocityY < 0 ? 9 : 8;
@@ -488,7 +488,7 @@ struct Popgun : IToy, IActor, IHitBox
         return ShotKind.Cork;
     }
 
-    u8 Frame() => steep ? 12 : reload > Cork.Reload - Cork.Recoil ? 11 : 10;
+    SpriteFrame Frame() => steep ? 12 : reload > Cork.Reload - Cork.Recoil ? 11 : 10;
     bool FacesLeft() => facingLeft;
     bool Hidden() => (flash & 2) != 0;
     // The game draws every toy from one place, which takes the sprites of one toy per slot.
