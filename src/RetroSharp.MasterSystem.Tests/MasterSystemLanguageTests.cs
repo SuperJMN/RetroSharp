@@ -8,7 +8,8 @@ using Xunit;
 // (cycles, the bytes of its loops) stays beside them. Not yet run here: FixedUnionTests and
 // ConstrainedGenericTests need the CPU work a build reports (CpuWorkUpper), which this backend does not
 // give; InPlaceOperandTests and KinematicControllerTests use SDK calls this target does not take
-// (a world that starts below the top row) or a fixture of their own.
+// (a world that starts below the top row) or a fixture of their own. The Game Gear builds through this backend
+// with another profile's constants, which these scenarios do not read, so no Game Gear class derives from them.
 
 public sealed class MutableUnionIndexTests
 {
@@ -144,11 +145,6 @@ public sealed class MasterSystemRuntimeIndexedArrayTests : RuntimeIndexedArrayTe
     internal override ITargetUnderTest Target => MasterSystemUnderTest.MasterSystem;
 }
 
-public sealed class GameGearRuntimeIndexedArrayTests : RuntimeIndexedArrayTests
-{
-    internal override ITargetUnderTest Target => MasterSystemUnderTest.GameGear;
-}
-
 public sealed class MasterSystemRuntimeIndexedFieldTests : RuntimeIndexedFieldTests
 {
     internal override ITargetUnderTest Target => MasterSystemUnderTest.MasterSystem;
@@ -172,11 +168,6 @@ public sealed class MasterSystemStaticInterfaceTests : StaticInterfaceTests
 public sealed class MasterSystemTrivialAccessorCostTests : TrivialAccessorCostTests
 {
     internal override ITargetUnderTest Target => MasterSystemUnderTest.MasterSystem;
-}
-
-public sealed class GameGearTrivialAccessorCostTests : TrivialAccessorCostTests
-{
-    internal override ITargetUnderTest Target => MasterSystemUnderTest.GameGear;
 }
 
 public sealed class MasterSystemWordAssignmentSelfReadTests : WordAssignmentSelfReadTests
@@ -369,11 +360,6 @@ public sealed class MasterSystemWordScratchArithmeticTests : WordScratchArithmet
     }
 }
 
-public sealed class GameGearWordScratchArithmeticTests : WordScratchArithmeticTests
-{
-    internal override ITargetUnderTest Target => MasterSystemUnderTest.GameGear;
-}
-
 public sealed class MasterSystemRefLocalTests : RefLocalTests
 {
     internal override ITargetUnderTest Target => MasterSystemUnderTest.MasterSystem;
@@ -384,29 +370,14 @@ public sealed class MasterSystemRefReturnTests : RefReturnTests
     internal override ITargetUnderTest Target => MasterSystemUnderTest.MasterSystem;
 }
 
-public sealed class GameGearRefReturnTests : RefReturnTests
-{
-    internal override ITargetUnderTest Target => MasterSystemUnderTest.GameGear;
-}
-
 public sealed class MasterSystemStaticFieldTests : StaticFieldTests
 {
     internal override ITargetUnderTest Target => MasterSystemUnderTest.MasterSystem;
 }
 
-public sealed class GameGearStaticFieldTests : StaticFieldTests
-{
-    internal override ITargetUnderTest Target => MasterSystemUnderTest.GameGear;
-}
-
 public sealed class MasterSystemSetupCallPositionTests : SetupCallPositionTests
 {
     internal override ITargetUnderTest Target => MasterSystemUnderTest.MasterSystem;
-}
-
-public sealed class GameGearSetupCallPositionTests : SetupCallPositionTests
-{
-    internal override ITargetUnderTest Target => MasterSystemUnderTest.GameGear;
 }
 
 public sealed class MasterSystemTextSinkTests : TextSinkTests
@@ -417,9 +388,4 @@ public sealed class MasterSystemTextSinkTests : TextSinkTests
 public sealed class MasterSystemCompileTimeOperandTests : CompileTimeOperandTests
 {
     internal override ITargetUnderTest Target => MasterSystemUnderTest.MasterSystem;
-}
-
-public sealed class GameGearCompileTimeOperandTests : CompileTimeOperandTests
-{
-    internal override ITargetUnderTest Target => MasterSystemUnderTest.GameGear;
 }
