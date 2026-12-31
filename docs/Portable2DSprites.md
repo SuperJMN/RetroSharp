@@ -296,8 +296,8 @@ info --only tags` lists the parts of each tag, and `check` hints at these errors
 and at a part that needs a point.
 
 The `character-parts` sample walks in four directions and blinks at its own pace
-on the five targets, with a file of its own for Mega Drive, `pim.md.aseprite`, whose
-walks have twice the drawings.
+on the five targets, with a file of its own for Mega Drive, ending in `.md.aseprite`,
+whose walks have twice the drawings.
 
 ### Variants of a part
 

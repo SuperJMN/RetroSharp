@@ -31,11 +31,11 @@ for each walk instead of four of 130 ms. It has the same tags, parts, point and
 shields, and each animation lasts as long, so the game is the same source on Game
 Boy, NES, Master System, Game Gear and Mega Drive.
 
-To see it change, draw another eye in a frame of `blink-down`, save and build
-again: it shows in every step, on the consoles that read that file. The build report (`--build-report-out`) says in
-`spriteVariants` what the large shield adds, and in `spriteForms` whether the console
-draws Pim whole or in parts, and why. From the root of the repository, `retrosharp-art`
-lists the parts each tag moves:
+To see it change, draw another eye in a frame of `blink-down`, save and build again: it
+shows in every step, on the consoles that read that file. The build report
+(`--build-report-out`) says in `spriteVariants` what the large shield adds, and in
+`spriteForms` whether the console draws Pim whole or in parts, and why. From the root of
+the repository, `retrosharp-art` lists the parts each tag moves:
 
 ```bash
 dotnet run --project src/RetroSharp.Art -- info samples/character-parts/assets/sprites/pim.aseprite --only tags
