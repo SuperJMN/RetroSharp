@@ -186,9 +186,9 @@ public sealed class SpriteArt
                     yield break;
                 }
 
-                foreach (var repeated in own.GroupBy(group => group.Path).Where(named => named.Count() > 1))
+                foreach (var repeated in own.Select(group => group.Path).Distinct().Where(path => file.GroupsNamed(path) > 1))
                 {
-                    yield return Problem("variant-repeated", repeated.Key, $"'{source}': {repeated.Count()} groups are '{repeated.Key}'; give each variant a name of its own.", ("count", repeated.Count()));
+                    yield return Problem("variant-repeated", repeated, $"'{source}': {file.GroupsNamed(repeated)} groups are '{repeated}'; give each variant a name of its own.", ("count", file.GroupsNamed(repeated)));
                 }
 
                 if (!own[0].Parent!.Visible) yield return Problem("variant-hidden", part, $"'{source}': part '{part}' is hidden, so none of its variants shows; make it visible.");
@@ -214,7 +214,7 @@ public sealed class SpriteArt
 
             static IEnumerable<SpriteArtProblem> Undrawable(AsepriteFile file, AsepriteLayer variant) =>
                 file.Wearing(variant.Path).PictureProblems(layer => layer.Shown && layer.IsInside(variant), Enumerable.Range(0, file.Frames.Count));
-        });
+        }).DistinctBy(variant => variant.name);
 
     /// <summary>
     /// The files of the character <paramref name="path"/> belongs to, the one every console may read first. The path is one of

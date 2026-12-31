@@ -67,7 +67,10 @@ public sealed record AsepriteFile(
     /// names do not tell one from another.
     /// </summary>
     public IReadOnlyList<AsepriteLayer> Variants =>
-        [.. PartGroups.Where(part => part.Count(variant => variant.Visible) == 1 && part.DistinctBy(variant => variant.Parent!.Index).Count() == 1 && part.DistinctBy(variant => variant.Name).Count() == part.Count()).SelectMany(part => part)];
+        [.. PartGroups.Where(part => part.Count(variant => variant.Visible) == 1 && part.DistinctBy(variant => variant.Parent!.Index).Count() == 1 && !part.Any(variant => GroupsNamed(variant.Path) > 1)).SelectMany(part => part)];
+
+    /// <summary>How many groups of any part have a path, which names with a slash of their own may give to those of two parts.</summary>
+    internal int GroupsNamed(string path) => Layers.Count(layer => layer.IsPartGroup && layer.Path == path);
 
     /// <summary>
     /// The file as if the artist had left visible the variant at the path <paramref name="variant"/> instead of the other one

@@ -72,7 +72,7 @@ internal static class Portable2DSpriteVariants
                 if (Find(art, name) is not { } variant)
                 {
                     throw new Portable2DError(named.Span, art.Variants.Count == 0
-                        ? $"'{art.File}' has no variant '{name}', nor any other. A variant is a group of an Aseprite file inside the top-level group of its part, and the others of the part are hidden: add '{name}'."
+                        ? $"'{art.File}' has no variant '{name}', nor any other. A part has variants when its top-level group in an Aseprite file holds several groups, one visible and the others hidden: add '{name}', or the others beside it."
                         : $"'{art.File}' has no variant '{name}'; it has {string.Join(", ", art.Variants.Select(each => $"'{each.Name}'"))}.");
                 }
 

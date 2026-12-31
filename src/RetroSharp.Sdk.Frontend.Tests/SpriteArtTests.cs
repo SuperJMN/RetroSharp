@@ -469,6 +469,20 @@ public sealed class SpriteArtTests : IDisposable
         Assert.Equal(message, read.Variants.First(variant => variant.Name == "sword/b").Look.Problem);
     }
 
+    // The groups b/c of a and c of a/b.
+    [Fact]
+    public void Groups_of_two_parts_that_a_slash_gives_one_path_are_variants_of_neither()
+    {
+        new TestAseprite(4, 2).Layer("a", type: 1).Layer("b/c", type: 1, level: 1).Layer("d", layerFlags: 0, type: 1, level: 1)
+            .Layer("a/b", type: 1).Layer("c", type: 1, level: 1).Layer("d", layerFlags: 0, type: 1, level: 1)
+            .Frame(100).Write(directory, "hero.aseprite");
+
+        var read = SpriteArt.ReadForGame(Path.Combine(directory, "hero.aseprite"), "gb")!;
+
+        Assert.Equal(["a/b/c", "a/d", "a/b/d"], read.Variants.Select(variant => variant.Name));
+        Assert.Equal("'hero.aseprite': 2 groups are 'a/b/c'; give each variant a name of its own.", Assert.Single(read.Variants.Select(variant => variant.Look.Problem).Distinct()));
+    }
+
     // The only group of a part is no variant, as nothing can take its place, and its points keep their name.
     [Fact]
     public void A_part_whose_only_group_shows_has_no_variants()
