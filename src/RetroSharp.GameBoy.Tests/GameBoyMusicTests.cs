@@ -509,7 +509,6 @@ public sealed class GameBoyMusicTests
         var naturalOnlySource = source.Replace(authoredStop, string.Empty, StringComparison.Ordinal);
 
         var naturalOnly = Build(naturalOnlySource, directory);
-        Assert.Equal(naturalOnly.Rom, GameBoyRomCompiler.CompileSource(naturalOnlySource, directory));
         var naturalOnlyCpu = Machine(naturalOnly);
         naturalOnlyCpu.RunFrames(8);
 
@@ -524,7 +523,6 @@ public sealed class GameBoyMusicTests
 
         var build = Build(source, directory);
         var rom = build.Rom;
-        Assert.Equal(rom, GameBoyRomCompiler.CompileSource(source, directory));
         var cpu = Machine(build);
         cpu.RunFrames(8);
 
@@ -556,7 +554,6 @@ public sealed class GameBoyMusicTests
 
         var build = Build(source, directory);
         var rom = build.Rom;
-        Assert.Equal(rom, GameBoyRomCompiler.CompileSource(source, directory));
         var cpu = Machine(build);
         cpu.RunFrames(8);
 

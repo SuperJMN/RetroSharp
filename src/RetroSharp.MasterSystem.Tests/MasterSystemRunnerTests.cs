@@ -21,7 +21,7 @@ public sealed class MasterSystemRunnerTests
     // of the picture, where the loop has gone back to wait for the next frame.
     private const int QuietLine = 200;
 
-    private static readonly Lazy<MasterSystemCompileResult> Runner = new(() => MasterSystemManagedGame.CompileProject("benchmarks/runner"));
+    private static MasterSystemCompileResult Runner => MasterSystemManagedGame.CompileProject("benchmarks/runner");
 
     /// <summary>
     /// The animated tiles of stage1 refresh their patterns from the frames the map authors, even when
@@ -32,7 +32,7 @@ public sealed class MasterSystemRunnerTests
     {
         var animated = MasterSystemTiledWorldImporter.Import(MasterSystemProfile.MasterSystem, TestRepository.Path(Stage1Map)).AnimatedTiles;
         Assert.NotEmpty(animated);
-        var machine = NewMachine(Runner.Value);
+        var machine = NewMachine(Runner);
         var state = Layout.UserStorage;
         machine.Debugger.WriteMemory(state.Start, Enumerable.Repeat((byte)0xBF, state.Length).ToArray());
         var shown = animated.Select(_ => new HashSet<string>()).ToArray();

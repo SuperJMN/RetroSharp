@@ -458,7 +458,7 @@ public sealed class NesScreenPublicationTests
 
     private static TargetBuild Build(string source, string? baseDirectory = null)
     {
-        var libraries = SdkLibraryRegistry.FromDirectories(
+        var libraries = Portable2DTestLibrary.Libraries(
         [
             TestRepository.Directory("sdk/RetroSharp.Portable2D"),
             TestRepository.Directory("sdk/RetroSharp.AI"),

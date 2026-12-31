@@ -198,7 +198,7 @@ public abstract class SpriteEffectTests
         var four = ConditionalDraws(4);
         var forty = ConditionalDraws(40);
 
-        BuildTime.StaysInProportion(() => Target.Compile(four, directory), () => Target.Compile(forty, directory), "Forty conditional draws in a row");
+        BuildTime.StaysInProportion(run => Target.Compile($"{four}// {run}", directory), run => Target.Compile($"{forty}// {run}", directory), "Forty conditional draws in a row");
     }
 
     private static string ConditionalDraws(int count) => TinyDrawsSource(string.Concat(Enumerable.Range(0, count).Select(i => i % 2 == 0

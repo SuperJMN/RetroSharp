@@ -14,7 +14,7 @@ public sealed class PlatformerShowcaseSampleTests
         var build = ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(
             File.ReadAllText(Path.Combine(directory, PlatformerShowcaseScenario.SourcePath)),
             directory,
-            sdkLibraryRegistry: SdkLibraryRegistry.FromDirectories([
+            sdkLibraryRegistry: Portable2DTestLibrary.Libraries([
                 TestRepository.Directory("sdk/RetroSharp.Portable2D"),
                 TestRepository.Directory("sdk/RetroSharp.Kinematics")]),
             sdkLibraryImports: [Portable2DTestLibrary.Import, "RetroSharp.Kinematics"]);

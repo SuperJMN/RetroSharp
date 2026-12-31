@@ -15,6 +15,8 @@ using RetroSharp.Z80Family;
 // whenever the test supplies Portable2DPlugin (and leaves it absent when Portable2D is omitted).
 internal static class MasterSystemRomCompiler
 {
+    private static readonly SharedBuilds<MasterSystemCompileResult> Builds = new();
+
     public static byte[] CompileSource(
         SdkProjectSources source,
         string? baseDirectory = null,
@@ -25,17 +27,8 @@ internal static class MasterSystemRomCompiler
         IReadOnlyList<ProjectImmutableDataTable>? projectImmutableData = null,
         MasterSystemProfile? profile = null,
         MachineExtensionSet<MasterSystemMachineExtension>? machineExtensions = null) =>
-        targetMasterSystem::RetroSharp.MasterSystem.MasterSystemRomCompiler.CompileSource(
-            Portable2DFrontend.Instance,
-            source,
-            baseDirectory,
-            sdkLibraryRegistry,
-            sdkLibraryImports,
-            sdkPluginRegistry,
-            assetImports,
-            projectImmutableData,
-            profile,
-            ResolveExtensions(sdkPluginRegistry, machineExtensions));
+        CompileSourceWithReport(
+            source, baseDirectory, sdkLibraryRegistry, sdkLibraryImports, sdkPluginRegistry, assetImports, projectImmutableData, profile, machineExtensions).Rom;
 
     public static MasterSystemCompileResult CompileSourceWithReport(
         SdkProjectSources source,
@@ -46,20 +39,10 @@ internal static class MasterSystemRomCompiler
         IReadOnlyList<SdkPluginAssetImportRequest>? assetImports = null,
         IReadOnlyList<ProjectImmutableDataTable>? projectImmutableData = null,
         MasterSystemProfile? profile = null,
-        Action<IReadOnlyList<Diagnostic>>? onFrontendWarnings = null,
         MachineExtensionSet<MasterSystemMachineExtension>? machineExtensions = null) =>
-        targetMasterSystem::RetroSharp.MasterSystem.MasterSystemRomCompiler.CompileSourceWithReport(
-            Portable2DFrontend.Instance,
-            source,
-            baseDirectory,
-            sdkLibraryRegistry,
-            sdkLibraryImports,
-            sdkPluginRegistry,
-            assetImports,
-            projectImmutableData,
-            profile,
-            onFrontendWarnings,
-            ResolveExtensions(sdkPluginRegistry, machineExtensions));
+        CompileSourceWithProgramCapacity(
+            source, Z80FamilyProgramCapacity.Cartridge, baseDirectory, sdkLibraryRegistry, sdkLibraryImports, sdkPluginRegistry, assetImports, projectImmutableData,
+            profile, machineExtensions);
 
     internal static MasterSystemCompileResult CompileSourceWithProgramCapacity(
         SdkProjectSources source,
@@ -71,24 +54,30 @@ internal static class MasterSystemRomCompiler
         IReadOnlyList<SdkPluginAssetImportRequest>? assetImports = null,
         IReadOnlyList<ProjectImmutableDataTable>? projectImmutableData = null,
         MasterSystemProfile? profile = null,
-        Action<IReadOnlyList<Diagnostic>>? onFrontendWarnings = null,
-        MachineExtensionSet<MasterSystemMachineExtension>? machineExtensions = null) =>
-        targetMasterSystem::RetroSharp.MasterSystem.MasterSystemRomCompiler.CompileSourceWithProgramCapacity(
-            Portable2DFrontend.Instance,
-            source,
-            programCapacity,
+        MachineExtensionSet<MasterSystemMachineExtension>? machineExtensions = null)
+    {
+        // Without its locations and its sprite patterns' tenant, which hold the program's whole syntax.
+        var build = Builds.Get(
+            SharedFrontend.Key(
+                source, baseDirectory, sdkLibraryRegistry, sdkLibraryImports, sdkPluginRegistry, assetImports, projectImmutableData,
+                programCapacity, profile ?? MasterSystemProfile.MasterSystem, machineExtensions),
             baseDirectory,
-            sdkLibraryRegistry,
-            sdkLibraryImports,
-            sdkPluginRegistry,
-            assetImports,
-            projectImmutableData,
-            profile,
-            onFrontendWarnings,
-            ResolveExtensions(sdkPluginRegistry, machineExtensions));
-
-    private static MachineExtensionSet<MasterSystemMachineExtension> ResolveExtensions(
-        SdkPluginRegistry? sdkPluginRegistry,
-        MachineExtensionSet<MasterSystemMachineExtension>? explicitExtensions) =>
-        explicitExtensions ?? Portable2DMasterSystemLowering.ForPlugins(sdkPluginRegistry);
+            () => targetMasterSystem::RetroSharp.MasterSystem.MasterSystemRomCompiler.CompileSourceWithProgramCapacity(
+                SharedFrontend.Instance,
+                source,
+                programCapacity,
+                baseDirectory,
+                sdkLibraryRegistry,
+                sdkLibraryImports,
+                sdkPluginRegistry,
+                assetImports,
+                projectImmutableData,
+                profile,
+                machineExtensions: machineExtensions ?? Portable2DMasterSystemLowering.ForPlugins(sdkPluginRegistry)) with
+            {
+                Locations = ProgramLocations.None,
+                ObjectPatterns = new MasterSystemNoObjectPatterns(),
+            });
+        return build with { Rom = [.. build.Rom] };
+    }
 }

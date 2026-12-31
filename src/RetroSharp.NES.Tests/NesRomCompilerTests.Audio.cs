@@ -33,24 +33,4 @@ public partial class NesRomCompilerTests
 
         Assert.Equal(ExplicitPortable2DTestHost.Nes.CompileSource(sdkSource), ExplicitPortable2DTestHost.Nes.CompileSource(intrinsicSource));
     }
-
-    [Fact]
-    public void Audio_init_via_library_helper_is_byte_identical_nes()
-    {
-        const string direct = """
-                              void Main() {
-                                  Audio.Init();
-                                  Audio.Update();
-                              }
-                              """;
-        const string library = """
-                               void Main() {
-                                   Audio.Init();
-                                   Audio.Update();
-                               }
-                               """;
-
-        Assert.Equal(ExplicitPortable2DTestHost.Nes.CompileSource(direct), ExplicitPortable2DTestHost.Nes.CompileSource(library));
-    }
-
 }

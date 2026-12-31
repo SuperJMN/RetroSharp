@@ -1,6 +1,5 @@
 namespace RetroSharp.TestSupport;
 
-using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -325,22 +324,15 @@ public abstract class AIRuntimeTests
         }
         """;
 
-    private static readonly ConcurrentDictionary<string, Lazy<TargetBuild>> CompiledProbes = new(StringComparer.Ordinal);
-    private static readonly ConcurrentDictionary<string, Lazy<TargetBuild>> CompiledUiProbes = new(StringComparer.Ordinal);
-
     internal abstract ITargetUnderTest Target { get; }
 
-    private protected TargetBuild RuntimeProbeBuild =>
-        CompiledProbes.GetOrAdd(Target.Id, _ => new Lazy<TargetBuild>(() => BuildAI(RuntimeProbeProgram))).Value;
+    private protected TargetBuild RuntimeProbeBuild => BuildAI(RuntimeProbeProgram);
 
-    private TargetBuild DialogueProbeBuild =>
-        CompiledUiProbes.GetOrAdd($"{Target.Id}:dialogue", _ => new Lazy<TargetBuild>(() => BuildUiProbe(DialogueProbeProgram))).Value;
+    private TargetBuild DialogueProbeBuild => BuildUiProbe(DialogueProbeProgram);
 
-    private TargetBuild BarkProbeBuild =>
-        CompiledUiProbes.GetOrAdd($"{Target.Id}:bark", _ => new Lazy<TargetBuild>(() => BuildUiProbe(BarkProbeProgram))).Value;
+    private TargetBuild BarkProbeBuild => BuildUiProbe(BarkProbeProgram);
 
-    private TargetBuild DialogueAndBarkProbeBuild =>
-        CompiledUiProbes.GetOrAdd($"{Target.Id}:dialogue-and-bark", _ => new Lazy<TargetBuild>(() => BuildUiProbe(DialogueAndBarkProbeProgram))).Value;
+    private TargetBuild DialogueAndBarkProbeBuild => BuildUiProbe(DialogueAndBarkProbeProgram);
 
     /// <summary>The first screen column the probe's text shows on: the Master System hides its leftmost column.</summary>
     private int TextLeftColumn => Target.Id == "sms" ? 2 : 1;
@@ -2111,19 +2103,7 @@ public abstract class AIRuntimeTests
         Assert.Equal(0, run.Resets);
     }
 
-    private TargetBuild BuildUiProbe(string program)
-    {
-        var dir = TestTemp.NewDirectory("ai-ui");
-        try
-        {
-            File.Copy(TestRepository.File("samples/shared/emberwick/assets/fonts/font.png"), Path.Combine(dir.FullName, "font.png"));
-            return BuildAI(program, dir.FullName);
-        }
-        finally
-        {
-            dir.Delete(recursive: true);
-        }
-    }
+    private TargetBuild BuildUiProbe(string program) => BuildAI(program, TestRepository.Directory("samples/shared/emberwick/assets/fonts"));
 
     // Over 40 frames of step, the more-text marker in the box's last cell, the right margin of its last row (#4268), shows
     // on some and is blank on others while A leads on from the page: it blinks, while the page stays. When A leads
@@ -2170,7 +2150,7 @@ public abstract class AIRuntimeTests
 
     private TargetBuild BuildAI(string source, string? baseDirectory = null)
     {
-        var libraries = SdkLibraryRegistry.FromDirectories(
+        var libraries = Portable2DTestLibrary.Libraries(
         [
             TestRepository.Directory("sdk/RetroSharp.Portable2D"),
             TestRepository.Directory("sdk/RetroSharp.AI"),

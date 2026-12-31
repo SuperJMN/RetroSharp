@@ -14,20 +14,15 @@ public static partial class ExplicitPortable2DTestHost
 {
     public static class GameBoy
     {
+        private static readonly SharedBuilds<targetGameBoy::RetroSharp.GameBoy.GameBoyRomBuildResult> Builds = new();
+
         public static byte[] CompileSource(
             SdkProjectSources source,
             string? baseDirectory = null,
             SdkLibraryRegistry? sdkLibraryRegistry = null,
             IReadOnlyList<string>? sdkLibraryImports = null,
             SdkPluginRegistry? sdkPluginRegistry = null) =>
-            targetGameBoy::RetroSharp.GameBoy.GameBoyRomCompiler.CompileSource(
-                Portable2DFrontend.Instance,
-                source,
-                baseDirectory,
-                RegistryOrDefault(sdkLibraryRegistry),
-                ImportsFor(sdkLibraryRegistry, sdkLibraryImports),
-                WithPortable2D(sdkPluginRegistry),
-                Portable2DGameBoyLowering.CreateExtensions());
+            CompileSourceWithReport(source, baseDirectory, sdkLibraryRegistry, sdkLibraryImports, sdkPluginRegistry).Rom;
 
         public static IReadOnlyList<SpriteDraw> CollectSdkOperations(
             SdkProjectSources source,
@@ -66,20 +61,29 @@ public static partial class ExplicitPortable2DTestHost
             IReadOnlyList<SdkPluginAssetImportRequest>? assetImports = null,
             IReadOnlyList<ProjectImmutableDataTable>? projectImmutableData = null,
             RetroSharp.Z80Family.Z80FamilyProgramCapacity? programCapacity = null,
-            IReadOnlyList<targetGameBoy::RetroSharp.GameBoy.Lowering.GameBoyMachineExtension>? machineExtensions = null) =>
-            targetGameBoy::RetroSharp.GameBoy.GameBoyRomCompiler.CompileSourceWithProgramCapacity(
-                Portable2DFrontend.Instance,
-                source,
-                programCapacity ?? RetroSharp.Z80Family.Z80FamilyProgramCapacity.Cartridge,
+            IReadOnlyList<targetGameBoy::RetroSharp.GameBoy.Lowering.GameBoyMachineExtension>? machineExtensions = null)
+        {
+            var (libraries, imports, plugins) = (RegistryOrDefault(sdkLibraryRegistry), ImportsFor(sdkLibraryRegistry, sdkLibraryImports), WithPortable2D(sdkPluginRegistry));
+            var capacity = programCapacity ?? RetroSharp.Z80Family.Z80FamilyProgramCapacity.Cartridge;
+            var build = Builds.Get(
+                SharedFrontend.Key(
+                    source, baseDirectory, libraries, imports, plugins, assetImports, projectImmutableData, payloadOverride, generatedRomTablesOverride, capacity, machineExtensions),
                 baseDirectory,
-                RegistryOrDefault(sdkLibraryRegistry),
-                ImportsFor(sdkLibraryRegistry, sdkLibraryImports),
-                WithPortable2D(sdkPluginRegistry),
-                payloadOverride,
-                generatedRomTablesOverride,
-                assetImports,
-                projectImmutableData,
-                machineExtensions: WithPortable2DExtension(machineExtensions));
+                () => targetGameBoy::RetroSharp.GameBoy.GameBoyRomCompiler.CompileSourceWithProgramCapacity(
+                    SharedFrontend.Instance,
+                    source,
+                    capacity,
+                    baseDirectory,
+                    libraries,
+                    imports,
+                    plugins,
+                    payloadOverride,
+                    generatedRomTablesOverride,
+                    assetImports,
+                    projectImmutableData,
+                    machineExtensions: WithPortable2DExtension(machineExtensions)));
+            return build with { Rom = [.. build.Rom] };
+        }
 
         internal static targetGameBoy::RetroSharp.GameBoy.GameBoyVideoProgram PrepareVideoProgram(
             SdkProjectSources source,
@@ -92,7 +96,7 @@ public static partial class ExplicitPortable2DTestHost
             IReadOnlyList<ProjectImmutableDataTable>? projectImmutableData = null,
             IReadOnlyList<targetGameBoy::RetroSharp.GameBoy.Lowering.GameBoyMachineExtension>? machineExtensions = null) =>
             targetGameBoy::RetroSharp.GameBoy.GameBoyRomCompiler.PrepareVideoProgram(
-                Portable2DFrontend.Instance,
+                SharedFrontend.Instance,
                 source,
                 baseDirectory,
                 RegistryOrDefault(sdkLibraryRegistry),

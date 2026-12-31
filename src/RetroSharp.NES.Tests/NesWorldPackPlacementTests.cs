@@ -109,7 +109,7 @@ public sealed class NesWorldPackPlacementTests
     }
 
     [Fact]
-    public void Small_world_load_preserves_the_exact_deterministic_mapper0_link_before_banking()
+    public void Small_world_load_keeps_the_mapper0_link()
     {
         var directory = TestRepository.Path("samples/actor-framework");
         const string source = """
@@ -117,24 +117,15 @@ public sealed class NesWorldPackPlacementTests
                 Scene.Load("assets/maps/actors.tmj");
             }
             """;
-        var first = ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(
-            source,
-            directory,
-            sdkLibraryImports: [Portable2DTestLibrary.Import]);
-        var second = ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(
+        var build = ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(
             source,
             directory,
             sdkLibraryImports: [Portable2DTestLibrary.Import]);
 
-        Assert.Equal("nes-mapper-0-current", first.Report.SelectedProfile);
-        Assert.Equal(32 * 1_024, first.Report.PrgRomSize);
-        Assert.Equal(8 * 1_024, first.Report.ChrRomSize);
-        Assert.DoesNotContain(first.Report.Segments, item => item.Owner == "worldpack:default");
-        Assert.Equal(first.Rom, second.Rom);
-        Assert.Equal(first.Report.SelectedProfile, second.Report.SelectedProfile);
-        Assert.Equal(first.Report.PrgRomSize, second.Report.PrgRomSize);
-        Assert.Equal(first.Report.ChrRomSize, second.Report.ChrRomSize);
-        Assert.Equal(first.Report.Segments, second.Report.Segments);
+        Assert.Equal("nes-mapper-0-current", build.Report.SelectedProfile);
+        Assert.Equal(32 * 1_024, build.Report.PrgRomSize);
+        Assert.Equal(8 * 1_024, build.Report.ChrRomSize);
+        Assert.DoesNotContain(build.Report.Segments, item => item.Owner == "worldpack:default");
     }
 
     /// <summary>

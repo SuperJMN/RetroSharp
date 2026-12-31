@@ -34,7 +34,7 @@ public sealed class MasterSystemRunnerScenarioTests(ITestOutputHelper output)
     // line, near the bottom of the picture, where the loop has gone back to wait for the next frame.
     private const int QuietLine = 200;
 
-    private static readonly Lazy<MasterSystemCompileResult> Runner = new(() => CompileProject(Project));
+    private static MasterSystemCompileResult Runner => CompileProject(Project);
 
     /// <summary>
     /// The scenario holds RIGHT+B through the stage's streaming with a jump: every observed frame
@@ -45,7 +45,7 @@ public sealed class MasterSystemRunnerScenarioTests(ITestOutputHelper output)
     [Fact]
     public void Runner_passes_its_joint_load_functional_scenario()
     {
-        var compiled = Runner.Value;
+        var compiled = Runner;
         var scenario = FunctionalScenarioLoader.Load(TestRepository.Path("validation/scenarios/runner-joint-load.sms.json"));
         var factory = new RunnerMachineFactory(compiled, Variables(compiled));
         var adapter = new MasterSystemFunctionalRomAdapter(

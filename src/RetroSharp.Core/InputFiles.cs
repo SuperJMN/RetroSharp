@@ -34,8 +34,8 @@ public static class InputFiles
     }
 #pragma warning restore RS0030
 
-    /// <summary>Notes, until it is disposed, every file read in this flow of execution; recordings do not nest.</summary>
-    public static Recording Record() => Current.Value = new Recording();
+    /// <summary>Notes, until it is disposed, every file read in this flow of execution, in the recording it opens inside too.</summary>
+    public static Recording Record() => Current.Value = new Recording(Current.Value);
 
     private static void Note(string path) => Current.Value?.Add(Path.GetFullPath(path));
 
@@ -43,10 +43,9 @@ public static class InputFiles
     public sealed class Recording : IDisposable
     {
         private readonly HashSet<string> paths = new(StringComparer.Ordinal);
+        private readonly Recording? outer;
 
-        internal Recording()
-        {
-        }
+        internal Recording(Recording? outer) => this.outer = outer;
 
         /// <summary>Each file read, once, in ordinal order.</summary>
         public IReadOnlyList<string> Paths
@@ -60,7 +59,7 @@ public static class InputFiles
             }
         }
 
-        public void Dispose() => Current.Value = null;
+        public void Dispose() => Current.Value = outer;
 
         internal void Add(string path)
         {
@@ -68,6 +67,8 @@ public static class InputFiles
             {
                 paths.Add(path);
             }
+
+            outer?.Add(path);
         }
     }
 }

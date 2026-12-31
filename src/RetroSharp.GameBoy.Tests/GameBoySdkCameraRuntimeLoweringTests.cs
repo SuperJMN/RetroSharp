@@ -27,10 +27,10 @@ public sealed class GameBoySdkCameraRuntimeLoweringTests
     // stays inside the world.
     private static readonly WorldShape Placed = new(Width: 64, Height: 4, TopRow: 11, CameraRows: 4);
 
-    private static readonly Lazy<GameBoyRomBuildResult> HorizontalCamera = new(() => Compile(Placed, """
+    private static GameBoyRomBuildResult HorizontalCamera => Compile(Placed, """
         Camera.SetPosition(cameraX, 0);
         Camera.Apply();
-        """));
+        """);
 
     // Camera.SetPosition picks its direction from the whole 16-bit coordinate: from x 200 to 260
     // the low byte drops from 200 to 4 while the camera has to go right, and from 260 to 100 the
@@ -39,7 +39,7 @@ public sealed class GameBoySdkCameraRuntimeLoweringTests
     [Fact]
     public void Camera_set_position_reaches_each_requested_x_and_shows_the_world_there()
     {
-        var session = new CameraSession(HorizontalCamera.Value, Placed);
+        var session = new CameraSession(HorizontalCamera, Placed);
         session.AssertShowsTheWorld(cameraX: 0, cameraY: 0, "after Camera.Init");
 
         foreach (var x in new[] { 200, 260, 100 })

@@ -26,7 +26,7 @@ public sealed class SdkProjectSources
     public PhysicalNamespaceSourceGroup? Physical { get; }
 
     /// <summary>Locations of explicit library imports in the project manifest, in declaration order.</summary>
-    private IReadOnlyDictionary<string, SourceSpan>? DeclaredLibraries { get; }
+    internal IReadOnlyDictionary<string, SourceSpan>? DeclaredLibraries { get; }
 
     public SdkProjectSources WithDeclaredLibraries(IReadOnlyDictionary<string, SourceSpan> libraries) =>
         new(Files, Physical, libraries);

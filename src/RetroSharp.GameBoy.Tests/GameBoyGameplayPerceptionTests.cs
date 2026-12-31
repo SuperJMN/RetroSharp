@@ -1,6 +1,5 @@
 namespace RetroSharp.GameBoy.Tests;
 
-using System.Collections.Concurrent;
 using RetroSharp.FrameBudget;
 using RetroSharp.Sdk;
 using RetroSharp.TestFixtures;
@@ -160,17 +159,14 @@ public sealed class GameBoyGameplayPerceptionTests(ITestOutputHelper output)
         return sprites;
     }
 
-    private static readonly ConcurrentDictionary<string, Lazy<GameBoyRomBuildResult>> Builds = new(StringComparer.Ordinal);
-
     // The copy's project as the CLI composes it, compiled in-process.
-    internal static GameBoyRomBuildResult Compile(PerceptionGame game) =>
-        Builds.GetOrAdd(game.Id, _ => new(() =>
-        {
-            var (source, libraries, directories) = game.ComposedProject();
-            return ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(
-                source,
-                game.Directory,
-                sdkLibraryRegistry: SdkLibraryRegistry.FromDirectories(directories),
-                sdkLibraryImports: libraries);
-        })).Value;
+    internal static GameBoyRomBuildResult Compile(PerceptionGame game)
+    {
+        var (source, libraries, directories) = game.ComposedProject();
+        return ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(
+            source,
+            game.Directory,
+            sdkLibraryRegistry: Portable2DTestLibrary.Libraries(directories),
+            sdkLibraryImports: libraries);
+    }
 }

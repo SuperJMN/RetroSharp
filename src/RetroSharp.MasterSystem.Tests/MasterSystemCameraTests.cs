@@ -1,6 +1,5 @@
 namespace RetroSharp.MasterSystem.Tests;
 
-using System.Collections.Concurrent;
 using RetroSharp.Core;
 using RetroSharp.FunctionalAcceptance;
 using RetroSharp.MasterSystem.Testing;
@@ -1297,15 +1296,11 @@ public sealed class MasterSystemCameraTests
         }
     }
 
-    // Several tests play or compare the same sample, so each compiles once.
-    private static readonly ConcurrentDictionary<string, Lazy<MasterSystemCompileResult>> CompiledSamples = new(StringComparer.Ordinal);
-
-    private static MasterSystemCompileResult CompileFile(string relativePath) =>
-        CompiledSamples.GetOrAdd(relativePath, _ => new(() =>
-        {
-            var path = TestRepository.Path(relativePath);
-            return Compile(File.ReadAllText(path), Path.GetDirectoryName(path));
-        })).Value;
+    private static MasterSystemCompileResult CompileFile(string relativePath)
+    {
+        var path = TestRepository.Path(relativePath);
+        return Compile(File.ReadAllText(path), Path.GetDirectoryName(path));
+    }
 
     private static MasterSystemCompileResult Compile(string source, string? baseDirectory = null) =>
         MasterSystemRomCompiler.CompileSourceWithReport(

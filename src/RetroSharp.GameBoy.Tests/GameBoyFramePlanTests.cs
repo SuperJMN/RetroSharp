@@ -83,13 +83,10 @@ public sealed class GameBoyFramePlanTests
         Assert.DoesNotContain(build.Report.CpuWork.Contributors, work => work.Id == SdkCpuWorkContributorIds.SpritePublishTransfer);
     }
 
-    private static readonly Lazy<GameBoyRomBuildResult> Pan = new(() =>
-    {
-        var directory = GameBoyTestSupport.WriteSpriteAsset(
-            VBlankScrollTests.HeroFile,
-            Enumerable.Repeat(new string('3', VBlankScrollTests.HeroSize), VBlankScrollTests.HeroSize).ToArray());
-        return ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(VBlankScrollTests.PanSource, directory);
-    });
+    private static readonly Lazy<string> PanDirectory = new(() => GameBoyTestSupport.WriteSpriteAsset(
+        VBlankScrollTests.HeroFile,
+        Enumerable.Repeat(new string('3', VBlankScrollTests.HeroSize), VBlankScrollTests.HeroSize).ToArray()));
 
-    internal static GameBoyRomBuildResult RetainedSpritesBuild() => Pan.Value;
+    internal static GameBoyRomBuildResult RetainedSpritesBuild() =>
+        ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(VBlankScrollTests.PanSource, PanDirectory.Value);
 }

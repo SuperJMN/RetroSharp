@@ -123,7 +123,7 @@ public sealed class NesRunnerLiftMapTests
         var sourceText = SdkProjectSources.InNamespaces(files, "RunnerLift", Path.Combine(gameDirectory, "src"));
         return ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(
             sourceText, gameDirectory,
-            sdkLibraryRegistry: SdkLibraryRegistry.FromDirectories([
+            sdkLibraryRegistry: Portable2DTestLibrary.Libraries([
                 Path.GetFullPath("../../sdk/RetroSharp.Portable2D", gameDirectory),
                 Path.GetFullPath("../../sdk/RetroSharp.Kinematics", gameDirectory)]),
             sdkLibraryImports: [Portable2DTestLibrary.Import, "RetroSharp.Kinematics"]);

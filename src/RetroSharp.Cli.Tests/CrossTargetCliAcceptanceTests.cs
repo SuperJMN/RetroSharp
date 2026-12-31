@@ -398,13 +398,9 @@ public sealed class CrossTargetCliAcceptanceTests
     [InlineData("sms")]
     public void Cli_build_report_holds_the_adventure_samples_scene_memory_in_one_body(string target)
     {
-        using var workspace = TemporaryWorkspace();
-        var report = Path.Combine(workspace.Path, "emberwick.build-report.json");
+        var result = ManifestBuilds.Build(ManifestBuilds.Benchmarks().Single(entry => entry.Id == "emberwick"), target);
 
-        var result = RunCli("--target", target, "--capacity-report", "--out", Path.Combine(workspace.Path, "emberwick.rom"), "--build-report-out", report, TestRepository.Path("benchmarks/emberwick/emberwick.retrosharp.json"));
-
-        Assert.True(result.ExitCode == 0, result.StandardError);
-        using var json = JsonDocument.Parse(File.ReadAllText(report));
+        using var json = JsonDocument.Parse(File.ReadAllText(result.BuildReport));
         var hold = Assert.Single(
             json.RootElement.GetProperty("functions").GetProperty("byFunction").EnumerateArray(),
             row => row.GetProperty("function").GetString() == "__rs_scene_Hold");
@@ -415,7 +411,7 @@ public sealed class CrossTargetCliAcceptanceTests
                 json.RootElement.GetProperty("sharedBodies").EnumerateArray(),
                 choice => choice.TryGetProperty("reason", out var reason)
                           && reason.GetString() == RetroSharp.Language.Frontend.SharedBodyChoice.NoRoomForBodies);
-            using var capacity = JsonDocument.Parse(result.StandardOutput);
+            using var capacity = JsonDocument.Parse(result.Output);
             var fixedHeadroom = capacity.RootElement.GetProperty("fixedRegion").GetProperty("headroomBytes").GetInt32();
             Assert.True(fixedHeadroom >= 1_024, $"Expected >= 1,024 bytes free in fixed-prg on NES benchmarks/emberwick, got {fixedHeadroom}.");
         }
@@ -428,22 +424,12 @@ public sealed class CrossTargetCliAcceptanceTests
     [MemberData(nameof(SupportedTargetIds))]
     public void Emberwick_regions_meets_multi_region_scale_bounds(string target)
     {
-        using var workspace = TemporaryWorkspace();
-        var rom = Path.Combine(workspace.Path, "emberwick-regions.rom");
-        var report = Path.Combine(workspace.Path, "emberwick-regions.build-report.json");
+        var result = ManifestBuilds.Build(ManifestBuilds.Benchmarks().Single(entry => entry.Id == "emberwick-regions"), target);
 
-        var result = RunCli(
-            "--target", target,
-            "--capacity-report",
-            "--out", rom,
-            "--build-report-out", report,
-            TestRepository.Path("benchmarks/emberwick-regions/emberwick-regions.retrosharp.json"));
+        Assert.DoesNotContain("RS1700", result.Errors, StringComparison.Ordinal);
+        Assert.DoesNotContain("RS2010", result.Errors, StringComparison.Ordinal);
 
-        Assert.True(result.ExitCode == 0, result.StandardError);
-        Assert.DoesNotContain("RS1700", result.StandardError, StringComparison.Ordinal);
-        Assert.DoesNotContain("RS2010", result.StandardError, StringComparison.Ordinal);
-
-        using var json = JsonDocument.Parse(File.ReadAllText(report));
+        using var json = JsonDocument.Parse(File.ReadAllText(result.BuildReport));
         var sprites = json.RootElement.GetProperty("sprites");
         var assets = sprites.GetProperty("assets").EnumerateArray().ToArray();
         var hero = Assert.Single(assets, a => a.GetProperty("name").GetString() == "Hero");
@@ -458,7 +444,7 @@ public sealed class CrossTargetCliAcceptanceTests
             && a.GetProperty("name").GetString() is not ("BossArt" or "VillagerArt")).ToArray();
         Assert.True(singleSceneEnemies.Length >= 26, $"Expected >= 26 distinct single-scene enemy sprite assets on {target}, got {singleSceneEnemies.Length}.");
 
-        using var capacity = JsonDocument.Parse(result.StandardOutput);
+        using var capacity = JsonDocument.Parse(result.Output);
         if (target == "gb")
         {
             var fixedFree = capacity.RootElement.GetProperty("resources").EnumerateArray()

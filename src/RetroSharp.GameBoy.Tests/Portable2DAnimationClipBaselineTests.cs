@@ -16,7 +16,7 @@ public sealed class Portable2DAnimationClipBaselineTests
     {
         var fixture = TestRepository.Path("validation/fixtures/portable2d-animation-clip-v1");
         var source = File.ReadAllText(Path.Combine(fixture, "src/main.rcs"));
-        var registry = SdkLibraryRegistry.FromDirectories([TestRepository.Path("sdk/RetroSharp.Portable2D")]);
+        var registry = Portable2DTestLibrary.Registry;
         var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(
             source,
             fixture,
@@ -46,7 +46,7 @@ public sealed class Portable2DAnimationClipBaselineTests
     {
         var fixture = TestRepository.Path("validation/fixtures/portable2d-animation-frame-v1");
         var source = File.ReadAllText(Path.Combine(fixture, "src/main.rcs"));
-        var registry = SdkLibraryRegistry.FromDirectories([TestRepository.Path("sdk/RetroSharp.Portable2D")]);
+        var registry = Portable2DTestLibrary.Registry;
         var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(
             source,
             fixture,

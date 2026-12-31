@@ -1,6 +1,8 @@
 namespace RetroSharp.Cli.Tests;
 
 using System.Text.Json;
+using RetroSharp.TestSupport;
+using Xunit;
 
 /// <summary>
 /// An entry of <c>benchmarks/manifest.json</c> or <c>samples/manifest.json</c>, or a validation fixture's project,
@@ -48,11 +50,26 @@ internal sealed record ManifestEntry(
 }
 
 /// <summary>
+/// A build <see cref="ManifestBuilds.Build"/> shares: its ROM, beside the sidecars <see cref="ManifestBuilds.Arguments"/>
+/// asks for, what the CLI printed, its capacity report being the output on the targets that have one, and the managed
+/// memory the compile allocated.
+/// </summary>
+internal sealed record ManifestBuild(string Rom, string Output, string Errors, long Allocated)
+{
+    public string BuildReport => Rom + ".build-report.json";
+
+    /// <summary>The record of the files the build read.</summary>
+    public string Inputs => Rom + ".inputs.json";
+}
+
+/// <summary>
 /// Reads the repository's build manifests and builds their entries through the CLI, as
 /// <c>tools/roms/build_all.py</c> does, with every sidecar the target writes.
 /// </summary>
 internal static class ManifestBuilds
 {
+    private static readonly SharedBuilds<ManifestBuild> Builds = new();
+
     /// <summary>The frozen game copies of <c>benchmarks/manifest.json</c>, in manifest order.</summary>
     public static IReadOnlyList<ManifestEntry> Benchmarks() => Read("benchmarks");
 
@@ -116,6 +133,30 @@ internal static class ManifestBuilds
     /// <summary>Stages each plugin project of <paramref name="entry"/> under <paramref name="directory"/>.</summary>
     public static string[] StagePlugins(ManifestEntry entry, string directory) =>
         entry.PluginProjects.Select(project => SdkPluginPackageFixture.StageFromProject(directory, project)).ToArray();
+
+    /// <summary>
+    /// The build of <paramref name="entry"/> for <paramref name="target"/> in this checkout, which the tests of a process
+    /// share (<see cref="SharedBuilds{T}"/>), so none of them changes its files. <paramref name="content"/> stands for the
+    /// entry's path when a test writes the program anew each time: what it wrote.
+    /// </summary>
+    public static ManifestBuild Build(ManifestEntry entry, string target, string? content = null)
+    {
+        var input = Path.Combine(TestRepository.Root(), entry.Path);
+        return Builds.Get(JsonSerializer.Serialize(new { Entry = entry with { Path = content ?? input }, target }), Path.GetDirectoryName(input), () =>
+        {
+            var directory = TestTemp.NewDirectory("manifest-build").FullName;
+            var build = new ManifestBuild(Path.Combine(directory, entry.Id + SupportedTargets.Find(target)!.RomExtension), "", "", 0);
+            string[] capacity = SupportedTargets.Find(target)!.SupportsCapacityReport ? ["--capacity-report"] : [];
+            using var output = new StringWriter();
+            using var errors = new StringWriter();
+            string[] arguments = [.. capacity, "--inputs-out", build.Inputs, .. Arguments(TestRepository.Root(), entry, target, directory, StagePlugins(entry, directory))];
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var exitCode = CliRunner.Run(arguments, output, errors);
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.True(exitCode == 0, $"{entry.Id} does not build for {target}:\n{output}{errors}");
+            return build with { Output = output.ToString(), Errors = errors.ToString(), Allocated = allocated };
+        });
+    }
 
     private static IReadOnlyList<ManifestEntry> Read(string kind)
     {

@@ -105,7 +105,7 @@ public sealed class MasterSystemPlatformerTemplateTests
         return MasterSystemRomCompiler.CompileSourceWithReport(
             PlatformerTemplateScenario.ComposedSource(directory),
             directory,
-            sdkLibraryRegistry: SdkLibraryRegistry.FromDirectories([TestRepository.Path("sdk/RetroSharp.Portable2D")]),
+            sdkLibraryRegistry: Portable2DTestLibrary.Registry,
             sdkLibraryImports: [Portable2DTestLibrary.Import],
             sdkPluginRegistry: SdkPluginRegistry.Empty.Register(Portable2DPlugin.Create()),
             profile: profile);

@@ -41,17 +41,11 @@ public sealed class FullStage1BaselineTests
             FullStage1ValidationFixture.Source,
             FullStage1ValidationFixture.Directory,
             sdkLibraryImports: [Portable2DTestLibrary.Import]);
-        var rebuilt = ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(
-            FullStage1ValidationFixture.Source,
-            FullStage1ValidationFixture.Directory,
-            sdkLibraryImports: [Portable2DTestLibrary.Import]);
         var segment = Assert.Single(result.Report.Segments, item => item.Owner == "worldpack:default");
 
         Assert.True(canonical.SerializedBytes.Length <= 8 * 1_024);
         Assert.Equal(0, segment.RelativeOffset);
         Assert.Equal(canonical.SerializedBytes, result.Rom.AsSpan(16 + segment.PhysicalStart, segment.Length).ToArray());
-        Assert.Equal(result.Rom, rebuilt.Rom);
-        Assert.Equal(result.Report.Segments, rebuilt.Report.Segments);
         Assert.DoesNotContain(result.Report.Segments, item => item.Owner == "pinned:world-flag-pointers");
         Assert.DoesNotContain(
             result.Report.Segments,

@@ -1,5 +1,6 @@
 namespace RetroSharp.TestSupport;
 
+using System.Collections.Concurrent;
 using RetroSharp.Sdk;
 using RetroSharp.Sdk.CompilerModel;
 using RetroSharp.Sdk.Plugins.Portable2D;
@@ -8,9 +9,14 @@ using RetroSharp.Sdk.Plugins.Portable2D;
 // links this file and explicitly supplies the registry to its compiler hosts.
 internal static class Portable2DTestLibrary
 {
-    private static readonly Lazy<SdkLibraryRegistry> RegistryValue = new(CreateRegistry);
+    private static readonly ConcurrentDictionary<string, Lazy<SdkLibraryRegistry>> Registries = new(StringComparer.Ordinal);
 
-    internal static SdkLibraryRegistry Registry => RegistryValue.Value;
+    internal static SdkLibraryRegistry Registry => Libraries([PackageDirectory()]);
+
+    // The libraries in these directories of the checkout, read once: a build is shared between those that hold the same
+    // registry (SharedFrontend.Key).
+    internal static SdkLibraryRegistry Libraries(IReadOnlyList<string> directories) =>
+        Registries.GetOrAdd(string.Join('|', directories), _ => new(() => SdkLibraryRegistry.FromDirectories(directories))).Value;
 
     // The import code names the package by, as its manifest declares it.
     internal static string Import { get; } =
@@ -31,8 +37,6 @@ internal static class Portable2DTestLibrary
             ? composed
             : composed.Register(Portable2DPlugin.Create());
     }
-
-    private static SdkLibraryRegistry CreateRegistry() => SdkLibraryRegistry.FromDirectories([PackageDirectory()]);
 
     private static string PackageDirectory() => TestRepository.Directory("sdk/RetroSharp.Portable2D");
 }

@@ -1,6 +1,5 @@
 namespace RetroSharp.Cli.Tests;
 
-using System.Collections.Concurrent;
 using RetroSharp.NES;
 using RetroSharp.NES.Lowering;
 using RetroSharp.NES.Tests;
@@ -109,53 +108,10 @@ public sealed class NesSampleVideoSafeBudgetTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Links a sample project the same way the CLI does, so the measurement is taken from code
+    /// The ROM of a sample, a benchmark or a fixture as the CLI builds it, so the measurement is taken from code
     /// this build produces rather than from a tracked artifact that may be stale.
     /// </summary>
-    // A sample's cases run at once and share its build.
-    private static readonly ConcurrentDictionary<string, Lazy<byte[]>> RomCache = new(StringComparer.Ordinal);
-
-    private static byte[] BuildNesRom(string projectRelativePath) =>
-        RomCache.GetOrAdd(projectRelativePath, path => new Lazy<byte[]>(() =>
-        {
-            var projectPath = TestRepository.File(path);
-            var entry = ManifestBuilds.Samples()
-                .Concat(ManifestBuilds.Benchmarks())
-                .FirstOrDefault(candidate => string.Equals(candidate.Path, path, StringComparison.Ordinal));
-            var workDir = TestTemp.NewDirectory("nes-vblank");
-            var romPath = Path.Combine(workDir.FullName, "sample.nes");
-            try
-            {
-                var arguments = new List<string> { "--target", "nes", "--out", romPath };
-                if (entry is not null)
-                {
-                    var root = TestRepository.Root();
-                    foreach (var libraryPath in entry.LibraryPaths)
-                    {
-                        arguments.AddRange(["--lib-path", Path.Combine(root, libraryPath)]);
-                    }
-
-                    foreach (var pluginPath in ManifestBuilds.StagePlugins(entry, Path.Combine(workDir.FullName, "plugins")))
-                    {
-                        arguments.AddRange(["--sdk-plugin-path", pluginPath]);
-                    }
-                }
-
-                arguments.Add(projectPath);
-                using var stdout = new StringWriter();
-                using var stderr = new StringWriter();
-                var exitCode = RetroSharp.Cli.CliRunner.Run(arguments.ToArray(), stdout, stderr);
-                if (exitCode != 0)
-                {
-                    throw new InvalidOperationException(
-                        $"Building '{path}' for nes failed: {stdout}{stderr}");
-                }
-
-                return File.ReadAllBytes(romPath);
-            }
-            finally
-            {
-                workDir.Delete(recursive: true);
-            }
-        })).Value;
+    private static byte[] BuildNesRom(string projectRelativePath) => File.ReadAllBytes(ManifestBuilds.Build(
+        ManifestBuilds.Samples().Concat(ManifestBuilds.Benchmarks()).Concat(ManifestBuilds.Fixtures()).First(entry => entry.Path == projectRelativePath),
+        "nes").Rom);
 }

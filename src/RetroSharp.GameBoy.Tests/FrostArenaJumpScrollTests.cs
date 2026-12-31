@@ -91,7 +91,7 @@ public sealed class FrostArenaJumpScrollTests
         return ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(
             source,
             sample,
-            sdkLibraryRegistry: SdkLibraryRegistry.FromDirectories([
+            sdkLibraryRegistry: Portable2DTestLibrary.Libraries([
                 TestRepository.Directory("sdk/RetroSharp.Portable2D"),
                 TestRepository.Directory("sdk/RetroSharp.Kinematics")]));
     }

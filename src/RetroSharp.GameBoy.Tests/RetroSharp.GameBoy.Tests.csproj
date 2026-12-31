@@ -47,6 +47,8 @@
     <Compile Include="..\RetroSharp.TestSupport\LibraryRamLookup.cs" Link="LibraryRamLookup.cs" />
     <Compile Include="..\RetroSharp.TestSupport\ExtensionSectionReads.cs" Link="ExtensionSectionReads.cs" />
     <Compile Include="..\RetroSharp.TestSupport\Portable2DTestLibrary.cs" Link="Portable2DTestLibrary.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\SharedBuilds.cs" Link="SharedBuilds.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\SharedFrontend.cs" Link="SharedFrontend.cs" />
     <Compile Include="..\RetroSharp.TestSupport\MachineLoweringSeamProbePlugin.cs" Link="MachineLoweringSeamProbePlugin.cs" />
     <Compile Include="..\RetroSharp.TestSupport\ButtonStateScenario.cs" Link="ButtonStateScenario.cs" />
     <Compile Include="..\RetroSharp.TestSupport\RelationalConditionProgram.cs" Link="RelationalConditionProgram.cs" />

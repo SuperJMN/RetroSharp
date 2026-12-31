@@ -47,10 +47,13 @@
 
   <ItemGroup>
     <Compile Include="..\RetroSharp.TestSupport\Portable2DTestLibrary.cs" Link="Portable2DTestLibrary.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\SharedBuilds.cs" Link="SharedBuilds.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\SharedFrontend.cs" Link="SharedFrontend.cs" />
     <Compile Include="..\RetroSharp.TestSupport\LongRunningTestFramework.cs" Link="LongRunningTestFramework.cs" />
     <Compile Include="..\RetroSharp.TestSupport\ByteSequences.cs" Link="ByteSequences.cs" />
     <Compile Include="..\RetroSharp.TestSupport\DiagnosticAssert.cs" Link="DiagnosticAssert.cs" />
     <Compile Include="..\RetroSharp.NES.Tests\NesTestAssets.cs" Link="NesTestAssets.cs" />
+    <Compile Include="..\RetroSharp.GameBoy.Tests\ExplicitLibraryTestCompilerProxy.cs" Link="ExplicitGameBoyLibraryTestCompilerProxy.cs" />
     <Compile Include="..\RetroSharp.NES.Tests\ExplicitLibraryTestCompilerProxy.cs" Link="ExplicitNesLibraryTestCompilerProxy.cs" />
     <Compile Include="..\RetroSharp.TestSupport\TestPng.cs" Link="TestPng.cs" />
     <Compile Include="..\RetroSharp.TestSupport\TestAseprite.cs" Link="TestAseprite.cs" />

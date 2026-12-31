@@ -143,7 +143,7 @@ internal static class InputIsDownCases
     {
         var fixture = TestRepository.Path("validation/fixtures/portable2d-input-poll-v1");
         var source = File.ReadAllText(Path.Combine(fixture, "src/main.rcs"));
-        var registry = SdkLibraryRegistry.FromDirectories([TestRepository.Path("sdk/RetroSharp.Portable2D")]);
+        var registry = Portable2DTestLibrary.Registry;
         var run = target.Run(source, fixture, registry);
 
         PollAndObserve(1, down: 0);

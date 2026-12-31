@@ -15,7 +15,7 @@ public sealed class CameraWorldQueryBaselineTests
     {
         var fixture = TestRepository.Path("validation/fixtures/portable2d-camera-world-query-v1");
         var source = File.ReadAllText(Path.Combine(fixture, "src/main.rcs"));
-        var registry = SdkLibraryRegistry.FromDirectories([TestRepository.Path("sdk/RetroSharp.Portable2D")]);
+        var registry = Portable2DTestLibrary.Registry;
         var build = ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(
             source, fixture, registry,
             sdkPluginRegistry: new SdkPluginRegistry([Portable2DPlugin.Create()]));

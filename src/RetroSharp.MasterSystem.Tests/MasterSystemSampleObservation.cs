@@ -1,6 +1,5 @@
 namespace RetroSharp.MasterSystem.Tests;
 
-using System.Collections.Concurrent;
 using System.Text.Json;
 using RetroSharp.FunctionalAcceptance;
 using RetroSharp.MasterSystem.Testing;
@@ -347,8 +346,7 @@ internal static class MasterSystemManagedGame
     /// A game project as the CLI builds it: its sources composed into its root namespace in the
     /// physical namespace mode, or in manifest order without one, its immutable data, its libraries from the checked-out
     /// SDK, and its assets from the game directory. <paramref name="edit"/> may change a source, by
-    /// its project-relative path, before it is composed. Equal inputs share one compilation across
-    /// the tests of a run.
+    /// its project-relative path, before it is composed. Equal inputs share one compilation.
     /// </summary>
     internal static MasterSystemCompileResult CompileProject(string gameDirectory, Func<string, string, string>? edit = null, MasterSystemProfile? profile = null)
     {
@@ -378,21 +376,15 @@ internal static class MasterSystemManagedGame
                 .ToArray()
             : null;
         var libraries = root.GetProperty("libraries").EnumerateArray().Select(library => library.GetString()!).ToArray();
-        var key = string.Join(
-            '\0',
-            [(profile ?? MasterSystemProfile.MasterSystem).Id, directory, .. libraries, .. (tables ?? []).Select(table => $"{table.Name}\0{table.Path}\0{table.Text}"), .. sources.Select(file => $"{file.Path}\0{file.Source}")]);
-        return CompiledProjects.GetOrAdd(key, _ => new(() => MasterSystemRomCompiler.CompileSourceWithReport(
+        return MasterSystemRomCompiler.CompileSourceWithReport(
             source,
             directory,
-            sdkLibraryRegistry: SdkLibraryRegistry.FromDirectories(libraries.Select(library => TestRepository.Path($"sdk/{library}")).ToArray()),
+            sdkLibraryRegistry: Portable2DTestLibrary.Libraries(libraries.Select(library => TestRepository.Path($"sdk/{library}")).ToArray()),
             sdkLibraryImports: libraries,
             sdkPluginRegistry: SdkPluginRegistry.Empty.Register(Portable2DPlugin.Create()),
             projectImmutableData: tables?.SelectMany(table => ProjectImmutableDataReader.Read(table.Name, table.Path, table.Text)).ToArray(),
-            profile: profile))).Value;
+            profile: profile);
     }
-
-    // Compilations by their inputs; the assets they read from the game directory do not change during a run.
-    private static readonly ConcurrentDictionary<string, Lazy<MasterSystemCompileResult>> CompiledProjects = new(StringComparer.Ordinal);
 
     /// <summary>
     /// A machine that runs <paramref name="build"/>, traces the frame flag and the mapper's slot 2 and flow bank, counts

@@ -36,10 +36,9 @@ public sealed class GameBoyUnpackedCameraWalkTests
         Wide,
     }
 
-    private static readonly Lazy<GameBoyRomBuildResult> Banked = new(() => CompileMap(Width, banked: true, placements: 1));
-    private static readonly Lazy<GameBoyRomBuildResult> Collecting = new(CompileCollecting);
-    private static readonly Lazy<GameBoyRomBuildResult> Wide = new(() => CompileMap(WideWidth, banked: false, placements: 1));
-    private static readonly Lazy<GameBoyRomBuildResult> TwoPlacements = new(() => CompileMap(Width, banked: true, placements: 2));
+    private static GameBoyRomBuildResult Banked => CompileMap(Width, banked: true, placements: 1);
+    private static GameBoyRomBuildResult Wide => CompileMap(WideWidth, banked: false, placements: 1);
+    private static GameBoyRomBuildResult TwoPlacements => CompileMap(Width, banked: true, placements: 2);
 
     [Theory]
     [InlineData(World.SwitchableBank)]
@@ -49,9 +48,9 @@ public sealed class GameBoyUnpackedCameraWalkTests
     {
         var (build, width) = world switch
         {
-            World.SwitchableBank => (Banked.Value, Width),
-            World.Collectibles => (Collecting.Value, Width),
-            _ => (Wide.Value, WideWidth),
+            World.SwitchableBank => (Banked, Width),
+            World.Collectibles => (CompileCollecting(), Width),
+            _ => (Wide, WideWidth),
         };
         var lastX = (width - 20) * 8 - 5;
         var screen = new Screen(build, width);
@@ -88,7 +87,7 @@ public sealed class GameBoyUnpackedCameraWalkTests
     [Fact]
     public void A_camera_that_turns_while_columns_wait_shows_only_the_world()
     {
-        var screen = new Screen(Banked.Value, Width);
+        var screen = new Screen(Banked, Width);
         screen.Run(400 + FirstX, "to the middle");
         for (var turn = 0; turn < 12; turn++)
         {
@@ -129,7 +128,7 @@ public sealed class GameBoyUnpackedCameraWalkTests
     [Fact]
     public void Two_placements_between_camera_applications_cross_at_most_two_tiles()
     {
-        var screen = new Screen(TwoPlacements.Value, Width);
+        var screen = new Screen(TwoPlacements, Width);
         screen.Rest(FirstX, "at the start");
         var deltas = screen.Run((Width - 20) * 8 - 5, "running right");
         Assert.True(deltas.Any(delta => delta > 16), $"The camera moved {string.Join(", ", deltas)} pixels a frame: the second placement never walked, so the test no longer places the camera twice.");

@@ -74,7 +74,7 @@ public sealed class PlatformerTemplateTests
         return ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(
             PlatformerTemplateScenario.ComposedSource(directory),
             directory,
-            sdkLibraryRegistry: SdkLibraryRegistry.FromDirectories([TestRepository.Directory("sdk/RetroSharp.Portable2D")]),
+            sdkLibraryRegistry: Portable2DTestLibrary.Registry,
             sdkLibraryImports: [Portable2DTestLibrary.Import]);
     }
 

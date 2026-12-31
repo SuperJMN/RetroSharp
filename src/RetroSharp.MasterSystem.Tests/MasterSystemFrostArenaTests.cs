@@ -26,9 +26,9 @@ public sealed class MasterSystemFrostArenaTests
     // heaviest steps still run past a frame interrupt.
     private static int MaximumFramesPerStep(bool gameGear) => gameGear ? 2 : 1;
 
-    private static readonly Lazy<MasterSystemCompileResult> FrostArena = new(() => CompileProject(GameDirectory));
+    private static MasterSystemCompileResult FrostArena => CompileProject(GameDirectory);
 
-    private static readonly Lazy<MasterSystemCompileResult> GameGearFrostArena = new(() => CompileProject(GameDirectory, profile: MasterSystemProfile.GameGear));
+    private static MasterSystemCompileResult GameGearFrostArena => CompileProject(GameDirectory, profile: MasterSystemProfile.GameGear);
 
     /// <summary>
     /// Idle, walking right, walking left while jumping, and walking right while shooting: once the
@@ -200,5 +200,5 @@ public sealed class MasterSystemFrostArenaTests
 
     private static MasterSystemProfile Profile(bool gameGear) => gameGear ? MasterSystemProfile.GameGear : MasterSystemProfile.MasterSystem;
 
-    private static MasterSystemCompileResult Compiled(bool gameGear) => gameGear ? GameGearFrostArena.Value : FrostArena.Value;
+    private static MasterSystemCompileResult Compiled(bool gameGear) => gameGear ? GameGearFrostArena : FrostArena;
 }

@@ -9,8 +9,10 @@ using Xunit;
 /// <para>
 /// Each case's time is the fastest of three runs taken in turn, since load only adds time and a first run also pays
 /// for compiling the compiler's own code, and the large case's is compared with the small case's, which the same load
-/// slows alike. In November 2026 the cases built in 0.7 to 1.8 times the small case's time, at rest and with the test
-/// process held to a tenth of a core; a trigger layer whose build had grown quadratic took 70 times.
+/// slows alike. An action gets the number of its run, to build a different text in each: the test hosts build an equal
+/// one only once (<see cref="SharedBuilds{T}"/>). In November 2026 the cases built in 0.7 to 1.8 times the small case's
+/// time, at rest and with the test process held to a tenth of a core; a trigger layer whose build had grown quadratic
+/// took 70 times.
 /// </para>
 /// </summary>
 public static class BuildTime
@@ -18,14 +20,14 @@ public static class BuildTime
     private const int Runs = 3;
     private const double MaxRatio = 5;
 
-    public static void StaysInProportion(Action small, Action large, string what)
+    public static void StaysInProportion(Action<int> small, Action<int> large, string what)
     {
         var fastestSmall = TimeSpan.MaxValue;
         var fastestLarge = TimeSpan.MaxValue;
         for (var run = 0; run < Runs; run++)
         {
-            fastestSmall = Min(fastestSmall, Time(small));
-            fastestLarge = Min(fastestLarge, Time(large));
+            fastestSmall = Min(fastestSmall, Time(() => small(run)));
+            fastestLarge = Min(fastestLarge, Time(() => large(run)));
         }
 
         Assert.True(fastestLarge <= fastestSmall * MaxRatio,

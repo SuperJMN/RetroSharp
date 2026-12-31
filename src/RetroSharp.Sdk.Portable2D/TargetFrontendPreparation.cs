@@ -166,14 +166,14 @@ internal sealed class PreparedTargetProgram : IFrontendProgram
     public IFrontendProgram WithBatteryRamBytes(int bytes)
     {
         var resolved = BatteryRamWork.SubstituteSize(LoweredProgram, TargetIntrinsics, bytes);
-        if (ReferenceEquals(resolved, LoweredProgram))
-        {
-            return this;
-        }
+        return ReferenceEquals(resolved, LoweredProgram) ? this : With(resolved);
+    }
 
-        return new PreparedTargetProgram(
-            resolved,
-            ProgramIndex.WithProgram(resolved),
+    /// <summary>This preparation over <paramref name="program"/>, with an index, and so the memos of its functions, of its own.</summary>
+    internal PreparedTargetProgram With(ProgramSyntax program) =>
+        new(
+            program,
+            ProgramIndex.WithProgram(program),
             StaticSetupPlan,
             GeneratedRomTables,
             TargetIntrinsics,
@@ -197,7 +197,6 @@ internal sealed class PreparedTargetProgram : IFrontendProgram
             ReachableCameraProgram = ReachableCameraProgram,
             ReachableCollisionProgram = ReachableCollisionProgram,
         };
-    }
 }
 
 internal static class TargetFrontendPreparation

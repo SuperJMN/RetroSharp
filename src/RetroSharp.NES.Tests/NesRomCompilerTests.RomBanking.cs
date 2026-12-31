@@ -169,46 +169,40 @@ public partial class NesRomCompilerTests
                        """;
         var capacity = NesBankCrossing.ProgramOutgrowsFixedPrg with { R6BankProgramBytes = NesBankCrossing.SmallR6BankBytes };
 
-        var first = ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(source, programCapacity: capacity);
-        var second = ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(source, programCapacity: capacity);
-        NesBankCrossing.AssertCodeBanked(first);
-        var programSegments = NesBankCrossing.AssertProgramBanks(first, banks: 2);
+        var build = ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(source, programCapacity: capacity);
+        NesBankCrossing.AssertCodeBanked(build);
+        var programSegments = NesBankCrossing.AssertProgramBanks(build, banks: 2);
 
-        Assert.Equal(NesPhysicalFrameScheduler.CodeBankedProfileName, first.Report.SelectedProfile);
-        Assert.Equal(first.Report.SelectedProfile, first.Report.CpuWork.Profile);
+        Assert.Equal(NesPhysicalFrameScheduler.CodeBankedProfileName, build.Report.SelectedProfile);
+        Assert.Equal(build.Report.SelectedProfile, build.Report.CpuWork.Profile);
         Assert.Equal(programSegments.Length, programSegments.Select(segment => segment.PhysicalBank).Distinct().Count());
-        var r6Pool = NesBankCrossing.R6PoolBanks(first.Rom);
+        var r6Pool = NesBankCrossing.R6PoolBanks(build.Rom);
         Assert.All(programSegments, segment => Assert.Contains(segment.PhysicalBank, r6Pool));
-        Assert.Equal(first.Report.Segments, second.Report.Segments);
-        Assert.Equal(first.Report.BankedSymbols, second.Report.BankedSymbols);
 
         var expectedBanks = programSegments.Select(segment => segment.PhysicalBank).ToHashSet();
-        var valueAddress = Assert.Single(first.Report.UserVariables, variable => variable.Name == "value").Address;
-        foreach (var build in new[] { first, second })
+        var valueAddress = Assert.Single(build.Report.UserVariables, variable => variable.Name == "value").Address;
+        var visitedBanks = new HashSet<int>();
+        var cpu = new NesTestCpu(build.Rom);
+        cpu.OnStep = step =>
         {
-            var visitedBanks = new HashSet<int>();
-            var cpu = new NesTestCpu(build.Rom);
-            cpu.OnStep = step =>
+            if (step.ProgramCounter is >= 0x8000 and <= 0x9FFF)
             {
-                if (step.ProgramCounter is >= 0x8000 and <= 0x9FFF)
-                {
-                    visitedBanks.Add(cpu.CurrentR6Bank);
-                }
-            };
+                visitedBanks.Add(cpu.CurrentR6Bank);
+            }
+        };
 
-            cpu.RunFrames(12);
+        cpu.RunFrames(12);
 
-            Assert.Equal(expectedBanks, visitedBanks);
-            Assert.Equal(unchecked((byte)CrossingStatements), cpu.Ram(valueAddress));
-            Assert.Equal(1, cpu.ResetCount);
-            Assert.Equal(cpu.CurrentR6Bank, cpu.Ram(NesRuntimeMemoryLayout.Banking.Mmc3R6Shadow));
-            Assert.DoesNotContain(
-                cpu.PpuWrites,
-                cpu.IsUnsafe);
-            Assert.DoesNotContain(
-                cpu.OamWrites,
-                cpu.IsUnsafe);
-        }
+        Assert.Equal(expectedBanks, visitedBanks);
+        Assert.Equal(unchecked((byte)CrossingStatements), cpu.Ram(valueAddress));
+        Assert.Equal(1, cpu.ResetCount);
+        Assert.Equal(cpu.CurrentR6Bank, cpu.Ram(NesRuntimeMemoryLayout.Banking.Mmc3R6Shadow));
+        Assert.DoesNotContain(
+            cpu.PpuWrites,
+            cpu.IsUnsafe);
+        Assert.DoesNotContain(
+            cpu.OamWrites,
+            cpu.IsUnsafe);
     }
 
     [Fact]

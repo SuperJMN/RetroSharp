@@ -29,7 +29,8 @@ public sealed class ManifestSampleBuildTests
 
     [Theory]
     [MemberData(nameof(Samples))]
-    public void Builds_the_sample(string id, string target) => AssertBuilds(id, target);
+    public void Builds_the_sample(string id, string target) =>
+        Assert.True(File.Exists(ManifestBuilds.Build(Manifest.Value.Single(sample => sample.Id == id), target).Rom));
 
     [Fact]
     public void Every_target_a_sample_declares_is_supported()
@@ -39,24 +40,5 @@ public sealed class ManifestSampleBuildTests
             .ToArray();
 
         Assert.True(unsupported.Length == 0, $"Samples declare targets the CLI does not support: {string.Join(", ", unsupported)}.");
-    }
-
-    private static void AssertBuilds(string id, string target)
-    {
-        var sample = Manifest.Value.Single(candidate => candidate.Id == id);
-        var output = TestTemp.NewDirectory("sample-build");
-        try
-        {
-            var pluginPaths = ManifestBuilds.StagePlugins(sample, Path.Combine(output.FullName, "plugins"));
-            var log = new StringWriter();
-            var exitCode = CliRunner.Run(ManifestBuilds.Arguments(TestRepository.Root(), sample, target, output.FullName, pluginPaths), log, log);
-
-            Assert.True(exitCode == 0, $"Sample '{id}' does not build for {target}:\n{log}");
-            Assert.True(File.Exists(Path.Combine(output.FullName, id + SupportedTargets.Find(target)!.RomExtension)), log.ToString());
-        }
-        finally
-        {
-            output.Delete(recursive: true);
-        }
     }
 }

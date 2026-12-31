@@ -1,6 +1,5 @@
 namespace RetroSharp.TestSupport;
 
-using System.Collections.Concurrent;
 using RetroSharp.TestFixtures;
 using Xunit;
 
@@ -49,10 +48,6 @@ public abstract class EmberwickSaveTests
     // What the player keeps, as the game's variables name it.
     private static readonly string[] Kept =
         ["game.player.scene", "game.player.body.hp", "game.player.gems", "game.player.keys", "game.player.potions", "game.player.hasWand", "game.player.hasGlove", "game.player.item"];
-
-    // One build of the sample a target, and one of it without its stores at the doors: it is the largest program the
-    // tests compile.
-    private static readonly ConcurrentDictionary<(string Target, bool Saves), Lazy<TargetBuild>> Builds = new();
 
     internal abstract ITargetUnderTest Target { get; }
 
@@ -463,13 +458,13 @@ public abstract class EmberwickSaveTests
         return room;
     }
 
-    private TargetBuild Build(bool saves) => Builds.GetOrAdd((Target.Name, saves), _ => new(() =>
+    private TargetBuild Build(bool saves)
     {
         var directory = TestRepository.Directory(Sample);
         var source = File.ReadAllText(Path.Combine(directory, "src", "main.rcs"));
         Assert.All(Stores, store => Assert.Equal(1, source.Split(store.Store).Length - 1));
         return Target.Build(saves ? source : Stores.Aggregate(source, (text, store) => text.Replace(store.Store, store.Without, StringComparison.Ordinal)), directory);
-    })).Value;
+    }
 
     // Plays from a new cartridge: the chest's wand, the open chest that stays solid and gives no message again, the wand
     // chosen in the bag, the cave, the hall, its first turret defeated (it

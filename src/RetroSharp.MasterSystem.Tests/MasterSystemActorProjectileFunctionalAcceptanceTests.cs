@@ -1,3 +1,5 @@
+extern alias targetMasterSystem;
+
 namespace RetroSharp.MasterSystem.Tests;
 
 using RetroSharp.FunctionalAcceptance;
@@ -31,11 +33,15 @@ public sealed class MasterSystemActorProjectileFunctionalAcceptanceTests(ITestOu
     // the pattern table lays the asset at.
     internal override ActorProjectileBuild Build(SdkProjectSources source, string directory)
     {
-        var compiled = MasterSystemRomCompiler.CompileSourceWithReport(
+        // The shared builds keep no sprite patterns.
+        var plugins = SdkPluginRegistry.Empty.Register(Portable2DPlugin.Create());
+        var compiled = targetMasterSystem::RetroSharp.MasterSystem.MasterSystemRomCompiler.CompileSourceWithReport(
+            SharedFrontend.Instance,
             source,
             directory,
             sdkLibraryRegistry: Portable2DTestLibrary.Registry,
-            sdkPluginRegistry: SdkPluginRegistry.Empty.Register(Portable2DPlugin.Create()));
+            sdkPluginRegistry: plugins,
+            machineExtensions: Portable2DMasterSystemLowering.ForPlugins(plugins));
         var world = Worlds[Path.GetFileName(directory)];
         return new(
             compiled.Rom,

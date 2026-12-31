@@ -226,9 +226,9 @@ public sealed class FrameBudgetMeasurementTests
     [MemberData(nameof(Targets))]
     public void Builds_are_compared_by_the_pixels_they_show_and_not_by_where_their_tiles_lie(string target)
     {
-        var build = TwoCharactersBuild("two_characters", HeroAsset, FoeAsset, target);
-        var moved = TwoCharactersBuild("two_characters_moved", FoeAsset, HeroAsset, target);
-        var redrawn = TwoCharactersBuild("two_characters_redrawn", HeroAsset, FoeAsset, target, drawnOtherwise: true);
+        var build = TwoCharactersBuild(HeroAsset, FoeAsset, target);
+        var moved = TwoCharactersBuild(FoeAsset, HeroAsset, target);
+        var redrawn = TwoCharactersBuild(HeroAsset, FoeAsset, target, drawnOtherwise: true);
         Assert.False(build.Rom.SequenceEqual(moved.Rom), $"{target}: the order of the declarations no longer moves the tiles.");
         var report = build.Measure(TwoCharactersScript);
         ulong[] pictures = [.. report.WarmupPictures, .. report.Steps.Select(step => step.Picture)];
@@ -247,8 +247,8 @@ public sealed class FrameBudgetMeasurementTests
         Assert.Equal(foeShown, FirstDifference(redrawn));
     }
 
-    private static FrameBudgetBuilds.Build TwoCharactersBuild(string name, string first, string second, string target, bool drawnOtherwise = false) =>
-        FrameBudgetBuilds.Program(name, TwoCharacters(first, second), target, [], directory =>
+    private static FrameBudgetBuilds.Build TwoCharactersBuild(string first, string second, string target, bool drawnOtherwise = false) =>
+        FrameBudgetBuilds.Program("two_characters", TwoCharacters(first, second), target, [], directory =>
         {
             var sprites = Directory.CreateDirectory(Path.Combine(directory, "assets", "sprites")).FullName;
             TestPng.Write(Path.Combine(sprites, "hero.png"), 16, 16, (x, y) => Tone((x + y) % 3));

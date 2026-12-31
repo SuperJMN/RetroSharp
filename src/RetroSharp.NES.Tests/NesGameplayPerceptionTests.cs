@@ -1,6 +1,5 @@
 namespace RetroSharp.NES.Tests;
 
-using System.Collections.Concurrent;
 using RetroSharp.FrameBudget;
 using RetroSharp.Sdk;
 using RetroSharp.TestFixtures;
@@ -23,8 +22,6 @@ public sealed class NesGameplayPerceptionTests(ITestOutputHelper output)
     private const int ScreenHeight = 240;
 
     public static TheoryData<string> Games => new(PerceptionGame.Ids);
-
-    private static readonly ConcurrentDictionary<string, Lazy<NesRomBuildResult>> Builds = new(StringComparer.Ordinal);
 
     [Theory]
     [MemberData(nameof(Games))]
@@ -209,14 +206,13 @@ public sealed class NesGameplayPerceptionTests(ITestOutputHelper output)
         return sprites;
     }
 
-    internal static NesRomBuildResult Compile(PerceptionGame game) =>
-        Builds.GetOrAdd(game.Id, _ => new(() =>
-        {
-            var (source, libraries, directories) = game.ComposedProject();
-            return ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(
-                source,
-                game.Directory,
-                sdkLibraryRegistry: SdkLibraryRegistry.FromDirectories(directories),
-                sdkLibraryImports: libraries);
-        })).Value;
+    internal static NesRomBuildResult Compile(PerceptionGame game)
+    {
+        var (source, libraries, directories) = game.ComposedProject();
+        return ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(
+            source,
+            game.Directory,
+            sdkLibraryRegistry: Portable2DTestLibrary.Libraries(directories),
+            sdkLibraryImports: libraries);
+    }
 }

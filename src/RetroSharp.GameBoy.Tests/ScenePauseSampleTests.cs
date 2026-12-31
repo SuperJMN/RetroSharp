@@ -1,6 +1,5 @@
 namespace RetroSharp.GameBoy.Tests;
 
-using System.Collections.Concurrent;
 using RetroSharp.GameBoy;
 using RetroSharp.TestFixtures;
 using Xunit;
@@ -242,8 +241,6 @@ public sealed class ScenePauseSampleTests
 
     private sealed class Game
     {
-        private static readonly ConcurrentDictionary<string, Lazy<GameBoyRomBuildResult>> Builds = new(StringComparer.Ordinal);
-
         private readonly GameBoyRomBuildResult build;
         private readonly GameBoyTestCpu cpu;
         private readonly IReadOnlyDictionary<string, (ushort Address, int Size)> variables;
@@ -269,14 +266,11 @@ public sealed class ScenePauseSampleTests
 
         public static Game Start(string sample = "samples/pause-screen")
         {
-            var build = Builds.GetOrAdd(sample, path => new(() =>
-            {
-                var directory = TestRepository.Directory(path);
-                return ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(
-                    File.ReadAllText(Path.Combine(directory, "src", "main.rcs")),
-                    directory,
-                    sdkLibraryImports: [Portable2DTestLibrary.Import]);
-            })).Value;
+            var directory = TestRepository.Directory(sample);
+            var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(
+                File.ReadAllText(Path.Combine(directory, "src", "main.rcs")),
+                directory,
+                sdkLibraryImports: [Portable2DTestLibrary.Import]);
             var cpu = new GameBoyTestCpu(build.Rom) { CycleAccurateLy = true, EnforceVblankVramWrites = true };
             var game = new Game(
                 build,

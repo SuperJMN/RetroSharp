@@ -33,23 +33,4 @@ public partial class GameBoyRomCompilerTests
 
         Assert.Equal(GameBoyRomCompiler.CompileSource(sdkSource), GameBoyRomCompiler.CompileSource(intrinsicSource));
     }
-
-    [Fact]
-    public void Audio_init_via_library_helper_is_byte_identical_gb()
-    {
-        const string direct = """
-                              void Main() {
-                                  Audio.Init();
-                                  Audio.Update();
-                              }
-                              """;
-        const string library = """
-                               void Main() {
-                                   Audio.Init();
-                                   Audio.Update();
-                               }
-                               """;
-
-        Assert.Equal(GameBoyRomCompiler.CompileSource(direct), GameBoyRomCompiler.CompileSource(library));
-    }
 }

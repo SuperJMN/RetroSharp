@@ -145,7 +145,7 @@ public sealed class NesStreamedBackgroundTests(ITestOutputHelper output)
         var program = ExplicitPortable2DTestHost.Nes.PrepareVideoProgram(
             source,
             game.Directory,
-            SdkLibraryRegistry.FromDirectories(directories),
+            Portable2DTestLibrary.Libraries(directories),
             libraries,
             null).VideoProgram;
         var packed = program.LibraryMap()

@@ -1,6 +1,5 @@
 namespace RetroSharp.TestSupport;
 
-using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
 using RetroSharp.AI.Host;
 using RetroSharp.Sdk;
@@ -16,8 +15,6 @@ using Xunit;
 internal sealed class EmberwickAIHeadlessGame : IAsyncDisposable
 {
     private const string SampleDirectory = "samples/emberwick-ai";
-
-    private static readonly ConcurrentDictionary<string, Lazy<(TargetBuild Build, AIGameBundle Bundle)>> Builds = new(StringComparer.Ordinal);
 
     private readonly ITargetUnderTest target;
 
@@ -41,25 +38,24 @@ internal sealed class EmberwickAIHeadlessGame : IAsyncDisposable
 
     public AIHostRuntime Runtime { get; }
 
-    /// <summary>The sample's build for <paramref name="target"/> and its bundle, built once.</summary>
-    public static (TargetBuild Build, AIGameBundle Bundle) Build(ITargetUnderTest target) =>
-        Builds.GetOrAdd(target.Id, _ => new Lazy<(TargetBuild, AIGameBundle)>(() =>
-        {
-            var directory = TestRepository.Directory(SampleDirectory);
-            var libraries = SdkLibraryRegistry.FromDirectories(
-            [
-                TestRepository.Directory("sdk/RetroSharp.Portable2D"),
-                TestRepository.Directory("sdk/RetroSharp.AI"),
-            ]);
-            var plugins = Portable2DTestLibrary.WithPortable2D(new SdkPluginRegistry([AIPlugin.Create()]));
-            var build = target.Build(
-                File.ReadAllText(Path.Combine(directory, "src", "main.rcs")),
-                baseDirectory: directory,
-                libraries: libraries,
-                plugins: plugins,
-                romFileName: $"emberwick-ai.{target.Id}");
-            return (build, AIBuiltGame.Bundle(build));
-        })).Value;
+    /// <summary>The sample's build for <paramref name="target"/> and its bundle.</summary>
+    public static (TargetBuild Build, AIGameBundle Bundle) Build(ITargetUnderTest target)
+    {
+        var directory = TestRepository.Directory(SampleDirectory);
+        var libraries = Portable2DTestLibrary.Libraries(
+        [
+            TestRepository.Directory("sdk/RetroSharp.Portable2D"),
+            TestRepository.Directory("sdk/RetroSharp.AI"),
+        ]);
+        var plugins = Portable2DTestLibrary.WithPortable2D(new SdkPluginRegistry([AIPlugin.Create()]));
+        var build = target.Build(
+            File.ReadAllText(Path.Combine(directory, "src", "main.rcs")),
+            baseDirectory: directory,
+            libraries: libraries,
+            plugins: plugins,
+            romFileName: $"emberwick-ai.{target.Id}");
+        return (build, AIBuiltGame.Bundle(build));
+    }
 
     public static async Task<EmberwickAIHeadlessGame> StartAsync(ITargetUnderTest target, bool givesFrame = false, Func<AIFrame, AIFrame>? cropFrame = null)
     {
