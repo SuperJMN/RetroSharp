@@ -40,6 +40,14 @@ internal sealed partial class BoundTypes
     /// </summary>
     public Syntax? FunctionOf(Syntax call, string? target) => ChosenFor(ChoiceOf(call), target);
 
+    // A missing variant has candidates, but only on other targets. A pass that failed to choose
+    // among its candidates has its own overload error, even if another target chose one. A
+    // target-neutral bind leaves selection to the caller that supplies the program to lower.
+    public IEnumerable<Syntax>? MissingVariant(Syntax call, string? target) =>
+        target is not null && ChoiceOf(call) is { Passes.Count: > 0 } choice && PassFor(choice, target) is null
+            ? choice.Passes.SelectMany(pass => pass.Candidates)
+            : null;
+
     // A choice's declaration for a build for the target: its own pass's, else that of the pass for every other target.
     private static Syntax? ChosenFor(Choice? choice, string? target) => PassFor(choice, target)?.Chosen;
 
@@ -99,7 +107,8 @@ internal sealed partial class BoundTypes
             return Analyze(site, chosen).Refusal is { } refusal ? Failure(site, [chosen], [], [refusal]) : null;
         }
 
-        if (PassFor(choice, target) is not null)
+        // A missing variant is reported only if the target emits the call, even with written type arguments.
+        if (choice is { Passes.Count: > 0 })
         {
             return null;
         }
@@ -110,20 +119,20 @@ internal sealed partial class BoundTypes
                 .Select(template => Analyze(site, template.Function).Refusal).OfType<Refusal>().Where(refusal => refusal.Kind == RefusalKind.Constraint).ToList()
             : [];
         var written = WrittenTypeArguments(call);
-        return broken.Count != 0 || written.Own.Count + written.Owner.Count != 0 || NamesNoMember(call, target)
+        return broken.Count != 0 || written.Own.Count + written.Owner.Count != 0 || NamesNoMember(call)
             ? Failure(site, broken.Select(refusal => refusal.Candidate).ToList(), [], broken)
             : null;
     }
 
     /// <summary>
-    /// Whether a call written through a value names no member of the value's type in a build for the target: the bind
+    /// Whether a call written through a value names no member of the value's type on any target: the bind
     /// knows the type and it is closed, and its lookup keeps no candidate of the call's name there, as Roslyn's member
     /// lookup finds none (CS1061). A value of a type parameter or an interface, or over one, is looked up where it is
     /// instantiated, so it names no member only under a substitution that closes it. A member an interface the type
     /// conforms to requires, which the type does not write, is no unknown member but the type's broken conformance, the
     /// error at its declaration that the static interfaces' lowering gives.
     /// </summary>
-    public bool NamesNoMember(Syntax call, string? target)
+    public bool NamesNoMember(Syntax call)
     {
         if (Called(call) is not { ReceiverSyntax: true } called)
         {
@@ -132,7 +141,7 @@ internal sealed partial class BoundTypes
 
         var choice = ChoiceOf(call);
         var site = choice?.Site ?? new CallSite(this, call, null);
-        return site.Self is null && site.Through is { } value && !Open(value) && PassFor(choice, target) is null
+        return site.Self is null && site.Through is { } value && !Open(value) && choice is not { Passes.Count: > 0 }
             && !Conformance.Members(Conformance.Interfaces(Conformances(value.Symbol) ?? [], Composed)).Any(member => member.Name == called.Name);
     }
 

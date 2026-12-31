@@ -226,7 +226,7 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
 
     private Exception UnsupportedCall(FunctionCall call) =>
         Functions.ContainsKey(call.Name) ? Unsupported(call.Span, TargetIntrinsics.SpellFunction(call.Name))
-        : TargetIntrinsics.UnsupportedCall(call.Span, call.Name, calls.InnermostAuthored(Functions.IsAuthored, "Main"));
+        : TargetIntrinsics.UnsupportedCall(call);
 
     IReadOnlyList<int>? ICallEffects.ResourceOperands(FunctionSyntax function) =>
         SdkResourceDeclarationResolver.RuntimeOperands(function, program.ResourceDeclarations);

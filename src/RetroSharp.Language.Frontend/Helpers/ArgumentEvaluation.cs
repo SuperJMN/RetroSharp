@@ -105,20 +105,24 @@ internal sealed class ArgumentEvaluation(ProgramSyntax program, NameBinding bind
     protected override ExpressionSyntax Value(Site site, FunctionCall written, FunctionCall call, FunctionSyntax? callee)
     {
         if (judged?.Contains(written) == false
-            || callee is null
-            || !InlineValueStatementContract.IsStatementBodiedValueHelper(callee, Names)
+            || InlineValueStatementContract.StatementValueType(call, callee, Types, Names) is not { } type
             || InlineValueStatementContract.FillsInPlace(
                 site.Statement,
                 written,
                 call,
-                callee.Type,
+                type,
                 name => IsLocal(site, name) && site.Scope.TryGet(name, out var local) ? local : null,
                 IsScalar))
         {
             return call;
         }
 
-        var held = callee.Block.Statements.OfType<DeclarationSyntax>().FirstOrDefault(declaration => declaration.CompilerStorage is not null)?.CompilerStorage;
+        if (call.MissingVariant is { } unavailable)
+        {
+            return site.Store(call, type, $"'{unavailable.Name}' returns an aggregate", written, $"result of {unavailable.Name}");
+        }
+
+        var held = callee!.Block.Statements.OfType<DeclarationSyntax>().FirstOrDefault(declaration => declaration.CompilerStorage is not null)?.CompilerStorage;
         var holding = held is null ? "" : $", which holds '{held.Construct}' in a local the compiler declares ({held.Reason})";
         return site.Store(
             call,

@@ -1970,11 +1970,14 @@ public sealed class NameBinding
     internal OverloadFailure? FailureToCall(Syntax call) => Types(bound => bound.ErrorOf(call, Target));
 
     /// <summary>
-    /// Whether a call written through a value names no member of the value's type in a build for <see cref="Target"/>
+    /// Whether a call written through a value names no member of the value's type on any target
     /// (<see cref="BoundTypes.NamesNoMember"/>): the type is known and closed, and its lookup gives no candidate of the
     /// call's name.
     /// </summary>
-    internal bool NamesNoMember(Syntax call) => Types(bound => bound.NamesNoMember(call, Target));
+    internal bool NamesNoMember(Syntax call) => Types(bound => bound.NamesNoMember(call));
+
+    /// <summary>The candidates when only other targets have any, or null otherwise.</summary>
+    internal IEnumerable<Syntax>? MissingVariant(Syntax call) => Types(bound => bound.MissingVariant(call, Target));
 
     // The program's types by lowered name, as the bind declares them (NameBinder.TopLevel), which LoweredTypes reads.
     internal IReadOnlyDictionary<string, NameSymbol> TypeNames { get; init; } = new Dictionary<string, NameSymbol>();

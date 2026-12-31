@@ -294,6 +294,15 @@ internal sealed class ExpressionTypes
     {
         if ((scope.FunctionsOf(call) ?? functions.GetValueOrDefault(name)) is not { Count: > 0 } candidates)
         {
+            // A let can still take the return type on which the other targets agree. The missing
+            // implementation is an error only if this target emits the call.
+            if (call is FunctionCall { MissingVariant: { } missing })
+            {
+                return missing.ResultType is not (null or "void")
+                    ? DeclaredValue(missing.ResultType)
+                    : TypeResult.Failure($"function '{missing.Name}' without one known return type");
+            }
+
             return TypeResult.Failure($"unknown function '{name}'");
         }
 

@@ -136,13 +136,71 @@ public sealed class BuildErrorOutputTests : IDisposable
         Assert.Equal(Lines($"{source}:5:5: error: 'Palette.Set' argument 2 must be a shade from 0 to 3 on Game Boy."), stderr);
     }
 
-    // A function with only a NES variant has none for the Game Boy: the error names it as written, the caller, the
+    private const string ReceiverVariant = "struct Hero { u8 x; }\ntype Player = Hero;\n[target(\"nes\")] void Draw(this Player h) { }\n";
+    private const string PureVariant = "struct Hero { u8 x; }\npure [target(\"nes\")] u8 Draw(this Hero h) { return 7; }\n";
+    private const string StructVariant = "struct Hero { u8 x; }\n[target(\"nes\")] Hero Draw(this Hero h) { Hero result; result.x = h.x; return result; }\n";
+    private const string Box = "struct Hero { u8 x; }\nstruct Box<T> { T item; }\n";
+    private const string BoxVariant = Box + "[target(\"nes\")] Box<Hero> Draw(this Hero h) { Box<Hero> result; result.item = h; return result; }\n";
+    private const string BoxTemplate = Box + "[target(\"nes\")] Box<T> Draw<T>(this T h) { Box<T> result; result.item = h; return result; }\n";
+    private const string Option = "struct Hero { u8 x; }\nstruct None { u8 marker; }\nunion Opt<T>(T, None);\n";
+    private const string UnionVariant = Option + "[target(\"nes\")] Opt<Hero> Draw(this Hero h) { Opt<Hero> result; result = h; return result; }\n";
+    private const string Case = "void Main() { Hero h; Opt<Hero> value = h; switch (value) { case Hero x { ";
+    private const string EndCase = " } case None n { } } }";
+    private const string ReadCase = Option + "pure [target(\"nes\")] u8 Draw(this Hero h) { return 7; }\n" + Case;
+    private const string WriteCase = Option + "[target(\"nes\")] void Draw(this Hero h) { h.x = 2; }\n" + Case;
+    private const string RefCase = Option + "[target(\"nes\")] void Draw(ref Hero item, u8 amount) { item.x = amount; }\n" + Case;
+
+    // Another Draw survives selection, but on a different type, outside this call's candidates.
+    private const string GenericVariants = """
+        struct Board { u8 x; void Draw() { } }
+        interface IEnemy { }
+        interface IPlayer { }
+        struct Hero : IPlayer { u8 x; }
+        [target("sms")] void Draw<T>(T enemy) where T : IEnemy { }
+        [target("sms")] void Draw<T>(T player) where T : IPlayer { }
+        [target("nes")] void Draw<T>(T hero) where T : IPlayer { }
+        """;
+
+    // A function with only other targets' variants has none for the Game Boy: the error names it as written, the caller, the
     // target and what to write, and is placed at the call though the declaration comes first.
     [Theory]
     [InlineData("inline [target(\"nes\")] void ApplyColors() { }\nvoid Main()\n{\n    ApplyColors();\n}\n", "ApplyColors", 4, 5)]
     [InlineData("static class TargetColors\n{\n    static [target(\"nes\")] void Apply() { }\n}\nvoid Main()\n{\n    TargetColors.Apply();\n}\n", "TargetColors.Apply", 7, 5)]
     [InlineData("static class TargetColors\n{\n    static [target(\"nes\")] u8 Get() { return 1; }\n}\nvoid Main()\n{\n    u8 x = TargetColors.Get();\n}\n", "TargetColors.Get", 7, 12)]
-    public void A_call_of_a_function_without_a_variant_for_the_target_is_placed_at_the_call(string text, string name, int line, int column)
+    [InlineData(ReceiverVariant + "void Main() { Hero h; Draw(h); }", "Draw", 4, 23)]
+    [InlineData(ReceiverVariant + "void Main() { Hero h; h.Draw(); }", "Draw", 4, 23)]
+    [InlineData(ReceiverVariant + "void Draw() { }\nvoid Main() { Hero h[2]; h[1].Draw(); }", "Draw", 5, 26)]
+    [InlineData("struct Hero { u8 x; }\n[target(\"nes\")] u8 Level(this Hero h) { return h.x; }\nvoid Main() { Hero h; let x = h.Level(); }", "Level", 3, 31)]
+    [InlineData(GenericVariants + "\nvoid Main() { Hero h; Draw(h); }", "Draw", 8, 23)]
+    [InlineData(GenericVariants + "\nvoid Main() { Hero h; Draw<Hero>(h); }", "Draw", 8, 23)]
+    [InlineData(ReceiverVariant + "void Step<T>(T unused) { Hero h; h.Draw(); }\nvoid Main() { Hero h; Step(h); }", "Draw", 4, 34, "Step")]
+    [InlineData(PureVariant + "pure u8 Update(Hero h) { return h.Draw(); }\nvoid Main() { Hero h; u8 x = Update(h); }", "Draw", 3, 33, "Update")]
+    [InlineData(PureVariant + "pure u8 Update(Hero h) { return Draw(h); }\nvoid Main() { Hero h; u8 x = Update(h); }", "Draw", 3, 33, "Update")]
+    [InlineData(PureVariant + "pure u8 Update(Hero h) { return h.Draw(); }\nvoid Main() { Hero h; Update(h); }", "Draw", 3, 33, "Update")]
+    [InlineData(PureVariant + "void Update(u8 x) { }\nvoid Main() { Hero h; Update(h.Draw()); }", "Draw", 4, 30)]
+    [InlineData(StructVariant + "void Main() { Hero h; Hero a = Draw(h); }", "Draw", 3, 32)]
+    [InlineData(StructVariant + "void Main() { Hero h; let a = h.Draw(); }", "Draw", 3, 31)]
+    [InlineData(StructVariant + "void Main() { Hero h; Hero a; a = h.Draw(); }", "Draw", 3, 35)]
+    [InlineData(StructVariant + "void Main() { Hero h; u8 a = h.Draw().x; }", "Draw", 3, 30)]
+    [InlineData(BoxVariant + "void Main() { Hero h; let x = h.Draw(); }", "Draw", 4, 31)]
+    [InlineData(BoxVariant + "void Main() { Hero h; Hero x; x = Draw(h).item; }", "Draw", 4, 35)]
+    [InlineData(BoxVariant + "void Main() { Hero h; Box<Hero> y; let x = Draw(h); }", "Draw", 4, 44)]
+    [InlineData(BoxTemplate + "void Main() { Hero h; let x = h.Draw(); }", "Draw", 4, 31)]
+    [InlineData(BoxTemplate + "void Main() { Hero h; let x = Draw<Hero>(h); }", "Draw", 4, 31)]
+    [InlineData(BoxTemplate + "void Run<T>(T value) { T x; x = Draw(value).item; }\nvoid Main() { Hero h; Run(h); }", "Draw", 4, 33, "Run")]
+    [InlineData(UnionVariant + "void Main() { Hero h; let x = h.Draw(); }", "Draw", 5, 31)]
+    [InlineData(UnionVariant + "void Main() { Hero h; Opt<Hero> x = Draw(h); }", "Draw", 5, 37)]
+    [InlineData(UnionVariant + "void Main() { Hero h; Opt<Hero> x; x = h.Draw(); }", "Draw", 5, 40)]
+    [InlineData(UnionVariant + "struct Board { Opt<Hero> value; }\nvoid Main() { Hero h; Board b; b.value = h.Draw(); }", "Draw", 6, 42)]
+    [InlineData(UnionVariant + "void Take(Opt<Hero> a) { }\nvoid Main() { Hero h; Take(Draw(h)); }", "Draw", 6, 28)]
+    [InlineData(ReadCase + "u8 res = Draw(x);" + EndCase, "Draw", 5, 84)]
+    [InlineData(ReadCase + "u8 res = x.Draw();" + EndCase, "Draw", 5, 84)]
+    [InlineData(WriteCase + "Draw(x);" + EndCase, "Draw", 5, 75)]
+    [InlineData(WriteCase + "x.Draw();" + EndCase, "Draw", 5, 75)]
+    [InlineData(RefCase + "Draw(ref x, 2);" + EndCase, "Draw", 5, 75)]
+    [InlineData(RefCase + "Draw(amount: 2, item: ref x);" + EndCase, "Draw", 5, 75)]
+    [InlineData("struct Actor { u8 level; [target(\"nes\")] void Draw() { level = 1; } void Update() { Draw(); } }\nvoid Main() { Actor a; a.Update(); }", "Draw", 1, 85, "Update")]
+    public void A_call_of_a_function_without_a_variant_for_the_target_is_placed_at_the_call(string text, string name, int line, int column, string caller = "Main")
     {
         var source = Write("bad.rcs", text);
 
@@ -150,8 +208,65 @@ public sealed class BuildErrorOutputTests : IDisposable
 
         Assert.Equal(1, exitCode);
         Assert.Equal(
-            Lines($"{source}:{line}:{column}: error: '{name}' has no variant for target 'gb', called in function 'Main'. Add a [target(\"gb\")] variant of it or remove 'gb' from the project's targets."),
+            Lines($"{source}:{line}:{column}: error: '{name}' has no variant for target 'gb', called in function '{caller}'. Add a [target(\"gb\")] variant of it or remove 'gb' from the project's targets."),
             stderr);
+    }
+
+    [Theory]
+    [InlineData(ReceiverVariant + "void Main() { Hero h; Draw(h); h.Draw(); }")]
+    [InlineData(GenericVariants + "\nvoid Main() { Hero h; Draw(h); Draw<Hero>(h); }")]
+    [InlineData(StructVariant + "void Main() { Hero h; Hero a = Draw(h); a = h.Draw(); }")]
+    [InlineData(BoxVariant + "void Main() { Hero h; Hero x; x = Draw(h).item; }")]
+    [InlineData(BoxTemplate + "void Main() { Hero h; Box<Hero> x = Draw<Hero>(h); x = h.Draw(); }")]
+    [InlineData(UnionVariant + "void Main() { Hero h; Opt<Hero> x = Draw(h); }")]
+    [InlineData(ReadCase + "u8 a = Draw(x); u8 b = x.Draw();" + EndCase)]
+    [InlineData(WriteCase + "Draw(x); x.Draw();" + EndCase)]
+    [InlineData(RefCase + "Draw(ref x, 2); Draw(amount: 2, item: ref x);" + EndCase)]
+    [InlineData(PureVariant + "pure u8 Update(Hero h) { return h.Draw(); }\nvoid Main() { Hero h; u8 x = Update(h); }")]
+    public void A_call_with_a_variant_for_the_target_compiles(string text)
+    {
+        var source = Write("ok.rcs", text);
+
+        var (exitCode, _, stderr) = Run("--target", "nes", source);
+
+        Assert.True(exitCode == 0, stderr);
+    }
+
+    [Fact]
+    public void A_type_error_quotes_the_written_call_without_a_variant()
+    {
+        var source = Write("bad.rcs", """
+            struct Hero { u8 x; }
+            [target("nes")] u16 Draw(this Hero h, ref Hero item) { return item.x; }
+            void Main() { Hero h; Hero a; u8 x = h.Draw(item: ref a); }
+            """);
+
+        var (exitCode, _, stderr) = Run("--target", "gb", source);
+
+        Assert.Equal(1, exitCode);
+        Assert.StartsWith($"{source}:3:38: error: Cannot store 'h.Draw(item: ref a)', a value of type u16", stderr, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("this Hero h, u8 x", "Hero h; h.Draw(Next());", 37)]
+    [InlineData("this Hero h, u8 a, u8 b", "Hero h; h.Draw(b: Next(), a: Next());", 40)]
+    [InlineData("this Hero h", "Hero items[2]; items[Next()].Draw();", 43)]
+    [InlineData("ref Hero h", "Hero items[2]; Draw(h: ref items[Next()]);", 55)]
+    public void The_argument_of_a_call_without_a_variant_still_writes_in_a_pure_function(string parameters, string body, int column)
+    {
+        var source = Write("bad.rcs", $$"""
+            struct Hero { u8 x; }
+            [target("nes")] void Draw({{parameters}}) { }
+            static class Board { static u8 frame; }
+            u8 Next() { Board.frame += 1; return Board.frame; }
+            pure void Update() { {{body}} }
+            void Main() { }
+            """);
+
+        var (exitCode, _, stderr) = Run("--target", "gb", source);
+
+        Assert.Equal(1, exitCode);
+        Assert.StartsWith($"{source}:5:{column}: error: pure function 'Update' writes outside its own locals", stderr, StringComparison.Ordinal);
     }
 
     // The NES and Z80 backends (Game Boy is the theory above; Game Gear shares the Master System's) place it at the
@@ -225,6 +340,13 @@ public sealed class BuildErrorOutputTests : IDisposable
     // compiler folds away, and what follows a return that always runs.
     [Theory]
     [InlineData("void Main() { }\nvoid Dead() { ApplyColors(); }\ninline [target(\"nes\")] void ApplyColors() { }\n")]
+    [InlineData(ReceiverVariant + "void Main() { Hero h; if (false) { h.Draw(); } }")]
+    [InlineData(PureVariant + "pure u8 Update(Hero h) { return h.Draw(); }\nvoid Main() { }")]
+    [InlineData(StructVariant + "void Main() { Hero h; if (false) { let a = h.Draw(); } }")]
+    [InlineData(BoxVariant + "void Main() { Hero h; if (false) { let a = h.Draw(); } }")]
+    [InlineData(UnionVariant + "void Main() { Hero h; if (false) { Opt<Hero> x = h.Draw(); } }")]
+    [InlineData(ReadCase + "if (false) { u8 res = x.Draw(); }" + EndCase)]
+    [InlineData(RefCase + "if (false) { Draw(amount: 2, item: ref x); }" + EndCase)]
     [InlineData("import RetroSharp.Portable2D;\nvoid Main() { Video.Init(); if (Viewport.Width == 256) { ApplyColors(); } }\ninline [target(\"nes\")] void ApplyColors() { }\n")]
     [InlineData("import RetroSharp.Portable2D;\nvoid Setup() { if (Viewport.Width == 160) { return; } ApplyColors(); }\nvoid Main() { Video.Init(); Setup(); }\ninline [target(\"nes\")] void ApplyColors() { }\n")]
     public void Dead_code_that_calls_a_function_of_another_target_still_compiles(string text)
@@ -244,6 +366,7 @@ public sealed class BuildErrorOutputTests : IDisposable
     private static readonly (string Text, string Error)[] UndeclaredCalls =
     [
         ("void Main()\n{\n    Missing();\n}\n", "3:5: error: Function 'Missing' called in function 'Main' is not declared; declare it, or call a function the program declares."),
+        (ReceiverVariant + "struct Board { u8 x; }\nvoid Main() { Board b; b.Draw(); }", "5:24: error: Unknown static or receiver method 'b.Draw'."),
         ("void Main()\n{\n    u8 x = Missing();\n}\n", "3:12: error: Function 'Missing' called in function 'Main' is not declared; declare it, or call a function the program declares."),
         ("void Mising() { }\nvoid Main()\n{\n    Missng();\n}\n", "4:5: error: Function 'Missng' called in function 'Main' is not declared; call 'Mising', or declare 'Missng'."),
         ("static class G { static u8 Axis(u8 a) { return a; } }\nvoid Main()\n{\n    u8 x = Axis(1);\n}\n", "4:12: error: Function 'Axis' called in function 'Main' is not declared; call 'G.Axis', or declare 'Axis'."),

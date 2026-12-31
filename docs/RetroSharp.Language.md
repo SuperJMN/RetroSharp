@@ -2184,8 +2184,18 @@ one or give each a different target. A type name (struct, enum,
 interface, union or type alias) is declared once per namespace: a second
 declaration of the name, whatever its kind, is an error at the declaration that
 says to choose another name. A game type may still hide a type of an imported
-library's own namespace. A function that only has variants for other targets is
-an error where `Main`, or what it reaches, calls it, placed at that call and
+library's own namespace. A call whose candidates all have variants only for
+other targets gives the same error in direct and receiver syntax (`Draw(h)`
+and `h.Draw()`), including generic calls. A function of the same name outside
+the call's candidates does not supply a variant. A missing call requires no
+storage to pass a receiver or a `ref` argument, so either can name a union case
+in a branch the compiler folds away. The receiver and arguments still count
+in written order when checking a pure function. Inferring a missing call's result for
+`let` requires all variants to agree on a type, even in a branch the compiler
+folds away. Give the local an explicit type if the variants disagree. For a
+returned struct or union, use a mutable local such as `Box<Hero> x = Draw(h);`.
+The missing variant error appears where
+`Main`, or what it reaches, calls the function, placed at that call and
 naming the function as its author calls it and the function that calls it
 (`'Colors.Apply' has no variant for target 'gb', called in function 'Main'`):
 add a variant for the target or drop the target from the project; for a library
