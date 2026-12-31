@@ -309,7 +309,7 @@ public sealed class CartridgeTests
         AssertResults(test.DisplayOffSource ?? test.Source, test.Expected, test.Directory);
     }
 
-    public static TheoryData<string, string, int> Arithmetic => RuntimeArithmeticCases.All;
+    public static TheoryData<string> Arithmetic => RuntimeArithmeticCases.Programs;
 
     [Fact]
     public void The_shared_value_function_and_its_inlined_copy_agree()
@@ -358,8 +358,8 @@ public sealed class CartridgeTests
 
     [Theory]
     [MemberData(nameof(Arithmetic))]
-    public void Runtime_arithmetic_returns_the_language_result(string type, string expression, int expected) =>
-        AssertResults(RuntimeArithmeticCases.Source(type, expression), $"result={expected}");
+    public void Runtime_arithmetic_computes_the_language_results(string group) =>
+        RuntimeArithmeticCases.AssertResults(group, RunToDone(RuntimeArithmeticCases.Program(group)).Value);
 
     private static CodegenRun<MegaDriveMachine> AssertResults(string source, string expected, string? directory = null)
     {

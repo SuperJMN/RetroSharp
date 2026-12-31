@@ -23,7 +23,7 @@ public abstract class RuntimeArithmeticTests
     /// <summary>The bytes that open the word division loop in the ROM, <c>null</c> for any byte.</summary>
     protected abstract int?[] WordDivideLoop { get; }
 
-    public static TheoryData<string, string, int> Cases => RuntimeArithmeticCases.All;
+    public static TheoryData<string> Programs => RuntimeArithmeticCases.Programs;
 
     [Fact]
     public void A_captured_word_keeps_its_sign_for_each_use_in_an_inline_expression()
@@ -42,49 +42,23 @@ public abstract class RuntimeArithmeticTests
     }
 
     [Theory]
-    [MemberData(nameof(Cases))]
-    public void Runtime_arithmetic_computes_the_language_result(string type, string expression, int expected)
-    {
-        var run = Target.RunToDone(RuntimeArithmeticCases.Source(type, expression));
-
-        Assert.Equal(RuntimeArithmeticCases.Normalize(type, expected), RuntimeArithmeticCases.Normalize(type, run.Unsigned("result")));
-    }
-
-    public static TheoryData<string, string, int> IndexedDestinations => RuntimeArithmeticCases.IndexedDestinations;
+    [MemberData(nameof(Programs))]
+    public void Runtime_arithmetic_computes_the_language_results(string group) =>
+        RuntimeArithmeticCases.AssertResults(group, Target.RunToDone(RuntimeArithmeticCases.Program(group)).Value);
 
     [Theory]
-    [MemberData(nameof(IndexedDestinations))]
-    public void Runtime_arithmetic_stores_into_a_runtime_indexed_destination(string destination, string statement, int expected)
+    [InlineData("u16 x = 1000;", "x", "*", "3")]
+    [InlineData("u8 x = 13;", "x", "/", "count")]
+    [InlineData("u8 x = 13;", "x", "%", "count")]
+    [InlineData("u8 x = 13;", "x", "<<", "3")]
+    [InlineData("u16 x = 1000;", "x", ">>", "3")]
+    [InlineData("Slot slot; slot.b = 13;", "slot.b", "<<", "two")]
+    [InlineData("u16 arr[2]; arr[1] = 1000;", "arr[index]", ">>", "two")]
+    [InlineData("u8 arr[2]; arr[1] = 13;", "arr[index]", "*", "count")]
+    public void A_compound_assignment_compiles_to_the_code_of_the_long_form(string declaration, string target, string binaryOperator, string operand)
     {
-        var run = Target.RunToDone(RuntimeArithmeticCases.StatementSource(statement));
-
-        Assert.Equal(expected, run.Unsigned(destination));
-    }
-
-    public static TheoryData<string, string, string, string, int> CompoundAssignments => RuntimeArithmeticCases.CompoundAssignments;
-
-    [Theory]
-    [MemberData(nameof(CompoundAssignments))]
-    public void A_compound_assignment_leaves_the_value_of_the_long_form(string type, string place, string binaryOperator, string operand, int expected)
-    {
-        var run = Target.RunToDone(RuntimeArithmeticCases.CompoundAssignmentSource(type, place, binaryOperator, operand));
-
-        Assert.Equal(expected, run.Unsigned(place));
-    }
-
-    [Theory]
-    [InlineData("u16", "x", "*", "3")]
-    [InlineData("u8", "x", "/", "n")]
-    [InlineData("u8", "x", "%", "n")]
-    [InlineData("u8", "x", "<<", "3")]
-    [InlineData("u16", "x", ">>", "3")]
-    [InlineData("u8", "slot.b", "<<", "s")]
-    [InlineData("u16", "arr[1]", ">>", "s")]
-    [InlineData("u8", "arr[1]", "*", "n")]
-    public void A_compound_assignment_compiles_to_the_code_of_the_long_form(string type, string place, string binaryOperator, string operand)
-    {
-        var compound = Target.Compile(RuntimeArithmeticCases.CompoundAssignmentSource(type, place, binaryOperator, operand));
-        var longForm = Target.Compile(RuntimeArithmeticCases.CompoundAssignmentSource(type, place, binaryOperator, operand, longForm: true));
+        var compound = Target.Compile(RuntimeArithmeticCases.StatementSource($"{declaration} {target} {binaryOperator}= {operand};"));
+        var longForm = Target.Compile(RuntimeArithmeticCases.StatementSource($"{declaration} {target} = {target} {binaryOperator} {operand};"));
 
         Assert.Equal(longForm, compound);
     }
@@ -159,17 +133,5 @@ public abstract class RuntimeArithmeticTests
     {
         var rom = Target.Compile(RuntimeArithmeticCases.IfSource(condition));
         Assert.Equal(divisions, ByteSequences.CountPattern(rom, WordDivideLoop));
-    }
-
-    public static TheoryData<string, bool> ComputedWordComparisons => RuntimeArithmeticCases.ComputedWordComparisons;
-
-    [Theory]
-    [MemberData(nameof(ComputedWordComparisons))]
-    public void A_word_comparison_with_computed_operands_branches_on_the_language_result(string condition, bool holds)
-    {
-        var run = Target.RunToDone(RuntimeArithmeticCases.ConditionSource(condition));
-
-        Assert.Equal(holds ? 1 : 2, run.Byte("result"));
-        Assert.Equal(holds ? 1 : 2, run.Byte("either"));
     }
 }
