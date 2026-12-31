@@ -124,6 +124,7 @@ public class ConstantBranchPruningTests
         var main = Prepared.Finalized(Parse("""
                                             u8 Pair(u8 tens, u8 units) { return tens * 10 + units; }
                                             u16 Wide(u16 value) { return value + 250; }
+                                            i16 Signed(i16 value) { return value + 250; }
                                             void Main()
                                             {
                                                 u8 a = Pair(1, 2);
@@ -132,11 +133,13 @@ public class ConstantBranchPruningTests
                                                 u8 d = Pair(1, 12);
                                                 u16 e = Wide(10);
                                                 u16 f = Wide(1000);
+                                                i16 g = Signed((u8)-1);
+                                                i16 h = Signed((i8)-1);
                                             }
                                             """)).Program.Functions
             .Single(function => function.Name == "Main");
 
-        Values(main).Should().Equal("(u8)12", "(u8)21", "(u8)12", "(u8)22", "(u16)260", "(u16)1250");
+        Values(main).Should().Equal("(u8)12", "(u8)21", "(u8)12", "(u8)22", "(u16)260", "(u16)1250", "(i16)505", "(i16)249");
     }
 
     // A call met while its callee is already being folded has no value there, and that holds for no other call: the
