@@ -564,6 +564,7 @@ internal static class TargetFrontendPreparation
             hud) with
         {
             ScreenEffects = Portable2DConstants.ScreenEffects(rounds.Bound),
+            NoFrame = Portable2DConstants.NoFrame(rounds.Bound),
             ReadsSceneColors = readsSceneColors,
             SpriteEffectDraws = spriteEffectDraws,
             CoverRows = SdkCoverRows.Declared(analyses.Facts),

@@ -38,6 +38,9 @@ public sealed record SdkStaticSetupPlan(
     public bool ScreenEffects { get; init; }
     public bool ReadsSceneColors { get; init; }
 
+    // The number no frame of the program's sprites has, which a draw shows nothing for: past a byte where they take two (#442).
+    public int NoFrame { get; init; } = byte.MaxValue;
+
     // The calls of the draws whose effect Portable2D's sprite-effects analyzer found can be Flash or Glow (#2403, #2625),
     // which a collected draw's Span names (#4637).
     public IReadOnlyList<SourceSpan> SpriteEffectDraws { get; init; } = [];

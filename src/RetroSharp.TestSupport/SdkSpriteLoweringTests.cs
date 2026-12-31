@@ -1282,8 +1282,8 @@ public abstract class SdkSpriteLoweringTests
         Assert.Equal(3, new[] { shown[(40, 40)], shown[(42, 40)], shown[(82, 40)] }.Distinct().Count());
     }
 
-    // A sprite of 300 frames and a smaller one, each paged when it has many drawings, and one whose pieces change places in
-    // a frame. Both draw the same frame, so the smaller one shows nothing past its last.
+    // A sprite of 300 frames and a smaller one, each paged when it has many drawings, and one whose frame 298 fills only the
+    // lower left of its box, so its pieces stand elsewhere. Both draw the same frame, so the smaller one shows nothing past its last.
     [Theory]
     [InlineData(300, false, 2)]
     [InlineData(300, true, 2)]
@@ -1294,7 +1294,7 @@ public abstract class SdkSpriteLoweringTests
     protected void AssertShowsBeside(int drawings, bool moves, int foeFrames)
     {
         string[][] hero = [.. Enumerable.Range(0, 300).Select(frame => NumberedDrawing(frame % drawings))];
-        hero[298] = moves ? Lowered(hero[298]) : hero[298];
+        hero[298] = moves ? [.. hero[298].Select((row, y) => y < 5 ? new string('0', 16) : row[..8] + "00000000")] : hero[298];
         string[][] foe = [.. Enumerable.Range(0, foeFrames).Select(frame => NumberedDrawing(299 - frame))];
         var directory = Directory.CreateTempSubdirectory("retrosharp-wide-paged").FullName;
         Sprite(hero).Tag("early", 0, 63).Tag("late", 236, 299).Write(directory, "hero.aseprite");
@@ -1356,16 +1356,17 @@ public abstract class SdkSpriteLoweringTests
             drawings.Aggregate(new TestAseprite(16, 16).Layer("only"), (art, rows) => art.Frame(34, TestAseprite.Cel.Of(0, 0, 0, rows)));
     }
 
-    // A byte numbers its 256 frames and goes round them, and the number of a drawing the tag does not have is none of theirs.
+    // A byte numbers 256 frames and goes round them, and the number of a drawing the tag does not have is none of theirs.
     [Theory]
-    [InlineData("number", new[] { 0 })]
-    [InlineData("Animation.Pose(Last, at)", new int[0])]
-    public void A_sprite_of_256_frames_shows_its_last_drawing_and_nothing_for_one_past_it(string frame, int[] past)
+    [InlineData(256, "(u8)(at + 254)", new[] { 0 })]
+    [InlineData(256, "Animation.Pose(Last, at)", new int[0])]
+    [InlineData(300, "(u16)(at + 298)", new int[0])]
+    public void A_sprite_of_as_many_frames_as_a_byte_numbers_or_more_shows_its_last_and_nothing_past_it(int frames, string frame, int[] past)
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-256-frames").FullName;
-        Enumerable.Range(0, 256)
+        var directory = Directory.CreateTempSubdirectory("retrosharp-last-frame").FullName;
+        Enumerable.Range(0, frames)
             .Aggregate(new TestAseprite(16, 16).Layer("only"), (art, frame) => art.Frame(100, TestAseprite.Cel.Of(0, 0, 0, NumberedDrawing(frame % 7))))
-            .Tag("last", 254, 255).Write(directory, "meter.aseprite");
+            .Tag("last", frames - 2, frames - 1).Write(directory, "meter.aseprite");
         var run = Target.Run(Target.Build(
             $$"""
               import RetroSharp.Portable2D;
@@ -1374,16 +1375,45 @@ public abstract class SdkSpriteLoweringTests
               void Main() {
                   Video.Init();
                   u8 at = 1;
-                  while (true) { Video.WaitVBlank(); u8 number = at + 254; Sprite.Draw(Meter, 40, 48, {{frame}}); }
+                  while (true) { Video.WaitVBlank(); Sprite.Draw(Meter, 40, 48, {{frame}}); }
               }
               """,
             directory));
 
         run.RunFrames(20);
-        AssertPicture($"{Target.Id}: the last", ShownPicture(NumberedDrawing(255 % 7), 40, 48, 0, false, false), Picture(run));
+        AssertPicture($"{Target.Id}: the last", ShownPicture(NumberedDrawing((frames - 1) % 7), 40, 48, 0, false, false), Picture(run));
         run.SetByteAt(run.Variables["at"].Address, 2);
         run.RunFrames(25);
         AssertPicture($"{Target.Id}: past the last", past.SelectMany(drawing => ShownPicture(NumberedDrawing(drawing), 40, 48, 0, false, false)).ToDictionary(), Picture(run));
+    }
+
+    // 128 drawings with another look for each: a byte numbers the 256, but not the pose past the last.
+    [Fact]
+    public void A_variant_of_a_drawing_the_tag_does_not_have_shows_nothing()
+    {
+        var directory = Directory.CreateTempSubdirectory("retrosharp-variant-past").FullName;
+        var art = new TestAseprite(16, 16).Layer("look", type: 1).Layer("a", type: 1, level: 1).Layer("only", level: 2).Layer("b", 0, type: 1, level: 1).Layer("only", level: 2);
+        Enumerable.Range(0, 128)
+            .Aggregate(art, (file, frame) => file.Frame(100, TestAseprite.Cel.Of(2, 0, 0, NumberedDrawing(frame % 7)), TestAseprite.Cel.Of(4, 0, 0, NumberedDrawing(7 + (frame % 7)))))
+            .Tag("last", 126, 127).Write(directory, "meter.aseprite");
+        var run = Target.Run(Target.Build(
+            """
+            import RetroSharp.Portable2D;
+            SpriteAsset Meter = Sprite.Asset("meter.aseprite", 1);
+            AnimationClip Last = Animation.Clip(Meter, "last");
+            void Main() {
+                Video.Init();
+                u8 at = 1;
+                while (true) { Video.WaitVBlank(); Sprite.Draw(Meter, 40, 48, Sprite.Variant(Meter, "look/b", Animation.Pose(Last, at))); }
+            }
+            """,
+            directory));
+
+        run.RunFrames(20);
+        AssertPicture($"{Target.Id}: the last", ShownPicture(NumberedDrawing(7 + (127 % 7)), 40, 48, 0, false, false), Picture(run));
+        run.SetByteAt(run.Variables["at"].Address, 2);
+        run.RunFrames(25);
+        AssertPicture($"{Target.Id}: past the last", [], Picture(run));
     }
 
     // A sprite paged into video memory loads each frame's tiles as it shows it, and a frame cut from the row its drawing
@@ -1670,7 +1700,7 @@ public abstract class SdkSpriteLoweringTests
     }
 
     // The pixels the sprites of the last published table show on the screen.
-    private Dictionary<(int X, int Y), int> Picture(ProgramRun run)
+    private protected Dictionary<(int X, int Y), int> Picture(ProgramRun run)
     {
         var shown = new Dictionary<(int X, int Y), int>();
         foreach (var cell in run.ShownSprites)

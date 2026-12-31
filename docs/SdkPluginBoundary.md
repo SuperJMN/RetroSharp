@@ -176,7 +176,9 @@ immutable compile-time operands and the bounded result terminal, with no raw
 emitter or runtime evaluator. An integer operation's return kind is its
 result's language type: `U8` or `I16`, which its extern declares as `u8` or
 `i16`, or `Unsigned`, which its extern declares as `u8` or `u16`, such as an
-enum of the library that takes the width the program needs. The preflight
+enum of the library that takes the width the program needs. Only an operation that
+the library's own emitter lowers may be `Unsigned`; a `LowerInteger` hook declares
+`U8` or `I16`. The preflight
 requires the matching bounded result terminal before a hook can run. A `U8`
 result is a byte in `A`, which the target widens where a word is needed as it
 widens any `u8`; an `I16` result is a complete word in `HL` on Game Boy and

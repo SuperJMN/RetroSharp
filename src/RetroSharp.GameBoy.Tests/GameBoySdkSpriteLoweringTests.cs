@@ -22,6 +22,52 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
     public void A_paged_sprite_of_300_frames_shows_those_past_255_beside_another_paged_one() =>
         AssertShowsBeside(drawings: 300, moves: false, foeFrames: 70);
 
+    // 32x32 drawings load over several frames, and the game asks for others meanwhile, the one that the load overwrites too.
+    [Fact]
+    public void A_paged_sprite_of_300_frames_that_changes_its_drawing_as_another_loads_shows_only_whole_ones()
+    {
+        var directory = Directory.CreateTempSubdirectory("retrosharp-wide-busy").FullName;
+        string[] Drawing(int number)
+        {
+            string[] Row(int cell) => [.. NumberedDrawing(number + cell).Zip(NumberedDrawing(number + cell + 1), (left, right) => left + right)];
+            return [.. Row(0), .. Row(2)];
+        }
+
+        Enumerable.Range(0, 300)
+            .Aggregate(new TestAseprite(32, 32).Layer("only"), (art, frame) => art.Frame(34, TestAseprite.Cel.Of(0, 0, 0, Drawing(frame % 80 * 4))))
+            .Tag("late", 290, 299).Write(directory, "hero.aseprite");
+        var build = Target.Build(
+            """
+            import RetroSharp.Portable2D;
+            SpriteAsset Hero = Sprite.Asset("hero.aseprite", 1);
+            AnimationClip Late = Animation.Clip(Hero, "late");
+            void Main() {
+                Video.Init();
+                u8 at = 0;
+                while (true) { Video.WaitVBlank(); Sprite.Draw(Hero, 40, 48, Animation.Pose(Late, at)); }
+            }
+            """,
+            directory);
+        Assert.Equal("paged", Assert.Single(build.ReportSections.Sprites().Assets).Residency);
+        var run = Target.Run(build);
+        var frames = 20;
+        run.RunFrames(frames);
+        string Shown(int at, int later)
+        {
+            run.SetByteAt(run.Variables["at"].Address, at);
+            run.RunFrames(frames += later);
+            return string.Join(' ', Picture(run).OrderBy(pixel => pixel.Key));
+        }
+
+        string[] whole = [.. Enumerable.Range(0, 3).Select(at => Shown(at, 20))];
+        Assert.Equal(3, whole.Distinct().Count());
+        Assert.All(whole, picture => Assert.NotEmpty(picture));
+
+        string[] busy = [.. Enumerable.Range(0, 240).Select(step => Shown(((step * step) + (step / 3)) % 3, 1))];
+        Assert.All(busy, picture => Assert.Contains(picture, whole));
+        Assert.Equal(3, busy.Distinct().Count());
+    }
+
     [Fact]
     public void Sprite_draw_skipped_in_a_frame_does_not_republish_its_previous_slots()
     {

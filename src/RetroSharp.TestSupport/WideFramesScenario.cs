@@ -79,7 +79,8 @@ internal static class WideFramesScenario
                     u8 whole = (at + (turn >> 2)) % 14;
                     u8 tick = (whole & 3) * 6;
                     SpriteFrame frame = 299;
-                    if (whole < 4) { frame = Animation.Frame(Walk, tick); }
+                    if (whole < 3) { frame = Animation.Frame(Walk, tick); }
+                    else if (whole == 3) { frame = Animation.Pose(Walk, 3); }
                     else if (whole < 12) { frame = Animation.Over(Wave, whole < 8 ? 0 : 6, Walk, tick); }
                     else if (whole == 12) { frame = Animation.Frame(Early, 7); }
                     // A frame past 255 is told from the one 256 before it, and an array keeps it.

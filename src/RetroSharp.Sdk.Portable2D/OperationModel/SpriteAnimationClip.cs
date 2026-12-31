@@ -8,6 +8,9 @@ public sealed record SpriteAnimationClip
     private readonly SpriteSheet sheet;
     private readonly SpriteTag tag;
 
+    /// <summary>What a pose computed at run time gives for a drawing the tag does not have (<see cref="SdkStaticSetupPlan.NoFrame"/>).</summary>
+    public int NoFrame { get; init; } = byte.MaxValue;
+
     /// <summary>The clip of the tag <paramref name="declaration"/> names in <paramref name="sheet"/>, its sprite's on one target.</summary>
     public static SpriteAnimationClip From(SdkPluginAnimationClipResourceDeclaration declaration, SpriteSheet sheet)
     {
@@ -99,15 +102,14 @@ public sealed record SpriteAnimationClip
     /// <summary>
     /// The clip whose timeline answers <paramref name="call"/>: the one it names among <paramref name="clips"/>, or, for
     /// Animation.Pose, that one's drawings by their position: each for a tick, then, held, none, so that Animation.Frame
-    /// of it is the pose at a position. None is the last number of a byte, or of a signed word in a program whose frames
-    /// take two, which the game analyzer keeps past every sprite's last frame, so it shows nothing. Refuses a clip the
-    /// program never declared, which the binder has already rejected.
+    /// of it is the pose at a position. Refuses a clip the program never declared, which the
+    /// binder has already rejected.
     /// </summary>
     public static SpriteAnimationClip For(IReadOnlyDictionary<string, SpriteAnimationClip> clips, SdkSpriteValue call)
     {
         var clip = Named(clips, call.Asset);
         return call.Kind == SdkSpriteOperations.Kind.AnimationPose
-            ? new(clip.Name, [.. clip.tag.Poses.Append(call.Word ? short.MaxValue : byte.MaxValue).Select(frame => (frame, 1))], SdkPluginAnimationRepeat.Once, clip.sheet, clip.tag)
+            ? new(clip.Name, [.. clip.tag.Poses.Append(clip.NoFrame).Select(frame => (frame, 1))], SdkPluginAnimationRepeat.Once, clip.sheet, clip.tag)
             : clip;
     }
 

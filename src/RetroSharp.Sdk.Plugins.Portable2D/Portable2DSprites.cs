@@ -64,10 +64,28 @@ internal sealed class Portable2DSprites(SdkPluginProgramAnalysis analysis, Porta
         return Declared(SpriteType).FirstOrDefault(sprite => Read(sprite) is { } art && FramesOf(sprite, art) + (none ? 1 : 0) > ByteFrames);
     }
 
-    /// <summary>Declares how many bytes a frame takes (<see cref="Wide"/>).</summary>
+    /// <summary>
+    /// Declares how many bytes a frame takes (<see cref="Wide"/>). A sprite declared in Main reaches no analyzer, so a frame
+    /// of one past a byte is refused at its draw.
+    /// </summary>
     public void DeclareWidth()
     {
-        if (Wide() is { } wide) analysis.DeclareConstant("", "__rs_no_frame", NoWideFrame, wide.Span!);
+        if (Wide() is { } wide)
+        {
+            analysis.DeclareConstant("", "__rs_no_frame", NoWideFrame, wide.Span!);
+            return;
+        }
+
+        var draws = new[] { "Draw", "DrawWorld", "DrawTransformed" }.SelectMany(name => sdk.Find("Sprite." + name)).ToHashSet();
+        foreach (var call in walk.Edges(main, live: true).Select(edge => edge.Call).Where(call => call.Target is { } target && draws.Contains(target)))
+        {
+            if (Portable2DCalls.Argument(call, 0).Symbol is null && Portable2DCalls.Argument(call, 3) is { Constant: { } constant } frame
+                && Convert.ToInt64(constant, System.Globalization.CultureInfo.InvariantCulture) is >= ByteFrames and var number)
+            {
+                analysis.Report(frame.Span, $"Sprite.{call.Target!.Name}: frame {number} needs a sprite of more than {ByteFrames} frames, which is declared at top level: "
+                    + "move SpriteAsset Name = Sprite.Asset(...); out of the function.");
+            }
+        }
     }
 
     /// <summary>The pairs of animations the game plays of a sprite.</summary>

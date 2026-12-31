@@ -305,6 +305,20 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
             DiagnosticAssert.ThrowsAt(() => Target.Compile(Source, directory), DiagnosticCodes.PluginSourceError, "\"shield/b\"").Message);
     }
 
+    // What a sprite declared in Main has does not reach the width of a frame.
+    [Fact]
+    public void A_frame_past_255_of_a_sprite_declared_in_a_function_asks_for_it_at_top_level() =>
+        Assert.Equal(
+            "Sprite.Draw: frame 299 needs a sprite of more than 256 frames, which is declared at top level: move SpriteAsset Name = Sprite.Asset(...); out of the function.",
+            DiagnosticAssert.ThrowsAt(
+                () => Target.Compile(
+                    """
+                    import RetroSharp.Portable2D;
+                    void Main() { SpriteAsset Hero = Sprite.Asset("hero.aseprite"); Video.Init(); while (true) { Sprite.Draw(Hero, 40, 40, 299); Video.WaitVBlank(); } }
+                    """,
+                    DirectoryWith("hero.aseprite", Enumerable.Range(0, 300).Aggregate(new TestAseprite(8, 8).Layer("only"), (file, _) => file.Frame(100, TestAseprite.Cel.Of(0, 0, 0, "1"))).Encode())),
+                DiagnosticCodes.PluginSourceError, "299").Message);
+
     // A walk of 130 drawings of the body, and a blink of 130 of the head.
     [Fact]
     public void Animations_whose_combinations_would_make_too_many_frames_are_reported_where_the_game_plays_them()

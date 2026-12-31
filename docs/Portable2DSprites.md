@@ -105,7 +105,7 @@ gives a frame two bytes in the whole program:
   frame.
 
 Declare such a sprite at top level: one declared inside a function does not count
-for the width. A sprite has 16384 frames at most, and long before that its tiles
+for the width, and drawing its frame 256 or a later one is an error that says so. A sprite has 16384 frames at most, and long before that its tiles
 fill a cartridge, or the video memory of a console that keeps them all there,
 which is an error that says so.
 
