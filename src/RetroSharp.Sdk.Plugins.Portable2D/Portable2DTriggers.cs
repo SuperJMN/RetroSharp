@@ -79,7 +79,7 @@ internal sealed class Portable2DTriggers
         var at = calls.OrderBy(call => call.Span.Path, StringComparer.Ordinal).ThenBy(call => call.Span.Start).First().Span;
         var players = new List<SdkPluginTypeReference>();
         foreach (var call in calls)
-            if (call.TypeArguments is [var player, ..] && !players.Any(known => Portable2DTypes.Same(known, player)))
+            if (call.TypeArguments is [var player, ..] && !players.Any(known => ReferenceEquals(known, player)))
                 players.Add(player);
 
         var types = reporter.Guard(TriggerTypes) ?? [];
@@ -97,7 +97,7 @@ internal sealed class Portable2DTriggers
 
         var dispatch = new Portable2DTriggerDispatch(update,
             players.Select(player => new Portable2DTriggerHandlers(player,
-                keys.Where(key => Portable2DTypes.Same(key.Player, player)).SelectMany(key => key.Kinds.SelectMany(kind => kind.Handlers)).Distinct().ToArray())).ToArray(),
+                keys.Where(key => ReferenceEquals(key.Player, player)).SelectMany(key => key.Kinds.SelectMany(kind => kind.Handlers)).Distinct().ToArray())).ToArray(),
             strays, at, Reported: false);
         var reached = new Portable2DCallWalk(sdk.Frames, loaded, dispatch).Reached(main);
         var document = new Document(this, new Portable2DWorldGuard(Portable2DScenes.Activates(reached), scenes.Worlds.Count));
@@ -135,12 +135,12 @@ internal sealed class Portable2DTriggers
         }
 
         foreach (var type in objects.Select(obj => obj.Type).Distinct())
-            if (!players.Any(player => Portable2DTypes.Same(player, type.Player!)))
+            if (!players.Any(player => ReferenceEquals(player, type.Player!)))
                 throw new Portable2DError(at, $"{type.Name}.{type.Handlers[0].Function.Name} takes a {type.Player!.Name}, but no Triggers.Update passes one; the calls pass {string.Join(", ", players.Select(player => player.Name))}.");
 
         foreach (var player in players)
         {
-            var active = objects.Where(obj => Portable2DTypes.Same(obj.Type.Player!, player)).ToArray();
+            var active = objects.Where(obj => ReferenceEquals(obj.Type.Player!, player)).ToArray();
             if (active.Length == 0)
                 continue;
             if (active.Length > MaxObjects)
@@ -193,7 +193,7 @@ internal sealed class Portable2DTriggers
             return error is null ? new FieldValue(value, null) : throw new Portable2DError(at, error);
         }
 
-        var declared = globals.Where(global => global.Type is { } declaredType && Portable2DTypes.Same(declaredType, fieldType)).ToArray();
+        var declared = globals.Where(global => ReferenceEquals(global.Type, fieldType)).ToArray();
         if (declared.Length == 0)
             throw new Portable2DError(at, $"{where}: field '{field.Name}' of {type.Name} is a {fieldType.Name}; Tiled properties set integer, bool and asset fields, and the game declares no {fieldType.Name}.");
         if (declared.FirstOrDefault(global => global.Name == text) is { } handle)
@@ -273,7 +273,7 @@ internal sealed class Portable2DTriggers
             var handlers = Handlers.SelectMany(name => sdk.View.RunsNamed(type, name)).ToArray();
             foreach (var handler in handlers.Select(handler => handler.Function).Where(handler => handler.IsStatic || handler.Parameters is not [{ IsReceiver: true }, { IsRef: true, Type: not null }] || handler.Type is not (null or { Name: "void" })))
                 throw new Portable2DError(handler.Span!, $"{type.Name}.{handler.Name} is a trigger handler, declared as void {handler.Name}(ref Player player): it takes the player Triggers.Update passes, by reference, and returns nothing.");
-            foreach (var handler in handlers.Skip(1).Where(handler => !Portable2DTypes.Same(PlayerOf(handler), PlayerOf(handlers[0]))))
+            foreach (var handler in handlers.Skip(1).Where(handler => !ReferenceEquals(PlayerOf(handler), PlayerOf(handlers[0]))))
                 throw new Portable2DError(handler.Function.Span!, $"{type.Name}.{handler.Function.Name} takes a {PlayerOf(handler).Name}, but {type.Name}.{handlers[0].Function.Name} takes a {PlayerOf(handlers[0]).Name}; the handlers of a trigger type take one player.");
 
             var methods = type.Members.Where(member => member.Kind == SdkPluginSymbolKind.Function).Select(method => (Function: method, method.Body))
@@ -389,7 +389,7 @@ internal sealed class Portable2DTriggers
                     // Tiled triggers of '{{key.File}}' for {{key.Player.Name}}: {{active.Length}} objects.
                     {{run}}
                 """;
-            var point = points.FirstOrDefault(each => Portable2DTypes.Same(each.Player, key.Player));
+            var point = points.FirstOrDefault(each => ReferenceEquals(each.Player, key.Player));
             if (point.Blocks is null)
                 points.Add(point = (key.Player, []));
             point.Blocks.Add(block);
@@ -535,7 +535,7 @@ internal sealed record Portable2DTriggerDispatch(
     public IEnumerable<Portable2DDispatched> Dispatched(SdkPluginCall call)
     {
         if (call.Target is not { } target || !Calls.Contains(target) || call.TypeArguments is not [var player, ..]
-            || Players.FirstOrDefault(each => Portable2DTypes.Same(each.Player, player)) is not { } handlers)
+            || Players.FirstOrDefault(each => ReferenceEquals(each.Player, player)) is not { } handlers)
             return [];
         var argument = Portable2DCalls.Argument(call, 0);
         return handlers.Handlers.Select(handler => new Portable2DDispatched(handler,

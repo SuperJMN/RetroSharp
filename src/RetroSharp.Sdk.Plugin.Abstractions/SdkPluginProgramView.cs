@@ -228,6 +228,8 @@ public sealed record SdkPluginSymbolFacts(
 /// for a built-in type and a constant argument) and its type arguments: <c>ActorSlots&lt;Bat, 4&gt;</c> has <c>Bat</c> and
 /// <c>4</c>, as has <c>ActorSlots&lt;Bat, MaxBats&gt;</c> where the program declares <c>MaxBats</c> as 4, since a constant
 /// argument is its value, and inside a generic declaration <c>ActorSlots&lt;T, N&gt;</c> has its type parameters.
+/// Within one program view, compare types by reference. Aliases share their target's reference, each specialization
+/// has its own, and implicit type parameters are distinct even when they stand for the same interface.
 /// </summary>
 public sealed record SdkPluginTypeReference(string Name, SdkPluginSymbol? Symbol, IReadOnlyList<SdkPluginTypeReference> Arguments)
 {
