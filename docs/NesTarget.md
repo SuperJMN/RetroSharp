@@ -884,8 +884,8 @@ frame can lose up to 7 more of the 8 lines the overscan crops at the top. A
 program that places sprite tiles as background (ADR 0012) keeps every frame cut
 from its first row, with every cell of its base layer, empty ones included.
 
-Each frame lists its own pieces when that reduces the most hardware sprites any
-frame takes, including when frames start at different rows. Otherwise all frames
+Frames have separate lists when that reduces the maximum number of hardware
+sprites needed for a single frame, as when frames start at different rows. Otherwise all frames
 share one list of the cells that hold a pixel in any frame. A constant draw
 writes only the pieces of its frame in either case.
 
@@ -894,8 +894,12 @@ same asset share fixed PRG tables under `nes_sprite_tile_tables`. Each addressab
 frame takes four index bytes (address, count and starting row) and four bytes
 per piece (two offsets, tile and attributes), before sharing identical tables.
 Another draw adds setup and loop code, independent of the number of frames.
-The loop checks the selected rows for scanline zero before writing the pieces,
-so CPU work grows with the pieces in the frame and the slots reserved for it.
+CPU work grows with the number of pieces in the selected frame and the slots
+reserved for the draw. A draw can skip the scanline-zero search when its top
+bound is already below the first line. When both axes fit in the playfield,
+one bounds check for the draw also saves the clipping checks on each piece.
+Poll input before drawing if the pad needs sampling at a consistent point in
+the frame (see `samples/platformer-landing`).
 
 Each metasprite piece carries its placed CHR tile index and piece-level flip
 bits, which sprite draws XOR with any draw-level `flipX`/`flipY` into OAM
