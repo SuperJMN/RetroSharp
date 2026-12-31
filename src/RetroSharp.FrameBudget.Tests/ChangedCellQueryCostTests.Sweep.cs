@@ -87,10 +87,10 @@ public sealed partial class ChangedCellQueryCostTests
     public void Full_list_controls_distinguish_hits_from_misses(string target, string query, string location)
     {
         var column = location == "inside" ? 18 : 25;
-        List<(int Position, string Tile)> cases = [(1, "probe"), (13, "probe"), (25, "probe")];
+        List<(int? Position, string Tile)> cases = [(1, "probe"), (13, "probe"), (25, "probe")];
         if (location == "inside")
         {
-            cases.Add((13, "chest-open"));
+            cases.AddRange([(null, "probe"), (13, "chest-open")]);
         }
 
         var controls = cases
@@ -142,24 +142,27 @@ public sealed partial class ChangedCellQueryCostTests
             (double)(full.Added - nativeTotal) / FullList.MeasuredSteps);
 
     // Only the query differs within each pair. The relevant cell is always written last. Moving the
-    // other rows from below to above the box moves that cell through every slot in sorted order.
+    // other rows from below to above the box moves that cell through every slot in sorted order. The pad
+    // moves them, so that every position plays the same ROM: the program writes on the steps that hold A,
+    // which start once the camera has settled, and those that also hold B write above the box.
     private static Pair MeasureList(string target, string query, int column, string tile, int? position)
     {
         var changes = position is null ? 1 : 25;
-        var rows = position is null ? "256" : $"made == 24 ? 256 : (made < {position - 1} ? 16 + (i16)(made % 12) * 16 : 288 + (i16)(made % 11) * 16)";
+        var rows = position is null ? "256" : "made == 24 ? 256 : (Input.IsDown(Button.B) ? 16 + (i16)(made % 12) * 16 : 288 + (i16)(made % 11) * 16)";
         var columns = position is null ? $"{column * 16}" : $"made == 24 ? {column * 16} : at";
+        var script = position is null ? FullList : FullList with { Holds = [new(["a"], 10, null, 10, FullList.WarmupSteps - 1), new(["b"], 10, null, 10, 8 + position.Value)] };
         return new Pair(Run(query), Run("none"));
 
         Arm Run(string operation)
         {
-            var source = Source(operation, changes, rows: rows, column: columns, tile: tile);
-            var name = $"sweep_{operation}_{column}_{changes}_{position}_{tile}";
+            var source = Source(operation, changes, rows: rows, column: columns, tile: tile, when: position is null ? "" : " && Input.IsDown(Button.A)");
+            var name = $"sweep_{operation}_{column}_{changes}_{tile}";
             var build = FrameBudgetBuilds.Program(name, source, target, World, tile == "probe" ? NameChest : null);
             List<int> made = [];
             List<int> counts = [];
             List<int> hits = [];
             Entry[] entries = [];
-            var report = Observe(build, FullList, (step, read) =>
+            var report = Observe(build, script, (step, read) =>
             {
                 made.Add(read("game.made"));
                 counts.Add(read("tile changes.Count"));
