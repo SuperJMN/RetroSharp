@@ -12,20 +12,11 @@ using RetroSharp.Sdk.Plugin;
 /// </summary>
 internal static class Portable2DSpriteVariants
 {
-    public static void Add(SdkPluginProgramAnalysis analysis, Portable2DViewSymbols sdk, Portable2DCallWalk walk, SdkPluginRun main, Portable2DSprites sprites)
+    public static void Add(SdkPluginProgramAnalysis analysis, Portable2DSprites sprites)
     {
-        var edges = walk.Edges(main, live: true);
-        var calls = edges.Where(edge => sdk.Find("Sprite.Variant").Contains(edge.Callee.Function)).ToArray();
-        if (calls.Length == 0) return;
-
-        var reporter = new Portable2DReporter(analysis, "Sprite.Variant");
         var chosen = new List<(SdkPluginSymbol Sprite, Portable2DSprite Art, int Variant, SdkPluginSourceSpan At)>();
-        foreach (var arguments in calls.SelectMany(edge => walk.ResolveTogether(edge, 3, edges))
-            .DistinctBy(arguments => (arguments[0].Symbol, arguments[1].Constant, arguments[1].Span, arguments[2].Span)))
-        {
-            reporter.Guard(() => Call(arguments[0], arguments[1], arguments[2]));
-        }
-
+        var reporter = sprites.EachNamed("Sprite.Variant", "variant", "sword/long", art => art.Variants.Select(variant => variant.Name),
+            name => $"A part has variants when its top-level group in an Aseprite file holds several groups, one visible and the others hidden: add '{name}', or the others beside it.", Take);
         if (reporter.Reported || chosen.Count == 0) return;
         foreach (var sprite in chosen.GroupBy(each => each.Sprite))
         {
@@ -65,42 +56,11 @@ internal static class Portable2DSpriteVariants
             }
         }
 
-        void Call(SdkPluginArgument sprite, SdkPluginArgument named, SdkPluginArgument frame)
+        void Take(SdkPluginSymbol sprite, Portable2DSprite art, int variant, SdkPluginSourceSpan at)
         {
-            if (named.Constant is not string name)
-                throw new Portable2DError(named.Span, "the name of a variant is a constant string, such as \"sword/long\"; to choose between variants while the game runs, choose between calls.");
-            if (sprite.Symbol is { Kind: SdkPluginSymbolKind.Global } declared)
-            {
-                if (sprites.Read(declared) is not { } art) return;
-                if (Find(art, name) is not { } variant)
-                {
-                    throw new Portable2DError(named.Span, art.Variants.Count == 0
-                        ? $"'{art.File}' has no variant '{name}', nor any other. A part has variants when its top-level group in an Aseprite file holds several groups, one visible and the others hidden: add '{name}', or the others beside it."
-                        : $"'{art.File}' has no variant '{name}'; it has {string.Join(", ", art.Variants.Select(each => $"'{each.Name}'"))}.");
-                }
-
-                Portable2DSprites.RequireFrame(art, frame);
-                Take(declared, art, variant);
-                return;
-            }
-
-            var declarations = sprites.Declared(Portable2DSprites.SpriteType).ToArray();
-            var having = declarations
-                .SelectMany(symbol => sprites.Read(symbol) is { } art && Find(art, name) is { } variant ? new[] { (symbol, art, variant) } : [])
-                .ToArray();
-            if (having.Length == 0 && declarations.All(symbol => sprites.Read(symbol) is not null))
-                throw new Portable2DError(named.Span, $"no sprite declared at top level has a variant '{name}'.");
-            foreach (var (symbol, art, variant) in having) Take(symbol, art, variant);
-
-            void Take(SdkPluginSymbol symbol, Portable2DSprite art, int variant)
-            {
-                var problem = art.Variants[variant].Look.Problem ?? sprites.PlayedOf(symbol).Select(pair => pair.Variants[variant].Problem).FirstOrDefault(each => each is not null);
-                if (problem is not null) throw new Portable2DError(named.Span, problem);
-                if (!chosen.Any(each => each.Sprite == symbol && each.Variant == variant)) chosen.Add((symbol, art, variant, named.Span));
-            }
+            var problem = art.Variants[variant].Look.Problem ?? sprites.PlayedOf(sprite).Select(pair => pair.Variants[variant].Problem).FirstOrDefault(each => each is not null);
+            if (problem is not null) throw new Portable2DError(at, problem);
+            if (!chosen.Any(each => each.Sprite == sprite && each.Variant == variant)) chosen.Add((sprite, art, variant, at));
         }
-
-        static int? Find(Portable2DSprite art, string name) =>
-            art.Variants.Index().Where(variant => variant.Item.Name == name).Select(variant => (int?)variant.Index).FirstOrDefault();
     }
 }

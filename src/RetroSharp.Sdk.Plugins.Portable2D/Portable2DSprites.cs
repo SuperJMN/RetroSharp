@@ -116,11 +116,50 @@ internal sealed class Portable2DSprites(SdkPluginProgramAnalysis analysis, Porta
         return own.Problem is null && Looks.GetValueOrDefault(sprite) is { } looks ? looks.Places(own) : own;
     }
 
-    /// <summary>Refuses a constant frame that the file of a sprite does not have.</summary>
-    public static void RequireFrame(Portable2DSprite art, SdkPluginArgument frame)
+    /// <summary>
+    /// Takes each sprite that the calls Main reaches of <paramref name="function"/>, whose arguments are a sprite, the constant
+    /// name of a <paramref name="kind"/> of its art and a frame, may name, with the index of the name among the
+    /// <paramref name="names"/> of its art and where the call writes it: the sprite declared at top level, or for one chosen at
+    /// run time every one that has the name. Gives the reporter of what is wrong with the calls.
+    /// </summary>
+    public Portable2DReporter EachNamed(
+        string function, string kind, string example, Func<Portable2DSprite, IEnumerable<string>> names, Func<string, string> advice,
+        Action<SdkPluginSymbol, Portable2DSprite, int, SdkPluginSourceSpan> take)
     {
-        if (frame.Constant is { } constant && Convert.ToInt64(constant, System.Globalization.CultureInfo.InvariantCulture) is var at && (at < 0 || at >= art.Frames))
-            throw new Portable2DError(frame.Span, $"'{art.File}' has no frame {at}; {(art.Frames == 1 ? "it has only frame 0." : $"its frames are 0 to {art.Frames - 1}.")}");
+        var reporter = new Portable2DReporter(analysis, function);
+        var edges = walk.Edges(main, live: true);
+        foreach (var arguments in edges.Where(edge => sdk.Find(function).Contains(edge.Callee.Function)).SelectMany(edge => walk.ResolveTogether(edge, 3, edges))
+            .DistinctBy(arguments => (arguments[0].Symbol, arguments[1].Constant, arguments[1].Span, arguments[2].Span)))
+        {
+            reporter.Guard(() => Call(arguments[0].Symbol, arguments[1], arguments[2]));
+        }
+
+        return reporter;
+
+        void Call(SdkPluginSymbol? sprite, SdkPluginArgument named, SdkPluginArgument frame)
+        {
+            if (named.Constant is not string name)
+                throw new Portable2DError(named.Span, $"the name of a {kind} is a constant string, such as \"{example}\"; to choose between {kind}s while the game runs, choose between calls.");
+            var one = sprite is { Kind: SdkPluginSymbolKind.Global };
+            var able = (one ? [sprite!] : Declared(SpriteType)).Select(symbol => (Symbol: symbol, Art: Read(symbol))).ToArray();
+            var having = able.Where(each => each.Art is not null)
+                .Select(each => (each.Symbol, Art: each.Art!, Index: names(each.Art!).ToList().IndexOf(name)))
+                .Where(each => each.Index >= 0).ToArray();
+            if (having.Length == 0 && able.All(each => each.Art is not null))
+            {
+                if (!one) throw new Portable2DError(named.Span, $"no sprite declared at top level has a {kind} '{name}'.");
+                var art = able[0].Art!;
+                var others = string.Join(", ", names(art).Select(each => $"'{each}'"));
+                throw new Portable2DError(named.Span, $"'{art.File}' has no {kind} '{name}'{(others == "" ? $", nor any other. {advice(name)}" : $"; it has {others}.")}");
+            }
+
+            foreach (var (symbol, art, index) in having)
+            {
+                if (one && frame.Constant is { } constant && Convert.ToInt64(constant, System.Globalization.CultureInfo.InvariantCulture) is var at && (at < 0 || at >= art.Frames))
+                    throw new Portable2DError(frame.Span, $"'{art.File}' has no frame {at}; {(art.Frames == 1 ? "it has only frame 0." : $"its frames are 0 to {art.Frames - 1}.")}");
+                take(symbol, art, index, named.Span);
+            }
+        }
     }
 
     /// <summary>The top-level variables of a type of the plugin's.</summary>

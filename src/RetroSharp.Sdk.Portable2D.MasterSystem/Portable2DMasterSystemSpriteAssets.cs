@@ -99,7 +99,7 @@ internal static class MasterSystemSpriteAssetCompiler
         Func<PaletteRgb, int> entryOf,
         IReadOnlyList<SpriteTransform> flips,
         IReadOnlyList<SpriteFrameCells> cells,
-        IReadOnlyDictionary<(string SpriteId, SpriteTransform Flip), IReadOnlySet<int>?>? flippedFrames = null)
+        IReadOnlyDictionary<(string SpriteId, SpriteTransform Flip), IReadOnlySet<int>?>? flippedFrames)
     {
         var tiles = new List<byte[]>();
         var box = source.Box;
@@ -131,7 +131,7 @@ internal static class MasterSystemSpriteAssetCompiler
         SpriteSheet source,
         Func<PaletteRgb, int> hardwareColor,
         IReadOnlyList<SpriteTransform> flips,
-        IReadOnlyDictionary<(string SpriteId, SpriteTransform Flip), IReadOnlySet<int>?>? flippedFrames = null) =>
+        IReadOnlyDictionary<(string SpriteId, SpriteTransform Flip), IReadOnlySet<int>?>? flippedFrames) =>
         SpriteFrameCells.Of(
             CellGrid with { TargetName = targetName },
             source,
