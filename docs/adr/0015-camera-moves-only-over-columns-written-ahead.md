@@ -1,6 +1,6 @@
 # ADR 0015: The camera moves only over columns written ahead of it
 
-- Status: Proposed
+- Status: Accepted; implemented, except NES rows across the window (step 10)
 - Date: 2026-10-13
 
 ## Context
@@ -117,7 +117,7 @@ Each target's frame plan owns its walk cap, the most a camera moves in a frame
 (`NesFramePlan`, `GameBoyFramePlan`, `MasterSystemCamera`). `Camera.Follow`,
 `Camera.SetPosition` and `Camera.Apply` walk at most the cap per frame and,
 where the target keeps a committed window, never past it, so a camera that
-asks for more trails its target and catches up. `docs/Portable2DSdk.md` lists
+asks for more trails its target and catches up. `docs/Portable2DCamera.md` lists
 the cap and the sustained speed per target and scene kind.
 
 | Machine and camera | Walk cap | Sustained | Burst |
@@ -139,7 +139,7 @@ the cap and the sustained speed per target and scene kind.
   the drain's wait counter and the ready columns take `$07FD` and `$07FE`.
 - Scene activation and `Camera.Follow`'s unseen walk (#1507, #1509) fill the
   screen and the lead while rendering is off.
-- `docs/NesTarget.md`, `docs/GameBoyTarget.md` and `docs/Portable2DSdk.md`
+- `docs/NesTarget.md`, `docs/GameBoyTarget.md` and `docs/Portable2DCamera.md`
   describe the lead, the window rule, the walk cap and the sustained speed.
 
 ## Migration

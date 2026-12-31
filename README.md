@@ -22,7 +22,7 @@ the language and SDK references and runnable examples are inside the tool.
   tooling, architecture, and contributor documentation.
 - **[Samples](samples/README.md)** — runnable programs organized by feature and
   implementation layer.
-- **[Games](games/README.md)** — build and play Ship, Falling Blocks and Push Box.
+- **[Games](games/README.md)** — build and play Tanky, Ship, Falling Blocks and Push Box.
 - **[License](LICENSE)** — MIT for RetroSharp. See [asset origins and notices](ASSETS.md)
   for the terms of each resource.
 
@@ -39,7 +39,7 @@ RetroSharp has three layers that should stay separate:
 - **Portable 2D SDK**: capability-checked game APIs for frames, input, scenes,
   cameras, sprites, palettes, music, animation, and actors.
 - **Target intrinsics and lowering**: the hardware-specific behavior of the
-  Game Boy, the NES, the Master System and the Game Gear.
+  Game Boy, the NES, the Master System, the Game Gear and the Mega Drive.
 
 The language should not know what a sprite, camera, tilemap, joypad, or palette
 register is. Those concepts belong in the SDK or in explicit target intrinsics.
@@ -66,7 +66,9 @@ declare `target` or `targets`:
   are 12-bit, and Start is a held button. The camera scrolls inside the window.
   See [`docs/MasterSystemTarget.md`](docs/MasterSystemTarget.md) (Game Gear).
 - `--target md` builds a Mega Drive cartridge (`.gen`) with a 256×224
-  display, sprites, pad input, scrolling strips, a fixed HUD, tile boards, Tiled scenes, saves and PSG audio. See [Mega Drive support](docs/MegaDriveTarget.md).
+  display, sprites, pad input, Tiled scenes that scroll on both axes, tile
+  boards, a fixed HUD, saves, FM or PSG music and PSG effects. See
+  [Mega Drive support](docs/MegaDriveTarget.md).
 
 An SDK operation the selected target does not support fails with a capability
 diagnostic.
@@ -109,8 +111,9 @@ the program emits costs: its copies (one at each call it is expanded at, or
 its one shared body) and their bytes as placed, with and without the copies of
 the functions nested in them, `Main` included, beside the code no function
 owns (`runtimeBytes`), the two summing to the program's code (`codeBytes`).
-The Master System and Game Gear reports leave out the bytes placed in each bank
-(`segments` is empty) and the static per-frame CPU estimate so far. The report is a
+The Master System, Game Gear and Mega Drive reports leave out the bytes placed
+in each bank (`segments` is empty) and the static per-frame CPU estimate so far,
+and the Mega Drive one leaves out `runtimeArithmetic` too. The report is a
 diagnostic for comparing two builds with `tools/roms/diff_roms.py`, not a
 stable contract, and it requires a single target.
 
@@ -126,7 +129,8 @@ as an absent per-target variant, is not in it. It requires a single target,
 `tools/roms/build_all.py` keeps the record beside each ROM, by repository
 path.
 
-When a program has runtime arithmetic, the build also prints one line such as
+When a program has runtime arithmetic, a build for any target but the Mega Drive
+also prints one line such as
 `Runtime arithmetic: 7 loops, worst case 6,070 cpu-cycles (Average 2 loops,
 2,360; Main 5 loops, 3,710).` The report has the detail by function, operation
 and operator; for example, with `jq`:
@@ -185,47 +189,40 @@ The measured generated-code scaling work and CPU-budget plan live in
 
 ## Language surface
 
-Right now, RetroSharp can compile simple programs with:
-- Basic arithmetic and logic operations
-- Variables and assignments
-- Decimal, hexadecimal (`0x2A`), binary (`0b1010_0000`), `_`-separated, and width-suffixed (`255u8`, `0x1234u16`) integer literals
-- Type aliases normalized at compile time
-- Compound assignment with `+=`, `-=`, `&=`, `|=`, and `^=`, plus statement-only `++` and `--`
-- Top-level and block-local constants with optional type annotations folded at compile time, including constant boolean and conditional expressions
-- `sizeof(type)` folded at compile time for primitive, reserved internal pointer-size marker, enum, and plain struct types
-- `offsetof(type, field)` folded at compile time for direct fields of plain struct types
-- `countof(array)` folded at compile time for fixed-size local arrays
-- Top-level enums with qualified members folded at compile time
-- Plain local structs with named and shorthand initializer lists plus field access in the current cartridge targets
-- Restricted static classes with fixed-layout fields, instance methods lowered to receiver helpers, and static constants/methods lowered without heap allocation or dispatch
-- Fixed-size local byte arrays with initializer lists, initializer-inferred lengths, constant index access, and byte-backed runtime index access in the current cartridge targets
-- Function calls, including inline helper calls with parameters, named arguments, default parameter values, single-return expression helpers, and `=>` expression-bodied helpers in the current cartridge targets
-- Control flow (`if`/`else if`/`else`, no-fallthrough `switch` with multi-value and half-open range cases, `while`, `do while`, `for`, half-open range `for`, `break`, `continue`)
-- Half-open range membership expressions such as `tile in 1..4`, lowered like `tile >= 1 && tile < 4`
-- Short-circuit `&&`/`||` and unary `!` conditions, plus byte-backed 0/1 logical value expressions, in the current cartridge targets
-- Conditional value expressions (`condition ? whenTrue : whenFalse`) lowered to direct branches in the current cartridge targets
-- Byte-backed bitwise `&`, `|`, and `^`, plus folded constant `~` masks, in the current cartridge targets
-- Explicit casts such as `(u8)expr` as validated zero-cost expression markers in the current cartridge targets
-- Canonical fixed-width types (`u8`, `i8`, `u16`, `i16`, `bool`) plus source aliases where the current target accepts them
-- Immutable `let` locals with compile-time width inference: `i16`/`u16` fields, locals, helper results, and arithmetic keep two-byte storage; expressions proven byte-valued keep one byte
-- Public gameplay code stays at the SDK/resource level; raw buffers, hardware addresses, pointer member access, and `ptr<T>` APIs remain reserved for internal SDK/backend addressability policy
+The language takes C# as its model and leaves out what needs a heap, a garbage
+collector or run-time types:
 
-`let` never narrows a statically word-valued expression. A width suffix on a
-single literal remains authoritative, and an unsuffixed constant takes the
-smallest type that holds its value (`300` is a `u16`, `-1` an `i16`). For non-literal expressions, an unambiguous `i16` or
-`u16` operand makes the result use that same word type; otherwise a proven
-byte-valued expression remains byte-backed. Mixing signed and unsigned word
-values, or using an expression whose scalar type cannot be proven, is a
-compile-time error; an explicit cast disambiguates the declaration. This rule
-changes storage selection only and adds no runtime type metadata or dispatch.
+- Fixed-width values (`u8`, `i8`, `u16`, `i16`, `bool`), enums, constants, type
+  aliases, fixed arrays and unions.
+- `struct` as the one value type, with fields and instance and static methods,
+  and `static class` to group constants, static fields and static methods. There is no
+  `class` and no `new`.
+- Structured control flow, half-open ranges (`0..4`), `switch` expressions and
+  conditional expressions.
+- Functions with named and default arguments, `=>` bodies, `ref` parameters,
+  generics, and interfaces resolved at compile time, without dispatch.
+- `let` for immutable locals whose width the compiler infers.
 
-Example program:
+The [language reference](docs/LanguageReference.md) covers everyday use and
+[`docs/RetroSharp.Language.md`](docs/RetroSharp.Language.md) every rule.
+
+Every program starts at `void Main()`, with or without an SDK. This one uses
+the language alone:
+
 ```csharp
-i16 Main()
+void Main()
 {
-    return 2 * 3 * 4;
+    u8 total = 0;
+    for (u8 i in 0..4)
+    {
+        total += i;
+    }
 }
 ```
+
+A game with the Portable2D SDK has the same `Main`, which normally hands the
+game to `Game.Run`; see
+[Getting started](docs/GettingStarted.md#understand-the-managed-game-cycle).
 
 ## Framework surface
 
@@ -269,7 +266,7 @@ Projects can also restore source libraries and SDKs from one isolated NuGet feed
 Versions in `packageDependencies` are direct, exact versions; the CLI writes
 the complete direct-and-transitive graph to the portable `retrosharp.lock.json`
 and extracts packages under `.retrosharp/packages`. The same graph is prepared
-once before a multi-target GB/NES build. A package must contain the ADR's
+once before a multi-target build. A package must contain the ADR's
 `retrosharp-package.json` with `kind: "source-library"` and its library
 manifest at `retrosharp/retrosharp-library.json`.
 
@@ -381,16 +378,19 @@ reference.
 - Keep the language small, explicit, and independent from any one machine.
 - Let the framework make small real 2D games practical without hiding hardware
   budgets.
-- Keep raw machine access available through target intrinsics.
-- Make Game Boy and NES the first compatibility pair for portable SDK work.
+- Keep hardware out of the language: each target offers its hardware work to SDK
+  libraries.
+- Move shared game concepts into capability-checked SDK calls instead of leaking
+  target details into portable games.
 - Prefer zero-cost ergonomics over managed-runtime features: no heap, GC, RTTI,
   boxing, virtual dispatch, closures, delegates, or hidden object identity.
 
 ## Which platforms does it compile for?
 
-The active targets are Game Boy, NES and Master System, implemented under
-`src/RetroSharp.GameBoy`, `src/RetroSharp.NES` and
-`src/RetroSharp.MasterSystem`, which also builds the Game Gear. Runnable samples live under
+The active targets are Game Boy, NES, Master System, Game Gear and Mega Drive,
+implemented under `src/RetroSharp.GameBoy`, `src/RetroSharp.NES`,
+`src/RetroSharp.MasterSystem`, which also builds the Game Gear, and
+`src/RetroSharp.MegaDrive`. Runnable samples live under
 `samples/`; only samples marked `portable-sdk` in `samples/manifest.json` are
 cross-target SDK evidence.
 
@@ -541,7 +541,7 @@ pool, found by its type, with its `group`, `slots` and `bytesPerSlot`; in
 state the SDK keeps for each pool type Tiled fills, and other library static
 fields under `SDK state`;
 the program's named variables, the temporaries of inlined calls, unnamed scratch, and `freeBytes`
-(`docs/Portable2DSdk.md`, "RAM per slot and how many slots fit"). Which
+(`docs/Portable2DInternals.md`, "The capacity report"). Which
 function needed a temporary is not attributed. The `user-locals` and (when
 present) `user-storage` resources
 repeat the same figures, so a program near either limit reports it as
@@ -634,8 +634,6 @@ dotnet run --project src/RetroSharp.Cli/RetroSharp.Cli.csproj -- \
   --out /tmp/cross-camera.nes \
   samples/cross-target-camera/camera.rcs
 ```
-
-The sample sources have been migrated to the current language surface: symbolic `const` values and enums for static data, aliases where they clarify byte-backed values, `let` for immutable frame-local values, `inline`/`pure` helper contracts, SDK dot-calls, restricted static classes and receiver methods where they clarify ownership, `switch` expressions, `while (true)` for infinite runtime loops, and compound mutation syntax where it maps directly to the old explicit assignments.
 
 ## AI agent orientation
 

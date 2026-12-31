@@ -375,9 +375,6 @@ arbitrary tones, so every program starts silent.
 boot. `Video.WaitVBlank()` clears the frame-pending flag and waits for the next
 frame interrupt with `EI; HALT`, so an interrupt that arrives just before the
 `HALT` is not lost; a frame whose work overruns still waits for the next one.
-Operations beyond the video lifecycle, the frame wait, static drawing, sprites,
-animation clips, actors, portable input, the camera, and audio still fail with a
-capability diagnostic.
 
 The `vblank_scroll_set(x, y)` hardware intrinsic (exposed to Portable2D games
 as `Tilemap.SetScroll(x, y)`), as on Game Boy, shows the background from pixel
@@ -814,9 +811,7 @@ The upload copies the tiles, the name table rows that hold drawn cells (boot
 already cleared the rest), and the 32 CRAM entries with one shared VDP copy
 routine. A `Scene.Load` scene's background patterns follow the built-in tiles
 in the same copy (see Scene.Load Scenes), after the glyphs of a setup
-`Text.Print`, which take tiles 6 on in a program with such scenes. Assets other than sprites, music and
-sound effects, and `Tilemap.Fill` with runtime arguments still fail
-with a capability diagnostic. The `static-drawing`
+`Text.Print`, which take tiles 6 on in a program with such scenes. The `static-drawing`
 sample builds for the target; its functional scenario `static-drawing.sms.json`
 compares the visible name table with the authored scene and checks that no VRAM
 write happens with the display on.
@@ -1054,7 +1049,7 @@ The camera without a scene, and a `Camera.Init` that differs from it, fail
 with a diagnostic.
 
 `Scene.RepeatVertically()` (see the
-[Portable2D reference](Portable2DSdk.md#repeating-scenes)) declares that the
+[Portable2D reference](Portable2DScenes.md#repeating-scenes)) declares that the
 scene repeats vertically: the camera streams its first rows again past its
 last, boot draws all 28 name table rows with the scene's rows in turn even
 before the camera moves, the camera shows the whole height whatever rows a
@@ -1066,7 +1061,7 @@ from the camera's top source row instead of dividing the world pixel row (see
 Collision), so they stay right below camera Y 0 and past a wrap of the camera
 word. Activating scenes and repeating one fail with a diagnostic.
 
-`Scene.Strip` (see the [Portable2D reference](Portable2DSdk.md#scene-strips))
+`Scene.Strip` (see the [Portable2D reference](Portable2DScenes.md#scene-strips))
 composes a scene 32 columns wide from its image and lowers it like a
 `Scene.Load` map that repeats vertically. The camera scrolls, so the VDP blanks
 column 0: the strip lays its borders and fill over the 31 columns from column 1,
@@ -1085,8 +1080,7 @@ frame. Over a scene taller than the playfield a follow frame publishes a
 variable camera Y, so the camera streams rows and the followed scene must start
 at row 0, as every vertical camera needs; over scenes no taller it streams none
 (#3654).
-`managed-world` builds for the target (tracked as
-`bin/managed-world.sms`); its emulator test walks the hero right and down and
+`managed-world` builds for the target; its emulator test walks the hero right and down and
 checks every frame that the camera moves at most two pixels per axis inside the
 room, the screen shows the room, no VRAM write lands on a visible line, and the
 hero stays on screen. `deadzone-follow`, whose dead zone is written in its own
@@ -1278,7 +1272,7 @@ shows over the active scene, activates nothing: see "Covering the Scene".
 
 Activation resets no actor state itself. An `ActorSlots` pool filled
 from Tiled is emptied by the document Portable2D's game analyzer generates
-(`Portable2DSdk.md`, "Spawning from Tiled"): the `world-activation` sample
+(`Portable2DActors.md`, "Spawning from Tiled"): the `world-activation` sample
 runs Stage1, Stage2 and Stage1 again with its crawler in such a pool, Stage2
 shows no actor, and Stage1 spawns its crawler afresh.
 
@@ -1604,7 +1598,7 @@ each of its first eight rows up to its first tile with a kind and answers one
 bit a row, and the first column of those tiles (#4773); a
 walk over 16 tiles without a kind costs about 3,700 T-states.
 
-`Scene.Collect` (see the [Portable2D reference](Portable2DSdk.md#collectibles))
+`Scene.Collect` (see the [Portable2D reference](Portable2DScenes.md#collectibles))
 probes its box through `collision_probe_kind` and finds a collectible from the
 column and the origin the probe leaves. A taken collectible's cells the name
 table holds, the columns from the left camera cursor to the right one, or every
@@ -1659,7 +1653,7 @@ above a scene or past its last show the blank tile and take no list, on a step
 and on a restart alike. Every camera that streams rows stages its rows,
 collecting or not, for one row path.
 
-`Scene.SetTile` (see the [Portable2D reference](Portable2DSdk.md#changing-tiles))
+`Scene.SetTile` (see the [Portable2D reference](Portable2DScenes.md#changing-tiles))
 keeps its 25 changes in Portable2D's `tile_changes` block and redraws a changed cell's tiles through
 `Scene.Collect`'s queue; under a camera that streams columns, the queued
 column's fill writes its changed cells into the staged column after its
@@ -1879,11 +1873,9 @@ close to the frame interrupt; no frame is dropped, but the margin is thin. The g
 outside NES's 240 lines it takes the Game Boy one, so on the 256-pixel-wide
 screen Pilot follows from the left part of it.
 
-`games/push-box` builds for the target from the same source (tracked as
-`bin/push-box.sms`); its board origin and camera follow from `Viewport` and the
+`games/push-box` builds for the target from the same source; its board origin and camera follow from `Viewport` and the
 board size, so the 12x10 board sits centered at tile 4,2 with a fixed camera,
-and only its stage-art cell offsets and the empty NES backdrop setup keep
-`[target("sms")]` functions. It draws `hero.aseprite` and `stage.aseprite`, which have no
+and only the empty NES backdrop setup keeps a `[target("sms")]` function. It draws `hero.aseprite` and `stage.aseprite`, which have no
 `.sms` variant (ADR 0010). The board's runtime `Tilemap.Set` writes name the
 stage art's tiles from 6, which show as background in the sprite palette
 (ADR 0012), and its theme, step effect and clear fanfare play from their NES

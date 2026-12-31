@@ -24,8 +24,8 @@ If the tool is already installed, update it with:
 dotnet tool update --global RetroSharp.Tool
 ```
 
-The documentation travels with the CLI: `retrosharp guide` lists its topics
-(`start`, `language`, `sdk`, `examples`, `debug`) and needs no repository.
+The documentation travels with the CLI: `retrosharp guide` lists its topics,
+such as `start`, `language` and `sdk`, and needs no repository.
 
 ## Playing the game from a terminal or coding agent
 
@@ -97,10 +97,9 @@ A single `.rcs` file builds without a manifest or a template:
 
 Use `retrosharp --target md --out game.gen game.rcs` for a standalone source
 file, or add `md` to a project's targets. The 256×224 display supports
-animated sprites, vertically scrolling backgrounds with `Scene.Strip` and a
-fixed text HUD. Pad 1 provides directions, A, B and Start. Mega Drive
-supports Tiled scenes, scrolling on both axes, sprite effects, PSG audio
-and battery-backed saves. For a fixed board use `Tilemap.Fill` to lay out
+animated sprites, Tiled scenes and strips that scroll, a fixed text HUD, sprite
+effects, FM or PSG music, PSG effects and battery-backed saves. Pad 1 provides
+directions, A, B and Start. For a fixed board use `Tilemap.Fill` to lay out
 the initial cells and `Tilemap.Set` to change them. A 32×32 board shows
 32×28 cells at once. Use `Tilemap.SetScroll` to move the view in pixels.
 
@@ -178,24 +177,30 @@ void Main() { MyGame game; Game.Run(ref game); }
 above this excerpt in the generated file. `Game.Run` owns video, the input snapshot, reachable audio service and
 scene activation. `Draw` presents the state prepared by the preceding
 `Update`; a game does not write a frame-maintenance loop. The template's
-`src/main.rcs` has this same loop. The explicit variant, with
-`Video.Init`, `Video.WaitVBlank` and `Input.Poll` called directly, is in
-`retrosharp guide examples`.
+`src/main.rcs` has this same loop.
+
+`Main` is always `void Main()`. A game that needs its own order of work can
+write the loop in it instead of calling `Game.Run`, with `Video.Init`,
+`Video.WaitVBlank` and `Input.Poll` called directly: the
+[SDK reference](Portable2DSdk.md#first-frame-loop) shows one, and
+[input-response](GuideExamples.md#input-response) is a complete program. Start
+with `Game.Run`, and write the loop only when you need that control. A program
+uses one or the other.
 
 ## Make the first changes
 
 | Change | Where to look |
 | --- | --- |
-| Add movement or another button | [`Input` operations](Portable2DSdk.md#frame-and-input) |
+| Add movement or another button | [`Input` operations](Portable2DInput.md#frame-and-input) |
 | Change player state or calculations | [Language types and declarations](LanguageReference.md#types-and-declarations) |
-| Change a level | Edit the `.tmx` file in Tiled; see [scene operations](Portable2DSdk.md#scene-data-and-collision) |
-| Add a sprite sheet or animation | [Sprites and animation](Portable2DSdk.md#logical-sprites-and-animation) |
-| Add music or a sound | [Audio](Portable2DSdk.md#audio) |
-| Add enemies | [Game-owned actors](Portable2DSdk.md#game-owned-actors-actorslots) |
-| Change between scenes | `Scene.Activate`, see [scene operations](Portable2DSdk.md#scene-data-and-collision) |
-| Add bullets or visual effects | [Shots and effects](Portable2DSdk.md#shots-and-effects) |
-| Show a score or text | [Text and numbers on screen](Portable2DSdk.md#text-and-numbers-on-screen) |
-| Change the background color | [Background color](Portable2DSdk.md#background-color) |
+| Change a level | Edit the `.tmx` file in Tiled; see [scene operations](Portable2DScenes.md#scene-data-and-collision) |
+| Add a sprite sheet or animation | [Sprites and animation](Portable2DSprites.md#logical-sprites-and-animation) |
+| Add music or a sound | [Audio](Portable2DInput.md#audio) |
+| Add enemies | [Game-owned actors](Portable2DActors.md#game-owned-actors-actorslots) |
+| Change between scenes | `Scene.Activate`, see [scene operations](Portable2DScenes.md#scene-data-and-collision) |
+| Add bullets or visual effects | [Shots and effects](Portable2DActors.md#shots-and-effects) |
+| Show a score or text | [Text and numbers on screen](Portable2DText.md#text-and-numbers-on-screen) |
+| Change the background color | [Background color](Portable2DCamera.md#background-color) |
 
 For complete programs without art, see the [examples](GuideExamples.md); the
 templates above are the examples with art.

@@ -75,8 +75,8 @@ that each print fits the 8 cells the NES writes in a frame and each row the 8
 glyphs a line shows where the HUD is sprites. The build still warns there
 (RS2013) that a row may show 9, counting a `u16` at its widest and every print of
 the row at once, although the score stops at 999900 and no frame shows more
-than 8. The HUD is the window on the Game Boy, a split of the screen on the NES
-and sprites on the Master System and the Game Gear (see `docs/Portable2DSdk.md`,
+than 8. The HUD is the window on the Game Boy and Mega Drive, a split of the screen on the NES
+and sprites on the Master System and the Game Gear (see `docs/Portable2DText.md`,
 "HUD"). The ships left are tracked but not shown. The enemy enters at a random
 column from a seeded `Random` that mixes in the frame on which each ship is
 deployed.

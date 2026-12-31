@@ -68,6 +68,13 @@
     <EmbeddedResource Include="..\..\docs\GettingStarted.md" LogicalName="guide/start.md" />
     <EmbeddedResource Include="..\..\docs\LanguageReference.md" LogicalName="guide/language.md" />
     <EmbeddedResource Include="..\..\docs\Portable2DSdk.md" LogicalName="guide/sdk.md" />
+    <EmbeddedResource Include="..\..\docs\Portable2DScenes.md" LogicalName="guide/scenes.md" />
+    <EmbeddedResource Include="..\..\docs\Portable2DCamera.md" LogicalName="guide/camera.md" />
+    <EmbeddedResource Include="..\..\docs\Portable2DSprites.md" LogicalName="guide/sprites.md" />
+    <EmbeddedResource Include="..\..\docs\Portable2DActors.md" LogicalName="guide/actors.md" />
+    <EmbeddedResource Include="..\..\docs\Portable2DText.md" LogicalName="guide/text.md" />
+    <EmbeddedResource Include="..\..\docs\Portable2DInput.md" LogicalName="guide/input.md" />
+    <EmbeddedResource Include="..\..\docs\Portable2DLimits.md" LogicalName="guide/limits.md" />
     <EmbeddedResource Include="..\..\docs\GuideExamples.md" LogicalName="guide/examples.md" />
     <EmbeddedResource Include="..\..\docs\RuntimeDebugging.md" LogicalName="guide/debug.md" />
     <EmbeddedResource Include="..\..\samples\input-response\input.rcs" LogicalName="guide/samples/input-response/input.rcs" />

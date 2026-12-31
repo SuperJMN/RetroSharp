@@ -26,7 +26,8 @@ genuinely crosses that boundary.
 | Layer ownership or validation placement | `docs/ArchitectureOverview.md` |
 | Language subset | `docs/RetroSharp.Language.md` |
 | `inline` code-generation contract | `docs/InlineCodegenPromise.md` |
-| Portable 2D public surface | `docs/Portable2DSdk.md` |
+| Portable 2D public surface | `docs/Portable2DSdk.md`, the index of a page per topic (`docs/Portable2D*.md`) |
+| How Portable2D's calls compile and what they cost | `docs/Portable2DInternals.md` |
 | Multiple scenes and activation | `docs/SceneActivation.md` |
 | Frontend preparation, Actor lowering, or SDK lowering | `docs/SdkArchitecture.md` |
 | Parser-free SDK compiler model or dependency seam | `docs/SdkArchitecture.md` |
@@ -53,8 +54,8 @@ genuinely crosses that boundary.
 | Master System background cells showing sprite asset tiles (tiles from 6, NES numbering) | `docs/adr/0012-master-system-sprite-tiles-as-background.md` |
 | Game Gear as a profile of the Master System target (`gg`, 160x144 window, 12-bit colour, Start on port `$00`) | `docs/adr/0013-game-gear-is-a-profile-of-the-master-system-target.md` |
 | Extensible actor model: game-owned behavior through `IActor`, SDK-owned lifecycle, banded draws in loops | `docs/adr/0014-games-own-actor-behavior-and-the-sdk-owns-its-lifecycle.md` |
-| Proposed: camera columns written ahead into the off-screen ring, the camera kept inside the written window, and the maximum camera speed per target | `docs/adr/0015-camera-moves-only-over-columns-written-ahead.md` |
-| Proposed: how the Game Boy packed camera shares each vertical blank (the 4-pixel guarantee, one routine in one order, animation tile by tile, measured prices) | `docs/adr/0017-game-boy-shares-each-vblank-in-one-order.md` |
+| Camera columns written ahead into the off-screen ring, the camera kept inside the written window, and the maximum camera speed per target | `docs/adr/0015-camera-moves-only-over-columns-written-ahead.md` |
+| How the Game Boy packed camera shares each vertical blank (the 4-pixel guarantee, one routine in one order, animation tile by tile, measured prices) | `docs/adr/0017-game-boy-shares-each-vblank-in-one-order.md` |
 | Where the packed camera's window, lead, stop and invalidation policy live for Game Boy and NES, with the census and the migration order | `docs/adr/0018-packed-camera-policy-once-for-game-boy-and-nes.md` |
 | Compile-time resource declarations | `docs/ResourceDeclarationContract.md` |
 | Current Mega Drive support | `docs/MegaDriveTarget.md` |
@@ -93,8 +94,8 @@ genuinely crosses that boundary.
   phase.
 - Plugin authoring types live in the non-packable `RetroSharp.Sdk.Plugin.Abstractions`
   leaf, under `RetroSharp.Sdk.Plugin`. CompilerModel depends only on that contract
-  and owns the static registry and intrinsic adapter. Platformer2D and PushBox
-  depend only on Plugin.Abstractions.
+  and on Core, and owns the static registry and intrinsic adapter. The plugins
+  (Portable2D, Platformer2D and AI) depend only on Plugin.Abstractions.
 - Each target runtime-memory layout is authoritative. Physical frame policy is
   target-private; NES executable scheduling goes through
   `NesPhysicalFrameScheduler`.

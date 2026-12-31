@@ -8,7 +8,7 @@ It builds with the repository's `RetroSharp.Portable2D` and
 It is the copy whose HUD is printed under a camera that follows the player on
 both axes: Pilot collects the coins of `stage1.tmx`, and `Hud.Print` shows their
 count, `COINS 000`, on the screen's last row whenever it changes. The HUD is the
-window on the Game Boy, an MMC3 scanline split on the NES and sprites on the
+window on the Game Boy and Mega Drive, an MMC3 scanline split on the NES and sprites on the
 Master System and the Game Gear, while the camera streams columns and scrolls
 vertically. `benchmarks/runner`, without coins or a HUD, stays: the perception
 tests read it by name.

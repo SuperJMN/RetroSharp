@@ -1,14 +1,14 @@
 # RetroSharp
-> A zero-cost C#-inspired language and portable 2D SDK that compile directly to Game Boy, NES, Master System and Game Gear cartridges.
+> A zero-cost C#-inspired language and portable 2D SDK that compile directly to Game Boy, NES, Master System, Game Gear and Mega Drive cartridges.
 
 ## Making a game
 
-- With only the installed CLI (no repository): run `retrosharp guide`. Its topics `start`, `language`, `sdk` and `examples` print the guides below and art-free examples.
+- With only the installed CLI (no repository): run `retrosharp guide`. Its topics print the guides below, art-free examples and how to debug a ROM; `sdk` is an index of the SDK, whose areas are topics of their own.
 - With this repository, read these instead:
   - [docs/README.md](docs/README.md): GitHub-native documentation home and task index.
   - [docs/GettingStarted.md](docs/GettingStarted.md): install, create, build, and understand a first game.
   - [docs/LanguageReference.md](docs/LanguageReference.md): everyday language reference, including how it differs from C#.
-  - [docs/Portable2DSdk.md](docs/Portable2DSdk.md): complete portable game-facing API.
+  - [docs/Portable2DSdk.md](docs/Portable2DSdk.md): index of the portable game-facing API, with a page per topic.
   - [samples/README.md](samples/README.md): runnable examples classified by layer and target.
 
 ## Contributing to RetroSharp
@@ -26,6 +26,7 @@
 - [docs/GameBoyTarget.md](docs/GameBoyTarget.md): current Game Boy capabilities and target differences.
 - [docs/NesTarget.md](docs/NesTarget.md): current NES capabilities and target differences.
 - [docs/MasterSystemTarget.md](docs/MasterSystemTarget.md): current Master System and Game Gear capabilities and target differences.
+- [docs/MegaDriveTarget.md](docs/MegaDriveTarget.md): current Mega Drive capabilities and target differences.
 - [docs/FunctionalRomAcceptance.md](docs/FunctionalRomAcceptance.md): semantic fresh-ROM observation contract.
 - [samples/README.md](samples/README.md) and [samples/manifest.json](samples/manifest.json): authoritative sample classification.
 - [docs/GameBoyRunnerDebugging.md](docs/GameBoyRunnerDebugging.md): physical runner reproduction and diagnosis.

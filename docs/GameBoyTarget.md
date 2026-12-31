@@ -367,8 +367,8 @@ projects each tone to its corresponding DMG shade. Explicit palette
 declarations and raw register writes override that projection; a scene's
 `backgroundcolor` then exchanges indexes 0 and its tone in BGP (below), so a
 raw BGP entry lands at the index of the tone it colors.
-Sprite assets are Aseprite or PNG files. Without frame dimensions, an entire
-PNG is one frame; horizontal animation sheets specify frame width and height. Drawn sprite
+Sprite assets are Aseprite or PNG files. An Aseprite file gives the sprite its
+frames; a PNG is one frame the size of the image. Drawn sprite
 assets are placed by `SpriteTilePlan` (#4568, #4570); undrawn `SpriteAsset`
 declarations consume 0 sprite tiles (unless a no-tileset program uses them as
 background tiles from tile 6 under ADR 0012). In multi-scene programs with
@@ -402,9 +402,8 @@ RAM. Large multi-instance assets drawn more than
 once per frame (for example inside a loop) cannot share one double-buffered
 slot and report a diagnostic explaining why.
 
-Raw calls such as `Scroll.Set`, `Tilemap.Set`, direct palette
-writes, and explicit stream helpers remain target-intrinsic compatibility paths.
-They are not evidence of portable SDK support.
+`Palette.Set`, which writes a raw palette entry, and the hardware intrinsics are
+escape hatches. They are not evidence of portable SDK support.
 
 In a scene with a tileset, `Tilemap.Set` and `Tilemap.Fill` take the number of a
 tile of the scene's tilesets (#2368). Each scene loads the tiles the program's
@@ -782,7 +781,7 @@ shared `i16` result with `-1` as no hit. Movement and
 landing response remain source policy.
 
 A scene declared with `Scene.RepeatVertically()` (see the
-[Portable2D reference](Portable2DSdk.md#repeating-scenes)) fills all 32
+[Portable2D reference](Portable2DScenes.md#repeating-scenes)) fills all 32
 tilemap rows with its rows in turn at boot, and the camera seeds its bottom edge
 18 rows below the top however short the scene is. Its row cursors already wrap
 at the world height, so a camera Y past the scene streams one row per tile
@@ -796,7 +795,7 @@ than 32 rows, wider than 255 columns, or animated) or an activated one fails
 with a diagnostic, as does a camera that also scrolls horizontally over a map
 placed in a ROM bank.
 
-`Scene.Collect` (see the [Portable2D reference](Portable2DSdk.md#collectibles))
+`Scene.Collect` (see the [Portable2D reference](Portable2DScenes.md#collectibles))
 keeps its state in 87 bytes of WRAM (the `collectibles` block),
 reserved only by a program that collects or sets tiles: 32 bytes of bits, a queue of 8 tilemap
 writes, each stamped with the camera's left column, and scratch; and in 230
@@ -852,7 +851,7 @@ collectibles start, their indexes row by row and their authored columns. A
 scene taller than the 32-row tilemap that is no wider than it streams no
 column, and fails with a diagnostic.
 
-`Scene.SetTile` (see the [Portable2D reference](Portable2DSdk.md#changing-tiles))
+`Scene.SetTile` (see the [Portable2D reference](Portable2DScenes.md#changing-tiles))
 keeps its 25 changes, each an authored cell and a tile number, with their count
 and its scratch, in 89 bytes of WRAM (the `tile_changes` block),
 and shares `Scene.Collect`'s queue, edge lists and scratch, which a
@@ -890,7 +889,7 @@ line 150. A row outside the scene is still written blank by the commit, and a
 program that changes no tile has no list and keeps the commit that streams
 each edge straight from the map.
 
-`Scene.Strip` (see the [Portable2D reference](Portable2DSdk.md#scene-strips))
+`Scene.Strip` (see the [Portable2D reference](Portable2DScenes.md#scene-strips))
 composes a scene 20 columns wide, the screen's width, from its image and lowers
 it like a `Scene.Load` map that repeats vertically, on the raw camera path: the
 image's tiles, and the mirrored end border as tiles of its own (the DMG
@@ -938,7 +937,7 @@ they were, with plain calls.
 
 ## HUD
 
-A program's HUD (`Hud.Print`, see `docs/Portable2DSdk.md`) is the window
+A program's HUD (`Hud.Print`, see `docs/Portable2DText.md`) is the window
 layer, under any camera (#1225). The boot sets `WY` to the screen row of the
 HUD's first row, 144 less 8 for each HUD row, `WX` to 7, the screen's left
 edge, and LCDC bits 5 and 6, the window on and its map at `$9C00`; nothing
@@ -958,7 +957,7 @@ report's `hud` says the HUD is the window and which screen rows it covers.
 ## Background page
 
 Portable2D's operation `RetroSharp.Portable2D.ScenePage(state, row)`, behind
-`Scene.Cover()` (`docs/Portable2DSdk.md`, "Covering the scene", #3705), sets
+`Scene.Cover()` (`docs/Portable2DText.md`, "Covering the scene", #3705), sets
 the page the background shows and takes its screen cells' writes on. The
 library lowers it (`Portable2DGameBoyScenePage`) and chooses, in each frame
 wait's vertical blank, which of the two tile maps the background shows; the

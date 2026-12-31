@@ -100,8 +100,8 @@ cases of each migrated operation family guard the split.
    - the tilemap ring width (Game Boy `BackgroundTileMapWidth`, 32; NES 64),
      which the drift rule of D2.6 reads;
    - the camera walk cap per frame, as the tile edges a target's commit
-     crosses on each axis in a frame (`SdkCameraStepTarget`; ADR 0015, still
-     Proposed, names the NES lead's two columns), which the camera step plan
+     crosses on each axis in a frame (`SdkCameraStepTarget`; ADR 0015
+     names the NES lead's two columns), which the camera step plan
      of #1650 (`SdkCameraStepPlan`) turns into pixels with its direction rule
      (the sign of the target minus the position, both signed words, #1790),
      each axis's largest position (255 for a position kept in a byte, the
@@ -156,7 +156,7 @@ cases of each migrated operation family guard the split.
    - The full-queue rule, per SDK call as each call's documented contract
      states it. `Scene.SetTile` returns `false` and `Scene.Collect` leaves the
      collectible untaken for this frame, with the state unchanged, so a later
-     call retries (`docs/Portable2DSdk.md`, "Changing tiles" and
+     call retries (`docs/Portable2DScenes.md`, "Changing tiles" and
      "Collectibles"; today each target's "no room for its redraw this frame"
      check). Runtime `Tilemap.Set` waits for the next frame boundary, so the
      loop takes an extra frame and never writes in the picture, on every
@@ -172,7 +172,7 @@ cases of each migrated operation family guard the split.
    - When a change reaches the screen (D2.7), and the redraw rule of
      `Scene.SetTile` and collectibles (#1647): from the boundary that publishes
      it, a changed cell shows its new tile whenever it is on screen, including
-     after the camera rewrites its column or row. `docs/Portable2DSdk.md`
+     after the camera rewrites its column or row. `docs/Portable2DScenes.md`
      ("Collectibles" and "Changing tiles") owns the rule, and #1647 settles it
      with the pending-activation refusal above.
    - An undrawn sprite is hidden; clipping is word-wide; the camera steps toward

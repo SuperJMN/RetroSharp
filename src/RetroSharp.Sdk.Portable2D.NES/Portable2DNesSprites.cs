@@ -13,7 +13,7 @@ using RetroSharp.Sdk.Portable2D;
 /// tile and flip tables runtime frames read. The target plans where each draw's pieces go
 /// (<see cref="NesSpriteDrawBridge.Placement"/>) and publishes the shadow at the frame boundary.
 /// </summary>
-internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
+internal sealed partial class Portable2DNesSprites : ISdkSpriteEmitter
 {
     private const string SharedDrawLogicalSpriteSubroutinePrefix = "nes_sdk_shared_draw_logical_sprite";
 
@@ -40,8 +40,6 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
     private IReadOnlyDictionary<string, SpriteOrientations>? drawnOrientations;
     // Deduplicated fixed-PRG lookup tables for runtime-frame sprite tiles and piece flip masks (#4568).
     private readonly List<(string Label, byte[] Bytes)> spriteByteTables = [];
-    // The code of the run-time draws of each sprite whose frames list their own pieces, in this emission of the program.
-    private readonly Dictionary<string, int> frameListBytes = new(StringComparer.Ordinal);
     private readonly Portable2DNesSpritePatterns patterns;
 
     private readonly Sdk2DCallReader calls;
@@ -227,7 +225,9 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         }
 
         bandIndexedByY = true;
-        using (builder.KeepY($"the banded draw of NES sprite '{asset.Name}'"))
+        // The list reader saves the band while Y walks the pieces and restores it for the effect.
+        var readsList = asset.ListsEachFrame && operation.Frame is not SdkByteExpression.Constant;
+        using (readsList ? null : builder.KeepY($"the banded draw of NES sprite '{asset.Name}'"))
         {
             try
             {
@@ -526,62 +526,13 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         int firstHardwareSprite,
         int reservationPieceCount)
     {
-        if (operation.Frame is SdkByteExpression.Constant constantFrame)
+        if (operation.Frame is not SdkByteExpression.Constant constantFrame)
         {
-            EmitFrameLocalSpriteFrame(
-                operation,
-                asset,
-                constantFrame.Value,
-                physicalPaletteSlot,
-                firstHardwareSprite,
-                reservationPieceCount);
+            EmitListedFrame(operation, asset, physicalPaletteSlot, firstHardwareSprite, reservationPieceCount);
             return;
         }
 
-        var yStaged = operation.Y is not SdkWordExpression.Constant;
-        if (yStaged)
-        {
-            EmitStageSpriteY(operation.Y);
-        }
-
-        var start = builder.CurrentAddress;
-        var endLabel = builder.CreateLabel("sprite_frame_end");
-        for (var frameIndex = 0; frameIndex < Math.Min(asset.Frames.Count, byte.MaxValue + 1); frameIndex++)
-        {
-            var drawFrameLabel = builder.CreateLabel("sprite_frame_draw");
-            var nextFrameLabel = builder.CreateLabel("sprite_frame_next");
-            context.Expressions.EmitExpressionToA(operation.Frame);
-            builder.CompareImmediate(frameIndex);
-            builder.BranchRelative(0xF0, drawFrameLabel);
-            builder.JumpAbsolute(nextFrameLabel);
-            builder.Label(drawFrameLabel);
-            EmitFrameLocalSpriteFrame(
-                operation,
-                asset,
-                frameIndex,
-                physicalPaletteSlot,
-                firstHardwareSprite,
-                reservationPieceCount,
-                yStaged);
-            builder.JumpAbsolute(endLabel);
-            builder.Label(nextFrameLabel);
-        }
-
-        EmitHiddenSpriteSlots(firstHardwareSprite, reservationPieceCount);
-        builder.Label(endLabel);
-        frameListBytes[operation.SpriteId] = frameListBytes.GetValueOrDefault(operation.SpriteId) + builder.CurrentAddress - start;
-        patterns.FrameListBytes[operation.SpriteId] = frameListBytes[operation.SpriteId];
-    }
-
-    private void EmitFrameLocalSpriteFrame(
-        SpriteDraw operation,
-        NesCompiledSpriteAsset asset,
-        int frameIndex,
-        int physicalPaletteSlot,
-        int firstHardwareSprite,
-        int reservationPieceCount,
-        bool yStaged = false)
-    {
+        var frameIndex = constantFrame.Value;
         var (pieces, startRow) = (asset.Frames[frameIndex].OwnPieces, asset.Frames[frameIndex].StartRow);
         if (patterns.BankPages(operation.SpriteId) is { } pagedChrPages)
         {
@@ -589,7 +540,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
             builder.StoreAAbsolute(NesLoweringMemory.Banking.Mmc3R0Shadow);
         }
 
-        var constantY = EmitPrepareSpriteY(operation.Y, operation.FlipY, asset, pieces, startRow, yStaged);
+        var constantY = EmitPrepareSpriteY(operation.Y, operation.FlipY, asset, pieces, startRow);
         for (var pieceIndex = 0; pieceIndex < pieces.Count; pieceIndex++)
         {
             var piece = pieces[pieceIndex];
@@ -682,6 +633,21 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
                 foreach (var b in bytes)
                 {
                     builder.Emit(b);
+                }
+            }
+
+            foreach (var table in frameTables.Values)
+            {
+                builder.Label(table.Low);
+                foreach (var label in table.Pieces)
+                {
+                    builder.EmitLabelLowByte(label);
+                }
+
+                builder.Label(table.High);
+                foreach (var label in table.Pieces)
+                {
+                    builder.EmitLabelHighByte(label);
                 }
             }
 
@@ -998,8 +964,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         SdkByteExpression? flipYExpression,
         NesCompiledSpriteAsset asset,
         IReadOnlyList<NesMetaspritePiece> pieces,
-        int startRow,
-        bool yStaged = false)
+        int startRow)
     {
         if (pieces.Count == 0)
         {
@@ -1019,10 +984,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
             return (normalY, flippedY);
         }
 
-        if (!yStaged)
-        {
-            EmitStageSpriteY(yExpression);
-        }
+        EmitStageSpriteY(yExpression);
 
         if (flipY == false)
         {

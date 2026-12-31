@@ -73,8 +73,8 @@ SDK. To uninstall, remove the symlink and the corresponding version directory.
 Only remove a version directory after checking no other symlink points to it.
 
 The documentation for making games ships inside the CLI, with no repository
-needed: `retrosharp guide` lists its topics (`start`, `language`, `sdk`,
-`examples`, `debug`) and `retrosharp guide <topic>` prints one. The text is read from
+needed: `retrosharp guide` lists its topics, such as `start`, `language`
+and `sdk`, and `retrosharp guide <topic>` prints one. The text is read from
 `docs/` and the art-free samples when the CLI is built and embedded in its
 assembly, so the .NET tool, the archive and the single-file executable all
 carry the same guide. After a successful build whose stderr is not a terminal,

@@ -6,7 +6,7 @@ pictures when they are needed. It needs neither a game nor Aseprite. For a built
 game, use `retrodebug` ([Playing and debugging at runtime](RuntimeDebugging.md)).
 
 The SDK's own reader and checks decide everything it says
-([Sprites from Aseprite files](Portable2DSdk.md#sprites-from-aseprite-files)). It
+([Sprites from Aseprite files](Portable2DSprites.md#sprites-from-aseprite-files)). It
 changes no art.
 
 ## Running it
@@ -69,7 +69,7 @@ the layers chosen, break a rule that `check` lists. The sections of `--only` are
 - `tags`: `direction` and `repeatCount` as in Aseprite (0 is no count), `plays`
   as the game does (`loop`, `pingPong`, `once`, `pingPongOnce`), the `parts` it
   draws, which are those it moves over another animation ([Animations by
-  parts](Portable2DSdk.md#animations-by-parts)), and its drawings in order, the
+  parts](Portable2DSprites.md#animations-by-parts)), and its drawings in order, the
   way back included, in `milliseconds` and in `ticks` of 60 Hz. A tag that no
   clip can play has `problems` instead of ticks.
 - `layers`: the tree, with the path of each layer and whether it is `visible`,
@@ -81,7 +81,7 @@ the layers chosen, break a rule that `check` lists. The sections of `--only` are
   they are placed.
 - `points`: the place of each point in each frame, which has none where the file
   does not give one ([Points of the
-  art](Portable2DSdk.md#points-of-the-art)). Their layers are no drawings.
+  art](Portable2DSprites.md#points-of-the-art)). Their layers are no drawings.
 - `colors`: the colors of what the filters choose, with their pixels.
 
 ## Checking

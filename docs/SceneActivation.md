@@ -54,10 +54,10 @@ order as `WorldAssetDeclaration` values backed by their existing
 `SdkResourceHandle`. It also collects `BeginActivate` and `AdvanceActivation`
 into its own `SdkWorldActivationProgram`.
 
-Portable2D declares the eight scene-activation operations on its plugin
+Portable2D declares the scene-activation operations on its plugin
 (`RetroSharp.Portable2D.WorldBeginActivate`, `WorldAdvanceActivation`,
-`WorldIsActive`, `WorldIsActivating`, `WorldHold`, `WorldShow`, `WorldPlace`,
-and `WorldDisplayFrames`) rather than in the target intrinsic catalogs:
+`WorldIsActive`, `WorldIsActivating`, `WorldPrepared`, `WorldCommit`,
+`WorldHold`, `WorldShow`, `WorldPlace` and `WorldDisplayFrames`) rather than in the target intrinsic catalogs:
 `WorldBeginActivate`, `WorldAdvanceActivation`, and the compiler-internal
 `WorldIsActive` query that guards the Tiled spawn calls of `ActorSlots` pools,
 plus four that only the follow camera calls (#1507): `WorldHold`, at
@@ -92,13 +92,14 @@ without a runtime adapter fails multiple typed scenes or activation operations
 with an explicit missing-adapter diagnostic before target scene materialization
 or emission.
 
-Game Boy and NES mark all three operations `Supported`; the shared tracer alone
-still does not count as target runtime support.
+All five targets lower these operations, except `WorldPrepared` and
+`WorldCommit`, which only NES needs and lowers: it publishes a finished transfer
+at the next NMI.
 
 ## Actor Ownership
 
 A game-owned `ActorSlots` pool filled by `pool.SpawnLayer` or
-`pool.SpawnWindow` (`Portable2DSdk.md`, "Spawning from Tiled") is reset
+`pool.SpawnWindow` (`Portable2DActors.md`, "Spawning from Tiled") is reset
 by the document Portable2D's game analyzer generates, not by the target adapters,
 which reset no actor state at their commit. Only `Game.Run` resets it: the
 pool resets when the activation completes, where `Game.Run` first sees the
@@ -114,7 +115,7 @@ fields of the game and request the scene with `Scene.Activate` (#2704).
 
 A pause or inventory screen that returns to the same moment is therefore not a
 scene: `Scene.Cover()` shows a page over the active scene and activates
-nothing (`Portable2DSdk.md`, "Covering the scene", #3705). A scene request
+nothing (`Portable2DText.md`, "Covering the scene", #3705). A scene request
 made while the scene is covered uncovers it.
 
 Spawn calls do nothing while an activation is pending. With
@@ -136,7 +137,7 @@ request, such as the scenes' memory's hold, is compiled once for the call, not
 once per declared scene (#3750). A call that names a scene decides the chain,
 as any constant does.
 
-A Tiled trigger handler (`Portable2DSdk.md`, "Triggers from Tiled"), such as
+A Tiled trigger handler (`Portable2DActors.md`, "Triggers from Tiled"), such as
 a door's `OnInteract`, may request an activation: under `Game.Run` it runs from
 the `Update` that calls `Triggers.Update`, as an activation written there would,
 and what that `Update` does after the call follows the same rule

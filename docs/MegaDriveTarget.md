@@ -195,7 +195,7 @@ portable PNG, then NES and Game Boy variants.
 ### Collectibles
 
 `Scene.Collect(x, y, width, height, TileKind.Coin)` takes the coins in
-a world-pixel box and returns their count. Follow the [Tiled setup](Portable2DSdk.md#collectibles).
+a world-pixel box and returns their count. Follow the [Tiled setup](Portable2DScenes.md#collectibles).
 The replacement keeps its own pattern and palette. `Scene.TileKindAt`
 reads the new kind immediately. One bit per collectible remembers the
 change when either axis scrolls or a jump rebuilds the plane.
@@ -234,7 +234,7 @@ updating the underlying HUD.
 `Scene.Uncover()` reveals the map at the current camera position. Previous
 edits and pickups are intact. As on the other targets, while covered,
 `Scene.SetTile` returns false and `Scene.Collect` returns zero. Activating
-a scene closes the page. See [Portable2D](Portable2DSdk.md#covering-the-scene).
+a scene closes the page. See [Portable2D](Portable2DText.md#covering-the-scene).
 
 ### Vertical blank
 
@@ -498,7 +498,7 @@ below excludes the reserved blank pattern.
 In the [save sample](../samples/save/README.md), A adds a coin, Start
 saves and B erases. Reopen the cartridge to continue from the last save.
 `Save.Store`, `Save.Load` and `Save.Erase` use the
-[shared two-copy format](Portable2DSdk.md#saved-progress).
+[shared two-copy format](Portable2DInput.md#saved-progress).
 
 Programs that access cartridge RAM declare 8 KiB of battery-backed
 SRAM in the header and report its use in `batteryRam`. The 68000

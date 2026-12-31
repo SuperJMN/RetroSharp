@@ -26,4 +26,4 @@ dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target 
 On Master System the 28-row name table holds the visible rows plus four spare
 ones, so rows stream into it as the camera wraps at 224 lines.
 
-The sample has no NES build until NES vertical camera movement has a decided mirroring/mapper plan and a budgeted row/attribute streaming implementation.
+The sample has no NES build; `../tiled-vertical-scroll` covers vertical camera movement on NES.

@@ -574,9 +574,10 @@ Codex with a login in the runner's Codex home.
   to 17-19 s, and a pick that needed a model turn to 10 s.
 - **How each CLI is run.** Thinking is off (`--effort low` for Claude Code, `model_reasoning_effort`
   `low` for Codex), as the API drivers send none: with Claude Code's default effort, the same talk
-  took 6.4-9.5 s against 3.9-4.3 s. No session is kept between turns, and no process is started
-  ahead: a `claude -p` started 3 s before its prompt answered no sooner (1.47-1.49 s against
-  1.51 s). The calls come as the CLI's structured output (`--json-schema`, `--output-schema`): at
+  took 6.4-9.5 s against 3.9-4.3 s. No session is kept between turns. On this
+  machine a `claude -p` started 3 s before its prompt answered no sooner (1.47-1.49 s against
+  1.51 s); on a slower one it does, so the runner starts Claude Code's next run ahead
+  ([Your subscription](#your-subscription-claude-code-or-codex)). The calls come as the CLI's structured output (`--json-schema`, `--output-schema`): at
   the default effort, JSON written in the text took as long on the same talk (5.6-8.6 s against
   3.4-6.5 s for structured output with arguments as strings, and 5.7-6.5 s with arguments as
   objects) and is not checked against the schema.

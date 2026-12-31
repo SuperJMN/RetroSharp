@@ -1,6 +1,6 @@
 # ADR 0017: The Game Boy shares each vertical blank in one order
 
-- Status: Proposed
+- Status: Accepted; implemented
 - Date: 2026-10-17
 
 ## Context
@@ -264,7 +264,7 @@ fixed-bank check guard the rest.
 - #1915 (a row list overflow past a wide scene's edge) stays, orthogonal: it
   was found with #1786, and its row lists are copied on the main thread.
 - D1-D3 go to the implementation issue #1927, which also states the 4-pixel
-  guarantee in docs/GameBoyTarget.md and docs/Portable2DSdk.md, and that above
+  guarantee in docs/GameBoyTarget.md and docs/Portable2DCamera.md, and that above
   it the animation may stand still and the camera may lose frames, safely.
 
 ## Consequences

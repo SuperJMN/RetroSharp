@@ -244,9 +244,9 @@ exceed the GB user-local allocation; the crossing result comes from the
 shared predicate.
 
 `SubpixelShot8` owns a projectile's x/y, horizontal speed, vertical speed and
-sixteenth-pixel remainder, as the Frost Arena shot flies: each of that game's
-shot slots holds one as its `flight` field, and an element of an `ActorSlots`
-array lays it out as if its fields were the slot's own. `Step(gravity)` integrates one
+sixteenth-pixel remainder, as the Frost Arena shot flies: that game keeps the
+same fields and step in its own `ProjectileState`. A slot of an `ActorSlots`
+pool that holds a `SubpixelShot8` lays it out as if its fields were the slot's own. `Step(gravity)` integrates one
 shot frame, then adds `gravity` sixteenths of a pixel per frame to the vertical
 speed (Frost Arena passes 1). Initialize
 `verticalSubpixel` within 0..15 before stepping; `CrossedFloor` checks the downward tile-top
@@ -296,7 +296,7 @@ The pieces do not touch the scene, the camera or the sprites. Tile contact,
 damage, defeat timing, animation and drawing stay with the game. A hazard is
 not a piece: it is an actor that implements `IHitBox` and holds a
 constant contact damage. See "Enemy behaviors as source pieces" in
-[the Portable2D reference](../../docs/Portable2DSdk.md) for defeat timing,
+[the Portable2D reference](../../docs/Portable2DActors.md) for defeat timing,
 costs and the current limits. `samples/actor-slots-behaviors` uses every
 piece except `WalkerMotion`.
 
@@ -304,7 +304,7 @@ piece except `WalkerMotion`.
 
 `src/tile-pieces.rcs` holds climbing, springs and spikes for a `KinematicBody`,
 built on the tile kinds a game declares (`enum TileKind`, "Tile kinds" in
-[the Portable2D reference](../../docs/Portable2DSdk.md#tile-kinds)). The game
+[the Portable2D reference](../../docs/Portable2DScenes.md#tile-kinds)). The game
 names its kinds and programs what touching each one does; a piece is an example
 mechanic it may call for a kind from its dispatch over `Scene.TouchTiles`, or
 replace with its own. The library never names the game's enum: a piece takes the
@@ -335,7 +335,8 @@ void Update()
         else if (touch.kind == TileKind.Spring) { OnTouchSpring(touch.contact); }
         else if (touch.kind == TileKind.Spikes) { OnTouchSpikes(touch.contact); }
     }
-    bool climbed = climb.Step(ref player, axis, vertical, jumpPressed, 1, rules.jumpImpulse, maxX, maxY);
+    SceneTiles tiles;
+    bool climbed = climb.Step(ref player, axis, vertical, jumpPressed, 1, rules.jumpImpulse, maxX, maxY, tiles);
     if (!climbed) { player.Step(rules, axis, run, jumpPressed, jumpHeld, maxX, maxY); }
 }
 ```

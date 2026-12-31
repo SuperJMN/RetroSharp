@@ -16,23 +16,21 @@ fields, so they need a struct game, not a union. A type of the game
 named `Game` hides the SDK's static class, as in C#: write
 `RetroSharp.Portable2D.Game.Run` then. Importing Portable2D or implementing
 `IGame` does not activate this policy.
-Only the `Game.Run` route adds the portable palette preset: background slot 0
-uses logical tones `(0,1,2,3)`, and Game Boy sprite slot 0 uses `(0,0,1,3)`.
-On NES, sprite slot 0 remains available for colors derived from the PNG; an explicit
-`Palette.Background` or `Palette.Sprite` declaration for that slot wins. In
+`Game.Run` adds no palette of its own: a slot the program does not declare takes
+its colors from the art, as in any program, and an explicit `Palette.Background`
+or `Palette.Sprite` declaration for that slot wins. In
 every program, a second explicit declaration of one slot, a top-level declaration
-or a setup call, is diagnosed at it. Its PNG sprite preset supports at most
+or a setup call, is diagnosed at it. A sprite's art has at most
 three opaque colors on Game Boy and six on NES, where colors beyond the first
 three use optional overlay sprites and a second palette slot by default. An
 explicit one-slot NES asset retains its existing color-compaction behavior. A
-larger palette is reported with the asset path and target before ROM emission. Existing manual
-importers and their resource limits retain their separate behavior.
+larger palette is reported with the asset path and target before ROM emission.
 
 The reproducible consumers are in
 [`validation/fixtures/portable2d-managed-game-v1`](../validation/fixtures/portable2d-managed-game-v1/README.md).
 Managed game fields may contain fixed scalar or aggregate arrays. Their
-capacity, indexing and `countof(game.field)` use the same fixed storage on both
-targets. A callback may pass a writable aggregate field or array element by
+capacity, indexing and `countof(game.field)` use the same fixed storage on every
+target. A callback may pass a writable aggregate field or array element by
 `ref` to a helper without copying the game state. An `ActorSlots<T, N>` field
 holds a pool of the game's own actors, which `Update` steps and `Draw` draws.
 These forms use static storage and direct calls, with no heap or dynamic
@@ -44,7 +42,7 @@ both callbacks, queries word-coordinate tile collision and draws one world
 sprite plus a stationary screen HUD marker. The production form lives in
 [`samples/managed-world`](../samples/managed-world/README.md).
 
-`Sprite.DrawWorld(asset, x, y, frame[, flipX[, paletteSlot]])` takes signed
+`Sprite.DrawWorld(asset, x, y, frame[, flipX[, paletteSlot[, effect]]])` takes signed
 world pixels and projects against the camera position actually published to
 the display. `Sprite.Draw` remains screen-relative. The explicit
 `Scene.AabbTiles(x, y, width, height, flags)` query takes a world-pixel box and
@@ -159,7 +157,7 @@ The call only records the request, with or without automatic camera follow.
 `Game.Run` advances loading at bounded frame boundaries; the game does not call `Scene.AdvanceActivation` or add a loading loop. The
 complete [A → B → A example](../validation/fixtures/portable2d-managed-game-v1/transitions/main.rcs)
 and its [audio variant](../validation/fixtures/portable2d-managed-game-v1/transitions/audio.rcs)
-run on both targets. `Scene.IsActivating()` reports pending work, while
+run on Game Boy and NES in the tests. `Scene.IsActivating()` reports pending work, while
 `Scene.IsActive(Room)` describes the last committed scene. The old scene stays
 active until the new one commits atomically; a new request replaces pending
 work, including a request for the already active scene.

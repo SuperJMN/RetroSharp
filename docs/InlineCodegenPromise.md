@@ -1,6 +1,6 @@
 # `inline` Code-Generation Promise
 
-Status: accepted language decision from issue #608. Game Boy and NES implement the
+Status: accepted language decision from issue #608. Every target implements the
 contract.
 
 This document is the source of truth for the distinct code-generation promise
@@ -174,8 +174,8 @@ diagnostics, not acceptance gates.
 
 The table describes user-authored helpers after frontend receiver/static lowering.
 "Shared body" means a Z80-family subroutine or an NES body (in pinned R7 / fixed PRG on
-fixed-program builds, or in switchable R6 program banks on code-banked builds), each reached
-by a call with the parameters in fixed slots. Every target takes the compiler's one decision
+fixed-program builds, or in switchable R6 program banks on code-banked builds) or a 68000
+subroutine on Mega Drive, each reached by a call with the parameters in fixed slots. Every target takes the compiler's one decision
 (`RetroSharp.Language.md`, "One body or a copy at each call"; the Master System and the
 Game Gear since #3761, the NES since #3762): "worth sharing" below is a helper whose
 copies cost more than one body and its calls, and whose calls a frame are paid by what
@@ -196,7 +196,7 @@ shared call. A helper that draws a sprite, directly or through a helper it calls
 remains substituted so that every call keeps a sprite range of its own (#1293). Those
 are the decision's reasons for an unmarked helper, not additional meanings of `inline`.
 
-Both current target lowerings therefore implement the promise for every user-helper
+Every target lowering therefore implements the promise for every user-helper
 shape. Some receiver and value cases happen to produce the same lowering without the
 keyword, but that does not make the annotation redundant as a future-facing contract.
 
@@ -210,9 +210,9 @@ and the Portable2D plugin's generated source drop `inline` everywhere the
 compiler's decision covers the code (#3486): constant-argument calls stay
 expanded where substitution fixes array addresses, shifts or branches, and
 repeated helpers such as `Camera.Present` share one body using target-supplied
-inline intrinsic sizes. Only `Random`'s methods keep `inline`, with their
-reason documented in `random.rcs` (zero extra RAM and literal-bound
-shift-and-add multiplication even on cold calls). The frozen copies under
+inline intrinsic sizes. The library methods that keep `inline`, such as
+`Random`'s, need it: `random.rcs` documents its reason (zero extra RAM and
+literal-bound shift-and-add multiplication even on cold calls). The frozen copies under
 `benchmarks/` keep the annotations they were frozen with.
 
 ## Cross-check With Active Contracts
@@ -263,13 +263,10 @@ summaries are updated by the same #608 change:
   call), those whose SDK stream draws a sprite, those with no run-time work and those a
   parameter of which reaches an operand an SDK operation reads at compile time
   (`ParameterSyntax.IsCompileTime`, #3760), and those whose value a table in
-  ROM gives. The Z80
-  family's `TryEmitUserFunction` then chooses either `EmitSharedBodyCall` or direct
-  parameter substitution, and `NesRuntimeCompiler.TryEmitUserFunction` either
-  `EmitSharedBodyCall` or its substitution path, which every inline user helper,
-  written or decided, reaches; `TryEmitUserValueFunction` and
-  `TryEmitWordValueFunctionToStorage` choose the same way for a call inside an expression,
-  which after `EmitSharedBodyCall` is read as the body's result slot.
+  ROM gives. Every
+  target then lowers its calls through [`FunctionLowering`](../src/RetroSharp.Sdk.Frontend/FunctionLowering.cs),
+  which asks `SharedBodyPlan.Of` at each call and either calls the shared body,
+  whose value is read from its result slot, or substitutes the parameters.
 
 ## Canary Results
 

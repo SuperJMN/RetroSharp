@@ -20,7 +20,8 @@ below (getting started, language, SDK, examples) without this repository.
 3. [Language reference](LanguageReference.md) — everyday syntax, types,
    operators, control flow, functions, arrays, and zero-cost aggregates.
 4. [Portable2D SDK reference](Portable2DSdk.md) — frames, input, scenes,
-   cameras, sprites, animation, audio, actors, projectiles, effects, and HUD.
+   cameras, sprites, animation, audio, actors, projectiles, effects, and HUD, a
+   page per topic.
 5. [Samples](../samples/README.md) — runnable source organized by feature and
    implementation layer.
 
@@ -37,14 +38,15 @@ behind the shorter programming reference.
 | Look up types, variables, operators, or loops | [Language reference](LanguageReference.md) |
 | Organize source across files and namespaces | [Language reference: source organization](LanguageReference.md#source-organization) |
 | Run a stable frame and input loop | [Portable2D: first frame loop](Portable2DSdk.md#first-frame-loop) |
-| Read buttons and button edges | [Portable2D: frame and input](Portable2DSdk.md#frame-and-input) |
-| Load a Tiled scene or query collision | [Portable2D: scene data and collision](Portable2DSdk.md#scene-data-and-collision) |
-| Follow a player with the camera | [Portable2D: palettes and camera](Portable2DSdk.md#palettes-and-camera) |
-| Declare and draw sprites or animation | [Portable2D: logical sprites and animation](Portable2DSdk.md#logical-sprites-and-animation) |
-| Play music or sound effects | [Portable2D: audio](Portable2DSdk.md#audio) |
-| Add enemies | [Portable2D: game-owned actors](Portable2DSdk.md#game-owned-actors-actorslots) |
-| Add bullets or visual effects | [Portable2D: shots and effects](Portable2DSdk.md#shots-and-effects) |
-| Check a console's limits | [Target reference](#target-reference) |
+| Read buttons and button edges | [Portable2D: frame and input](Portable2DInput.md#frame-and-input) |
+| Load a Tiled scene or query collision | [Portable2D: scene data and collision](Portable2DScenes.md#scene-data-and-collision) |
+| Follow a player with the camera | [Portable2D: palettes and camera](Portable2DCamera.md#palettes-and-camera) |
+| Declare and draw sprites or animation | [Portable2D: logical sprites and animation](Portable2DSprites.md#logical-sprites-and-animation) |
+| Play music or sound effects | [Portable2D: audio](Portable2DInput.md#audio) |
+| Add enemies | [Portable2D: game-owned actors](Portable2DActors.md#game-owned-actors-actorslots) |
+| Add bullets or visual effects | [Portable2D: shots and effects](Portable2DActors.md#shots-and-effects) |
+| Show text, a HUD or a dialogue box | [Portable2D: text and HUD](Portable2DText.md) |
+| Check a console's limits | [Portable2D: limits per target](Portable2DLimits.md), then the [target reference](#target-reference) |
 | Author a reusable source library or SDK | [SDK authoring](SdkAuthoring.md) |
 | Get highlighting, diagnostics, completion and code navigation in VS Code, Claude Code or another LSP client | [Language server](LanguageServer.md) |
 | Check or draw a character's Aseprite file without building a game | [Checking character art](CharacterArtTool.md) |
@@ -73,6 +75,7 @@ page when a diagnostic or hardware limit is target-specific.
 - [SDK authoring and local consumption](SdkAuthoring.md)
 - [SDK architecture](SdkArchitecture.md)
 - [SDK plugin boundary](SdkPluginBoundary.md)
+- [Portable2D internals](Portable2DInternals.md)
 - [Game Boy runner debugging](GameBoyRunnerDebugging.md)
 
 ## Architecture and contributing

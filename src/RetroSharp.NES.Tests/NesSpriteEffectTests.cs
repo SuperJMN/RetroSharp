@@ -213,6 +213,7 @@ public sealed class NesSpriteEffectTests : SpriteEffectTests
     [InlineData("Sprite.Draw(Ship, 24, 64, 0, effect: EFFECT);\nSprite.Draw(Ship, 120, 64, 0);", "ship.png")]
     [InlineData("for (u8 i in 0..2) { Sprite.Draw(Ship, 24, 64 + (i * 16), 0, effect: EFFECT); }\nSprite.Draw(Hero, 120, 64, 0);", "ship.png")]
     [InlineData("Sprite.Draw(Ship, 24, 64, 0, effect: EFFECT);\nSprite.Draw(Hero, 120, 64, 0);", "ship.aseprite")]
+    [InlineData("for (u8 i in 0..2) { Sprite.Draw(Ship, 24, 64 + (i * 16), i, effect: EFFECT); }\nSprite.Draw(Ship, 120, 64, 0);", "ship.aseprite")]
     public void A_glowing_two_palette_sprite_lightens_its_base_layer_and_its_overlay_keeps_its_colors(string draws, string ship)
     {
         var directory = ShipDirectory();

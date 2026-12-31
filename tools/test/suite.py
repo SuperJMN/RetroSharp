@@ -106,7 +106,7 @@ RUNTIME_DATA = {
     "templates/": ["Cli", "CrossTarget", "GameBoy", "MasterSystem", "NES"],
     "docs/": ["Architecture"],
     "docs/history/": [],
-    "docs/Portable2DSdk.md": ["Architecture", "Cli"],
+    "docs/Portable2D": ["Architecture", "Cli"],
     "tools/": [],
     # The flow's production paths, whose lines the Architecture tests count against FlowCeiling.txt.
     "tools/agent/": ["Architecture"],

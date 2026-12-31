@@ -39,7 +39,7 @@ target-visible differences. Data/CHR placement is owned by
 | User RAM | Internal `$0000-$00F7` (248 bytes of zero page, `user-locals`, less the zero-page blocks a library reserves, such as Portable2D's 8-byte `camera` and `audio`) + `$0107-$01BF` (185 bytes in page 1, `user-storage`): 433 bytes total at most, expanding automatically to MMC3 8 KiB cartridge PRG-RAM (`$6000-$7FFF`, up to 8,192 B volatile or 6,144 B beside `Save`) when user storage or a library's RAM block overflows; CPU stack keeps `$01C0-$01FF` (64 bytes, statically bounded at build time) |
 
 User storage on the NES spans two regions governed by the shared allocator
-(`docs/Portable2DSdk.md`, "RAM per slot and how many slots fit"): up to 248
+(`docs/Portable2DInternals.md`, "User RAM regions"): up to 248
 bytes of zero page (`user-locals`, `$0000-$00F7`, less the zero-page blocks a
 library reserves from its top: 240 bytes in a program with a camera or with
 audio, 232 with both) and 185 bytes in the bottom of the stack page
@@ -809,8 +809,8 @@ assigned different derived palette slots; NES hardware displays one slot for
 the whole quadrant. Arrange the source art or target variant around that
 constraint when those colors matter.
 
-Raw calls such as direct palette writes, `Tilemap.Set`, and other low-level
-helpers remain target-intrinsic compatibility paths, not portable API.
+`Palette.Set`, which writes a raw palette entry, and the hardware intrinsics are
+escape hatches, not portable API.
 
 In a scene with a tileset, `Tilemap.Set` and `Tilemap.Fill` take the number of a
 tile of the scene's tilesets (#2368). Each scene loads the tiles the program's
@@ -884,14 +884,22 @@ frame can lose up to 7 more of the 8 lines the overscan crops at the top. A
 program that places sprite tiles as background (ADR 0012) keeps every frame cut
 from its first row, with every cell of its base layer, empty ones included.
 
-The pieces a frame lists are code of a draw whose frame is chosen at run time, so
-the art decides whether each frame lists its own (`ListsEachFrame`): when that
-takes fewer hardware sprites in the frame that needs most, as it does when frames
-start at different rows. Otherwise all the frames share one list, the cells that
-hold a pixel in any of them. A draw of a constant frame writes the pieces of that
-frame alone in both cases. The build warns about a sprite whose draws take 16 KiB
-or more of such code, which grows with its frames, its pieces and the draws in the
-program.
+Frames have separate lists when that reduces the maximum number of hardware
+sprites needed for a single frame, as when frames start at different rows. Otherwise all frames
+share one list of the cells that hold a pixel in any frame. A constant draw
+writes only the pieces of its frame in either case.
+
+For separate lists, a run-time draw walks just the selected list. Draws of the
+same asset share fixed PRG tables under `nes_sprite_tile_tables`. Each addressable
+frame takes four index bytes (address, count and starting row) and four bytes
+per piece (two offsets, tile and attributes), before sharing identical tables.
+Another draw adds setup and loop code, independent of the number of frames.
+CPU work grows with the number of pieces in the selected frame and the slots
+reserved for the draw. A draw can skip the scanline-zero search when its top
+bound is already below the first line. When both axes fit in the playfield,
+one bounds check for the draw also saves the clipping checks on each piece.
+Poll input before drawing if the pad needs sampling at a consistent point in
+the frame (see `samples/platformer-landing`).
 
 Each metasprite piece carries its placed CHR tile index and piece-level flip
 bits, which sprite draws XOR with any draw-level `flipX`/`flipY` into OAM
@@ -1018,7 +1026,7 @@ Emberwick-sized 16x16 box over clear tiles costs about 1,463 cycles
 kind about 3,700. Generic `Scene.TileFlagsAt(...)` is not supported on NES.
 Gameplay response remains source policy.
 
-`Scene.Cover()` (see the [Portable2D reference](Portable2DSdk.md#covering-the-scene))
+`Scene.Cover()` (see the [Portable2D reference](Portable2DText.md#covering-the-scene))
 works on the NES over every kind of scene (#3747, #3974). The NES has no
 spare background, and a scene the camera streams fills the name tables' ring,
 so the page takes the first name table and the scene is written again when it
@@ -1255,7 +1263,7 @@ band comes back a column at a time:
   whole spare page's publication (whose uncover writes the scene whole) drop a
   band still being written.
 
-`Scene.Collect` (see the [Portable2D reference](Portable2DSdk.md#collectibles))
+`Scene.Collect` (see the [Portable2D reference](Portable2DScenes.md#collectibles))
 keeps its state in three of Portable2D's [library RAM blocks](#library-ram-blocks),
 136 bytes in all. These are `collectibles`, 32 bytes of bits,
 `tile_change_scratch`, 27 bytes, and `redraw_queue`, a queue of 5 name-table writes (4 tiles and a changed cell's
@@ -1340,7 +1348,7 @@ four-screen name tables' height, whether or not the camera also scrolls
 sideways, also in a program that activates scenes the camera streams (#3328). A scene that repeats vertically
 fails with a diagnostic. The capacity report shows the bits as its `collectibles` resource.
 
-`Scene.SetTile` (see the [Portable2D reference](Portable2DSdk.md#changing-tiles))
+`Scene.SetTile` (see the [Portable2D reference](Portable2DScenes.md#changing-tiles))
 keeps its 25 changes and their count, in order of row, then column (#4125),
 and four bytes of scratch in the 80 bytes of
 Portable2D's `tile_changes` block, beside `Scene.Collect`'s three, which a
@@ -1380,7 +1388,7 @@ limit (60 rows, the four-screen name tables' height; #1520, #2289). The
 capacity report's `tile-changes` resource counts the tiles the program names.
 
 A scene declared with `Scene.RepeatVertically()` (see the
-[Portable2D reference](Portable2DSdk.md#repeating-scenes)) uses the
+[Portable2D reference](Portable2DScenes.md#repeating-scenes)) uses the
 four-screen surface `Scene.Map` already fills with the scene's rows in turn: its
 height must divide the 60 rows (1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30 or 60), so
 the surface holds whole copies and no row ever streams. The camera's tile row
@@ -1392,7 +1400,7 @@ that does not divide 60, a scene wider than 64 columns, or than 32 when the
 camera never moves vertically (whose columns would stream), a packed `Scene.Load` scene or an activated one fails with a
 diagnostic.
 
-`Scene.Strip` (see the [Portable2D reference](Portable2DSdk.md#scene-strips))
+`Scene.Strip` (see the [Portable2D reference](Portable2DScenes.md#scene-strips))
 composes a scene 32 columns wide, the screen's width, from its image and lowers
 it like a `Scene.Load` map that repeats vertically, so its height must divide
 the 60 four-screen rows. The mirrored end border becomes CHR tiles of its own,
@@ -1472,7 +1480,7 @@ audio/gameplay. See `SceneActivation.md`, "NES Runtime Adapter".
 
 ## HUD
 
-A program's HUD (`Hud.Print`, see `docs/Portable2DSdk.md`) is the screen's
+A program's HUD (`Hud.Print`, see `docs/Portable2DText.md`) is the screen's
 last rows above row 29, 8 lines each: a HUD of N rows covers rows 29 − N to 28
 (#3477). Row 29, lines 232 to 239, falls in the bottom overscan that many
 televisions and emulators crop, where a coin count printed there was lost; the
@@ -1543,7 +1551,7 @@ columns and rows never reach them.
 
 Under a split, every scene's background palette 0 keeps the colors of the
 fonts the HUD prints, before the scene's own art (#3478, see the text section
-of `docs/Portable2DSdk.md`), and the build names the shades the scene merged
+of `docs/Portable2DText.md`), and the build names the shades the scene merged
 for them. The HUD's cells, whatever the camera, go through the tilemap queue at the
 frame boundaries, as a run-time `Text.Print`'s do. A scene activation writes
 the scene's name-table image but the HUD's rows, which keep what they show, so

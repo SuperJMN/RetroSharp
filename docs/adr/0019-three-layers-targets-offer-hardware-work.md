@@ -90,7 +90,7 @@ writes one entry in the target's own palette at setup.
 A target's surface to a library is a list of hardware work, each entry named
 as what the machine does, never as a library concept. The entries are ADR
 0016 D4's primitives, made the target's public surface. The source-facing
-catalog has 17 entries. Portable2D implements its input handling over
+catalog is `TargetIntrinsicCatalog`. Portable2D implements its input handling over
 `pad_read`. A target also offers a
 RAM-block reservation allocator (`IZ80FamilyRamAllocator` on Z80-family
 targets, #4863; `INesRamAllocator` on the NES, #4884) so a library carves the

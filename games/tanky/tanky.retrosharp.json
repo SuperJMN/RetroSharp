@@ -1,0 +1,18 @@
+{
+  "targets": ["gb", "nes", "sms", "gg", "md"],
+  "outputs": {
+    "gb": "bin/tanky.gb",
+    "nes": "bin/tanky.nes",
+    "sms": "bin/tanky.sms",
+    "gg": "bin/tanky.gg",
+    "md": "bin/tanky.gen"
+  },
+  "libraries": ["RetroSharp.Portable2D"],
+  "sources": [
+    "src/assets.rcs",
+    "src/terrain.rcs",
+    "src/tank.rcs",
+    "src/toys.rcs",
+    "src/main.rcs"
+  ]
+}

@@ -10,7 +10,7 @@ Build the Game Boy ROM:
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target gb --out tall.gb tall.rcs
 ```
 
-Build the Master System ROM (tracked as `tall.sms`, with its `.sms.json` functional scenario). The Master System shows 24 rows instead of the Game Boy's 18, so `MaxCameraY()` stops the camera at Y=128 there instead of 176:
+Build the Master System ROM (its functional scenario is `validation/scenarios/tiled-tall.sms.json`). The Master System shows 24 rows instead of the Game Boy's 18, so `MaxCameraY()` stops the camera at Y=128 there instead of 176:
 
 ```bash
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target sms --out tall.sms tall.rcs

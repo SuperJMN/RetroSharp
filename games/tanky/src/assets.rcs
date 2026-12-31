@@ -1,0 +1,26 @@
+SpriteAsset TankArt = Sprite.Asset("assets/sprites/tanky.aseprite");
+SpriteAsset CannonArt = Sprite.Asset("assets/sprites/cannon.aseprite");
+// In the order of ShotKind.
+SpriteAsset ShotArt = Sprite.Asset("assets/sprites/shot.aseprite");
+// The mouse in frames 0 to 3, the drone in 4 to 6, the hopper in 7 to 9 and the cork gun in 10 to 12.
+SpriteAsset ToyArt = Sprite.Asset("assets/sprites/toys.aseprite");
+AnimationClip Propeller = Animation.Clip(ToyArt, "propeller");
+SpriteAsset FlagArt = Sprite.Asset("assets/sprites/flag.aseprite");
+AnimationClip Wave = Animation.Clip(FlagArt, "wave");
+SpriteAsset BoomArt = Sprite.Asset("assets/sprites/explosion.aseprite");
+SpriteAsset BatteryArt = Sprite.Asset("assets/sprites/battery.aseprite");
+
+SfxAsset JumpSfx = Sfx.Asset("assets/sfx/jump.vgm");
+SfxAsset ShootSfx = Sfx.Asset("assets/sfx/shoot.vgm");
+SfxAsset BoomSfx = Sfx.Asset("assets/sfx/boom.vgm");
+SfxAsset HurtSfx = Sfx.Asset("assets/sfx/hurt.vgm");
+SfxAsset BoingSfx = Sfx.Asset("assets/sfx/boing.vgm");
+SfxAsset DoorSfx = Sfx.Asset("assets/sfx/door.vgm");
+MusicAsset HillsTheme = Music.Asset("assets/music/hills.vgz");
+MusicAsset CaveTheme = Music.Asset("assets/music/cave.vgz");
+MusicAsset ClearTheme = Music.Asset("assets/music/clear.vgz");
+
+FontAsset Ui = Font.Asset("assets/fonts/font.png", "ACEGJLMPRSTU!");
+
+SceneAsset Stage1 = Scene.Load("assets/maps/stage1.tmx");
+SceneAsset Cave1 = Scene.Load("assets/maps/cave1.tmx");
