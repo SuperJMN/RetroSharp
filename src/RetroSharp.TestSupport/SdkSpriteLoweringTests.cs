@@ -1,6 +1,7 @@
 namespace RetroSharp.TestSupport;
 
 using RetroSharp.Core;
+using RetroSharp.Sdk.Portable2D;
 using RetroSharp.TestFixtures;
 using Xunit;
 
@@ -1649,7 +1650,44 @@ public abstract class SdkSpriteLoweringTests
         SpriteVariantsScenario.AssertReported(Target.Build(SpriteVariantsScenario.ReportSource, directory).ReportSections, tiles: Target.Id == "gb" ? 2 : 1);
         Assert.DoesNotContain(
             Target.Build("import RetroSharp.Portable2D; SpriteAsset Knight = Sprite.Asset(\"knight.aseprite\"); void Main() { Video.Init(); Sprite.Draw(Knight, 40, 40, 1); }", directory).ReportSections,
-            section => section.Name == "spriteVariants");
+            section => section.Name is "spriteVariants" or "spriteForms");
+    }
+
+    [Fact]
+    public void The_report_says_that_a_character_with_parts_is_drawn_whole_why_and_what_it_takes()
+    {
+        var directory = Directory.CreateTempSubdirectory("retrosharp-forms").FullName;
+        // A hat of two colors, eight columns in a box of twelve, two sprites tall but on Game Boy.
+        new TestAseprite(12, 16).Layer("hat", type: 1).Layer("red", type: 1, level: 1).Layer("drawing", level: 2).Layer("blue", layerFlags: 0, type: 1, level: 1).Layer("drawing", level: 2)
+            .Frame(100, TestAseprite.Cel.Of(2, 0, 0, [.. Enumerable.Repeat("11111112", 16)]), TestAseprite.Cel.Of(4, 0, 0, [.. Enumerable.Repeat("11122222", 16)]))
+            .Write(directory, "cap.aseprite");
+
+        var sections = Target.Build(
+            """
+            import RetroSharp.Portable2D;
+            SpriteAsset Cap = Sprite.Asset("cap.aseprite");
+            void Main() {
+                Video.Init();
+                bool on = false;
+                while (true) {
+                    on = !on;
+                    Sprite.Draw(Cap, 40, 40, on ? Sprite.Variant(Cap, "hat/blue", 0) : 0, on);
+                    Video.WaitVBlank();
+                }
+            }
+            """, directory).ReportSections;
+
+        var cap = Assert.Single((BuildReportSpriteForm[])sections.Single(section => section.Name == "spriteForms").Content);
+        Assert.Equal("Cap", cap.Name);
+        Assert.Contains("draws every character whole; in parts is not available there", cap.DecidedBy);
+        Assert.Null(cap.Other);
+        // A Game Boy sprite takes two tiles. A Master System stores each hat mirrored too, whose columns fall in two sprites.
+        Assert.Equal(Target.Id switch
+        {
+            "gb" => new BuildReportSpriteFormCost("whole", 4, null, 1, 1, 8),
+            "nes" => new BuildReportSpriteFormCost("whole", 2, null, 2, 1, 8),
+            _ => new BuildReportSpriteFormCost("whole", 6, null, 4, 2, 16),
+        }, cap.Chosen);
     }
 
     protected static string[] Lowered(string[] rows) => [new string('0', rows[0].Length), .. rows[..^1]];

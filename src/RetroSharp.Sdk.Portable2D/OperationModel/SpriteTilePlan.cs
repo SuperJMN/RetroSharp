@@ -723,13 +723,10 @@ public sealed class SpriteTilePlan
             var keptResidentBy = asset.Residency == SpriteResidency.Resident && asset.KeptResidentBy is { Count: > 0 } reasons
                 ? reasons.Select(reason => reason.Format()).ToArray()
                 : null;
-            var tileCount = asset.Residency == SpriteResidency.Paged && pagedAssetsBySymbol.TryGetValue(asset.Symbol, out var paged)
-                ? paged.StoredTileCount
-                : CountAssetUniqueTiles(asset);
             return new BuildReportSpriteAsset(
                 asset.Name,
                 ResidencyLabel(asset.Residency),
-                tileCount,
+                StoredTiles(asset),
                 scenes,
                 keptResidentBy);
         }).ToArray();
@@ -776,11 +773,25 @@ public sealed class SpriteTilePlan
             reportScenes);
     }
 
-    /// <summary>The build report's <c>spriteVariants</c> section, if any: the tiles this plan stores for each sprite's variants.</summary>
-    public IEnumerable<BuildReportSection> VariantReport()
+    /// <summary>
+    /// The build report's sections of the characters with parts, if any, on a target that draws them all whole:
+    /// <c>spriteForms</c>, with <paramref name="whole"/> as what decided it and the hardware sprites, <paramref name="height"/>
+    /// rows high, that <paramref name="framesOf"/> gives for a symbol, and <c>spriteVariants</c>, with the tiles this plan
+    /// stores for each variant.
+    /// </summary>
+    public IEnumerable<BuildReportSection> CharacterReport(string whole, int height, Func<string, IEnumerable<SdkSpriteBudgetFrame>> framesOf)
     {
-        return BuildReportSpriteVariants.Section(inputs.Where(input => input is { Sheet.Variants.Count: > 0, FrameSlices: not null })
-            .Select(input => BuildReportSpriteVariants.Of(input.Sheet!, frame => TilesOf(input, frame))));
+        var forms = inputs.Where(input => input.Sheet?.Parts is not null).Select(input => new SpriteFormChoice(input.Name, new SpriteFormCost(
+            SpriteForm.Whole,
+            StoredTiles(assetsBySymbol[input.Symbol]),
+            RomBytes: null,
+            [.. framesOf(input.Symbol).Select(frame => frame.Pieces.Select(piece => new SpriteFormPiece(piece.YOffset, 8, height)).ToArray())]), Other: null, whole)).ToArray();
+        return
+        [
+            .. SpriteFormPlan.Report(forms),
+            .. BuildReportSpriteVariants.Section(inputs.Where(input => input is { Sheet.Variants.Count: > 0, FrameSlices: not null })
+                .Select(input => BuildReportSpriteVariants.Of(input.Sheet!, frame => TilesOf(input, frame)))),
+        ];
 
         // Those of the frame in each orientation the asset stores. A bank and a double buffer number the tiles of each on their own.
         IEnumerable<(int Store, int Tile)> TilesOf(SpriteTileAssetInput input, int frame)
@@ -2038,6 +2049,9 @@ public sealed class SpriteTilePlan
 
         return packed;
     }
+
+    private int StoredTiles(PlannedSpriteTileAsset asset) =>
+        pagedAssetsBySymbol.TryGetValue(asset.Symbol, out var paged) ? paged.StoredTileCount : CountAssetUniqueTiles(asset);
 
     private static int CountAssetUniqueTiles(PlannedSpriteTileAsset asset) =>
         asset.Tiles.Select(tile => tile.TileIndex).Distinct().Count();

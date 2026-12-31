@@ -320,6 +320,12 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
             });
     }
 
+    /// <summary>The build report's sections of the characters with parts (<see cref="SpriteTilePlan.CharacterReport"/>).</summary>
+    internal IEnumerable<BuildReportSection> CharacterReport() => tilePlan.CharacterReport(
+        "Game Boy draws every character whole; in parts is not available there, as the sprite further left shows in front, whatever part it is of",
+        height: 16,
+        BudgetFrames);
+
     private SpriteTileTarget TileTarget(int firstTile, int? maxSplitPeakTiles = null) => new(
         Name: "Game Boy",
         TileBytes: GameBoyObjectPatternWindow.TileBytes,

@@ -155,7 +155,7 @@ public sealed partial class Portable2DNesExtension : NesMachineExtension, IPorta
             patterns.Report(
                 background.SpritePalettes,
                 map => background.MapOpaqueSpriteEntries.TryGetValue(map, out var count) ? count : null));
-        return sections.Concat(patterns.TilePlan.VariantReport());
+        return sections.Concat(patterns.CharacterReport());
     }
 
     public override NesBackgroundImage? CreateBackgroundImage(NesBackgroundSetup setup)

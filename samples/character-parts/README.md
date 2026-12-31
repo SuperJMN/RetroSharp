@@ -28,7 +28,8 @@ there are no eyes to close, so the walk up plays alone.
 
 To see it change, draw another eye in a frame of `blink-down`, save and build
 again: it shows in every step. The build report (`--build-report-out`) says in
-`spriteVariants` what the large shield adds. From the root of the repository, `retrosharp-art`
+`spriteVariants` what the large shield adds, and in `spriteForms` whether the console
+draws Pim whole or in parts, and why. From the root of the repository, `retrosharp-art`
 lists the parts each tag moves:
 
 ```bash
