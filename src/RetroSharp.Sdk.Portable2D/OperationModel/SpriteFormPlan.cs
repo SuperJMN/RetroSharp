@@ -65,7 +65,7 @@ public sealed record SpriteFormChoice(string Name, SpriteFormCost Chosen, Sprite
 }
 
 /// <summary>
-/// The choice of each character's form, one rule for every target: the form the target starts from when it fits the
+/// The choice of each character's form, one rule for every target that has both: the form the target starts from when it fits the
 /// target's limits, the other one when it does not, and an error with what both take when neither fits. The target
 /// measures what each form takes and what the program's draws take with the forms it is asked about; it chooses nothing.
 /// </summary>

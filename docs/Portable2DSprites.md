@@ -363,8 +363,8 @@ changes the shield in the middle of a step, on the five targets.
 ### What a character costs
 
 The build report's `spriteForms` section lists each character that
-`Animation.Over` or `Sprite.Variant` names, on every console: its form, `whole` or
-`in parts`, in `chosen`, and why in `decidedBy`. With the form come the tiles
+`Animation.Over` or `Sprite.Variant` names and the game draws, on every console: its
+form, `whole` or `in parts`, in `chosen`, and why in `decidedBy`. With the form come the tiles
 stored, the most hardware sprites a frame takes and puts on a line, and the sprite
 pixels on a line. On Mega Drive, the only console with both forms, `romBytes` adds
 the bytes of ROM with the tables, and `other` tells the same of the form not chosen.
