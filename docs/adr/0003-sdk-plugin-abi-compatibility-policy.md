@@ -33,7 +33,7 @@ Issue #907 mandates establishing an explicit binary surface inventory and select
 
 ### 1. Explicit Binary Surface Inventory of `RetroSharp.Sdk.Plugin.Abstractions`
 
-The binary contract exposed by `RetroSharp.Sdk.Plugin.Abstractions` consists of exactly 107 public exported types under namespace `RetroSharp.Sdk.Plugin`.
+The binary contract exposed by `RetroSharp.Sdk.Plugin.Abstractions` consisted, when this ADR was accepted, of 107 public exported types under namespace `RetroSharp.Sdk.Plugin`.
 
 #### A. Deterministic Command to Regenerate the Inventory
 
@@ -226,7 +226,7 @@ dotnet run "$TMP_DIR/Program.cs" -- src/RetroSharp.Sdk.Plugin.Abstractions/bin/R
 rm -rf "$TMP_DIR"
 ```
 
-The command writes the full regenerated binary-surface inventory to standard output; the total is currently 107 exported types.
+The command writes the full regenerated binary-surface inventory to standard output.
 
 #### B. Explicit Rules of Change
 
@@ -242,7 +242,7 @@ The command writes the full regenerated binary-surface inventory to standard out
   `RetroSharp.Sdk.CompilerModel`, `RetroSharp.GameBoy`, or `RetroSharp.NES` that
   do not modify `RetroSharp.Sdk.Plugin.Abstractions` do **not** increment
   `ContractVersion`.
-- **Experimental Status in V1**: The entire surface (107 types) remains
+- **Experimental Status in V1**: The entire surface remains
   **experimental**. In V1, RetroSharp does not guarantee binary compatibility
   across minor or patch versions of `ContractVersion`. Loose SemVer matching is
   rejected. Exact contract version match is enforced.

@@ -35,7 +35,7 @@ hardware work and extension services. Portable2D owns its source, plugin,
 compile-time analysis and per-machine extensions. The bundle chooses the
 implementations. A source-only library can use the named hardware calls
 without importing Portable2D or loading its plugin, as [Tiny.Board](../samples/hardware-board/README.md)
-does on all four profiles.
+does on all five targets.
 
 ## Extension Points
 
@@ -607,7 +607,7 @@ query/draw descriptors and their requirement effects. CompilerModel continues
 to own generic lexical handles, erasure and ordered static setup, but has no
 `SpriteAssetDeclaration`, built-in `sprite_asset` factory, or Sprite-specific
 binding/interpretation switch. On every target, Portable2D's lowering for it
-(`RetroSharp.Sdk.Portable2D.GameBoy`, `.MasterSystem` and `.NES`) lowers the
+(`RetroSharp.Sdk.Portable2D.GameBoy`, `.MasterSystem`, `.NES` and `.MegaDrive`) lowers the
 sprite draw, `Sprite.Width` and animation clips over the target's memory and
 code builder. The targets retain all VRAM/CHR, OAM, DMA, rebasing and
 resource-before-world policy. This does not establish a
@@ -641,14 +641,14 @@ document: it is the asset's API, which author code calls, written from the
 asset's bytes before any bind, while a generated document is written from the
 program view after the first bind and author code never names what it declares.
 Making it one would either let author code name generated declarations or end
-what an importer is for. Both backends already
-emit these tables in ordinal name order and lower each call to a bounded direct
+what an importer is for. Every backend
+emits these tables in ordinal name order and lowers each call to a bounded direct
 ROM lookup; the plugin never sees their addresses or placement.
 
 PushBox was the acceptance scaffold for this mechanism and is no longer a
 plugin. Its project-owned immutable data declares the 28 byte columns used by
 the game from its readable level source. No Sokoban concept is part of the plugin
-contract, language, Portable2D, frontend semantics, or either target.
+contract, language, Portable2D, frontend semantics, or any target.
 
 ## Project Immutable Data
 
@@ -902,24 +902,15 @@ dotnet publish src/RetroSharp.Cli/RetroSharp.Cli.csproj -p:RetroSharpCompilerOnl
 ### Artifact Inventory
 
 The documented commands produce a framework-dependent `net10.0` artifact without
-an explicit runtime identifier. Both the Debug build and Release publish contain
-exactly 39 files at their root, with default portable debug symbols:
+an explicit runtime identifier. Both the Debug build and Release publish contain,
+with default portable debug symbols:
 
-- Host and compiler assemblies: `RetroSharp.Cli.dll`, `RetroSharp.Core.dll`,
-  `RetroSharp.Parser.dll`, `RetroSharp.Language.Frontend.dll`,
-  `RetroSharp.Sdk.Plugin.Abstractions.dll`, `RetroSharp.Sdk.CompilerModel.dll`,
-  `RetroSharp.Sdk.Frontend.dll`, `RetroSharp.Sdk.Portable2D.dll`, `RetroSharp.Z80Family.dll`, `RetroSharp.GameBoy.dll`,
-  `RetroSharp.MasterSystem.dll`,
-  `RetroSharp.NES.dll`, `RetroSharp.LanguageServer.dll`.
-- Third-party runtime dependencies: `Antlr4.Runtime.Standard.dll`,
-  `CSharpFunctionalExtensions.dll`, `DynamicData.dll`, `Microsoft.Bcl.HashCode.dll`,
-  `Microsoft.Reactive.Testing.dll`, `MoreLinq.dll`, `NodaTime.dll`,
-  `Optional.dll`, `ReactiveUI.dll`, `Serilog.dll`, `Splat.dll`, `System.Reactive.dll`,
-  `System.IO.Abstractions.dll`, `Zafiro.Core.dll`.
-- Host configuration: `RetroSharp.Cli.runtimeconfig.json`, `RetroSharp.Cli.deps.json`,
-  executable apphost `RetroSharp.Cli` (`RetroSharp.Cli.exe` on Windows).
-- Debug symbols: one matching `.pdb` for each of the nine host/compiler assemblies
-  above, in both configurations. Third-party dependency PDBs are not included.
+- the host and compiler assemblies, those of the projects the CLI references in
+  this mode, each with its `.pdb`;
+- their third-party runtime dependencies, without `.pdb` files;
+- the host configuration: `RetroSharp.Cli.runtimeconfig.json`,
+  `RetroSharp.Cli.deps.json` and the executable apphost `RetroSharp.Cli`
+  (`RetroSharp.Cli.exe` on Windows).
 
 `RequireCompilerOnlyArtifactInventory` compares the complete relative-path set and
 rejects missing files, extra content, assemblies duplicated in subdirectories, and
@@ -1067,7 +1058,7 @@ transformations are gone (ADR 0014, decision 9): the descriptor no longer has
 source, and their Tiled spawns are a document Portable2D's game analyzer
 generates (`Portable2DSpawns`). Actors do not become target intrinsics: the
 document holds fixed arrays, direct branches and inline helpers with no heap,
-virtual dispatch or actor-specific backend ABI. GB/NES/SMS retain physical
+virtual dispatch or actor-specific backend ABI. The targets retain physical
 geometry, storage limits, banking, scheduling and OAM safety.
 
 ## Non-goals

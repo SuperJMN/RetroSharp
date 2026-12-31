@@ -54,10 +54,10 @@ order as `WorldAssetDeclaration` values backed by their existing
 `SdkResourceHandle`. It also collects `BeginActivate` and `AdvanceActivation`
 into its own `SdkWorldActivationProgram`.
 
-Portable2D declares the eight scene-activation operations on its plugin
+Portable2D declares the scene-activation operations on its plugin
 (`RetroSharp.Portable2D.WorldBeginActivate`, `WorldAdvanceActivation`,
-`WorldIsActive`, `WorldIsActivating`, `WorldHold`, `WorldShow`, `WorldPlace`,
-and `WorldDisplayFrames`) rather than in the target intrinsic catalogs:
+`WorldIsActive`, `WorldIsActivating`, `WorldPrepared`, `WorldCommit`,
+`WorldHold`, `WorldShow`, `WorldPlace` and `WorldDisplayFrames`) rather than in the target intrinsic catalogs:
 `WorldBeginActivate`, `WorldAdvanceActivation`, and the compiler-internal
 `WorldIsActive` query that guards the Tiled spawn calls of `ActorSlots` pools,
 plus four that only the follow camera calls (#1507): `WorldHold`, at
@@ -92,8 +92,9 @@ without a runtime adapter fails multiple typed scenes or activation operations
 with an explicit missing-adapter diagnostic before target scene materialization
 or emission.
 
-Game Boy and NES mark all three operations `Supported`; the shared tracer alone
-still does not count as target runtime support.
+All five targets lower these operations, except `WorldPrepared` and
+`WorldCommit`, which only NES needs and lowers: it publishes a finished transfer
+at the next NMI.
 
 ## Actor Ownership
 

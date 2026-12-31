@@ -314,8 +314,8 @@ the map references the tileset and where the tileset names its image, and an
 error in a platform's variant of a declared file leads to the same declaration.
 An error in a file a music envelope (`.music.json`) names also notes the
 envelope ("the file is named here"). A resource a plugin reads while the
-source is prepared (a Tiled map read by actor spawns, say) is placed in its file
-but does not carry the declaration note yet; #2584 adds it. The JSON report has
+source is prepared (a Tiled map read by actor spawns, say) carries the same
+note. The JSON report has
 one entry per target:
 
 ```json

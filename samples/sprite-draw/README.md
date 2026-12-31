@@ -21,6 +21,6 @@ runtime frame index, and two still ones, one per frame.
 Each target turns the file into its own tiles and sprite palette and draws the
 metasprites through its own sprite table. The functional scenarios
 `validation/scenarios/sprite-draw.{gb,nes,sms}.json` walk the face with the same
-input timeline and expect the same position on every target.
+input timeline and expect the same position on those three targets.
 
 ![Three faces while walking right on Mega Drive](mega-drive.png)

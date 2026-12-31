@@ -205,13 +205,12 @@ status, and calibration revision; they must not assert private C# symbol names.
 
 ## 6. Diagnostic and report policy
 
-GCP-3.1 implements this policy in the shared `SdkCpuWorkReport` model and
-attaches it to Game Boy and NES build reports. The current target compilers do
-not yet have a complete bounded descriptor whose finite range crosses or
-exceeds the frame window, so current production samples compile with status
-`incomplete` rather than warning or erroring. There is still no public
-RetroSharp source syntax for cycle counts and no public CLI cycle flag; the
-report is compiler/tooling metadata.
+The shared `SdkCpuWorkReport` model classifies the estimate, attached to Game
+Boy and NES build reports. The report only records a status: the compiler emits
+no CPU-work warning or error. Current production samples have status
+`incomplete`, since no target has a complete bounded descriptor of its work.
+There is no public RetroSharp source syntax for cycle counts and no public CLI
+cycle flag; the report is compiler/tooling metadata.
 
 Let `window` be the capacity of the projection being classified and let `known-lower` and
 `known-upper` be the composed numeric subtotal of calibrated coverage. An
@@ -219,19 +218,15 @@ unknown remainder is excluded, but an accepted numeric subcomponent of an
 incomplete parent is projected exactly once into that known subtotal. Thus the
 known range is not a bound for the whole tick whenever `unknown[]` is non-empty:
 
-| Condition | Compilation/report behavior | Report status |
+| Condition | Meaning | Report status |
 | --- | --- | --- |
-| `known-lower > window` | Error `GCP1001`: the compiler-known work cannot fit even on its cheapest accepted path. | `exceeds` |
-| `known-lower <= window < known-upper` | Warning `GCP1002`: at least one accepted compiler-known path can exceed the frame. | `crosses` |
-| `known-upper <= window`, no unknowns | No CPU-work diagnostic. | `fits` |
-| `known-upper <= window`, unknowns present | No default warning; the explicit report names incomplete coverage and must not claim cadence. | `incomplete` |
+| `known-lower > window` | The compiler-known work cannot fit even on its cheapest accepted path. | `exceeds` |
+| `known-lower <= window < known-upper` | At least one accepted compiler-known path can exceed the frame. | `crosses` |
+| `known-upper <= window`, no unknowns | Every accepted compiler-known path fits. | `fits` |
+| `known-upper <= window`, unknowns present | The report names incomplete coverage and must not claim cadence. | `incomplete` |
 
-The error uses only a lower-bound proof, avoiding rejection from an overly
-conservative upper bound. The warning exposes a possible generated-work miss
-without pretending it is inevitable. Unknown user work alone does not warn on
-every ordinary program, but every requested report states that the numeric
-headroom is not a whole-program guarantee. A current observed cadence failure
-remains authoritative even when a static report says `fits`.
+The numeric headroom is not a whole-program guarantee. A current observed cadence
+failure remains authoritative even when a static report says `fits`.
 
 The deterministic report schema is:
 
@@ -253,15 +248,10 @@ windows[]      { id, capacity, known-lower, known-upper, status,
 An `unknown[]` entry may reference a contributor that still has a numeric
 lower bound; it records the absent upper coverage and is not a second charge.
 
-Diagnostic text must name target, selected profile, native unit, window,
-known range, and the contributors that make the range cross/exceed it. The
-report is tooling/compiler metadata only; there is no public RetroSharp source
-syntax for cycles.
-
 `frame-window`, the top-level known range/status, contributors, and unknowns
 remain the stable whole-frame compatibility view. `windows[]` is additive and
-ordered by the selected target plan. `GCP1001` and `GCP1002` apply independently
-to every accepted window using the same lower-bound and crossing rules; an
+ordered by the selected target plan. The same status rules apply independently
+to every accepted window; an
 unknown window remains `incomplete` and never claims physical headroom.
 
 The initial GCP-3.1 report uses that schema directly. Game Boy reports
@@ -293,7 +283,7 @@ descriptors; GCP-3.1 starts their executable projection in the report model.
 | --- | --- |
 | `GameBoyTestCpu.DmgCyclesPerFrame` | Exact 70,224 T-cycle frame window. |
 | `GameBoyTestCpu` OAM DMA model and `ActorProjectileFunctionalAcceptanceTests` | The model timestamps a 640 T-cycle physical DMA interval from the `$FF46` write. It does not include pre-write `CALL`/page setup or post-transfer return, and it does not independently price the HRAM wait instructions that execute during that interval. |
-| `GameBoyWorldPackReaderTests` complete-stage collision gate | Cold lookup <= 70,224; resident <= 2,300; repeated cell <= 300; memo hit <= 900 T-cycles for that emitted profile. |
+| `GameBoyWorldPackReaderTests` complete-stage collision gate | Each of its four lookups (first, adjacent, repeated and revisited cell) takes at most 600 T-cycles. |
 | `NesTestCpu` frame model | NTSC physical observations average about 29,780.5 CPU cycles; v1 uses the conservative 29,780 whole-cycle floor. |
 | `NesTestCpu` OAM DMA model | The physical mapper-0 DMA transfer costs 513 cycles in the model and 513..514 on hardware; the emitted immediate load and `$4014` store wrapper are not included. |
 | NES packed-world benchmarks in `FrozenBenchmarkTests` | The pack reader's lookups and the packed camera's column preparation and commit fit the frame budgets of the frozen benchmarks that stream large scenes; no per-routine cycle gate is kept. |
@@ -348,7 +338,7 @@ descriptor enters the GCP-3.1 report as `runtime.uncalibrated-state` or the
 matching stable generated/user unknown, keeping status `incomplete`. Adding
 the emitted-code timing seams and populating complete target ranges remains
 future calibration work. It does not change the accepted unit, range algebra,
-stable ids, composition rules, or `GCP1001`/`GCP1002` thresholds.
+stable ids, composition rules, or status thresholds.
 
 ## 9. GCP-0.1 pre-optimization fixture classification
 
@@ -454,8 +444,8 @@ not compiler-owned: it is decided by the user statement around it, by its
 branches and by the trip count of any user loop that contains it. The loops
 therefore fit this contract per execution and not per tick:
 
-- Every build report, on every target, lists them in a `runtimeArithmetic`
-  section beside `cpuWork`: `unit`, `count`, `worstCaseTotal`, and
+- The Game Boy, NES, Master System and Game Gear build reports list them in a
+  `runtimeArithmetic` section: `unit`, `count`, `worstCaseTotal`, and
   `functions[] { function, count, worstCaseTotal, operations[] { operation,
   operator, count, worstCase, worstCaseTotal } }`, ordered by function name,
   then operation, then operator. A loop belongs to the innermost authored
@@ -469,7 +459,7 @@ therefore fit this contract per execution and not per tick:
   `multiply-16`, `divide-16`, `signed-divide-16`, `shift-8`, and `shift-16`;
   `/` and `%` share a division id and the operator tells them apart. They are
   not section 5 contributor ids and never enter `contributors[]`,
-  `known-lower`, `known-upper`, a window, a status, or `GCP1001`/`GCP1002`.
+  `known-lower`, `known-upper`, a window or a status.
   A total prices each emitted loop once; it is not a per-frame figure.
 - `worstCase` is in the target's native unit (Game Boy T-cycles, NES CPU
   cycles, Master System and Game Gear T-states) and comes from a target-owned

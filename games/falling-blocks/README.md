@@ -36,7 +36,7 @@ lines show with `Text.Print`: the label is drawn with the screen, and the count,
 `$"{game.lineCount}"`, a `u16` in five cells, is printed again when a line
 clears and on restart, and shows at the next frame boundary. Game over prints
 GAME OVER over the board with a run-time `Text.Print`, two lines of four cells,
-which one frame writes on both targets; the restart's redraw of the board
+which one frame writes on every target; the restart's redraw of the board
 clears it. The font `assets/fonts/font.png` holds only the glyphs these texts use:
 `samples/text-print`'s letters and digits drawn in their style.
 

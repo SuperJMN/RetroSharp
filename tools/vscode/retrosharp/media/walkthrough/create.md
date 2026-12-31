@@ -4,7 +4,7 @@ Pick a template, a name and a folder, and the CLI writes a complete project ther
 
 | Template | What it starts with |
 | --- | --- |
-| `minimal` | One sprite that Left and Right move. |
+| `minimal` | One sprite that the D-pad moves over a one-screen scene. |
 | `basic` | A scrolling world with jumping, landing, music and a jump sound. |
 | `platformer` | Variable jump, animation, enemies and editable platform rules. |
 
