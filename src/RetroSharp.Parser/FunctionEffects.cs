@@ -68,10 +68,10 @@ public sealed class FunctionEffects
     public IReadOnlyList<CallTarget> TargetsOf(Syntax call) => calls(call, _ => null);
 
     /// <summary>
-    /// Whether evaluating the node writes nothing its caller can see, neither storage nor the target's state, so it may
-    /// be evaluated earlier, later or not at all without changing the result.
+    /// Whether evaluating the node writes nothing its caller can see and has no missing call to diagnose,
+    /// so it may be evaluated earlier, later or not at all without changing the result.
     /// </summary>
-    public bool WritesNothing(ISyntax node) => !AccessOf(node).WritesAnything;
+    public bool WritesNothing(ISyntax node) => AccessOf(node) is { WritesAnything: false, MissingVariant: false };
 
     public bool IsPure(FunctionSyntax function)
     {
@@ -362,7 +362,14 @@ public sealed class FunctionEffects
                 Visit(argument);
             }
 
-            if (targets.Count == 0)
+            // Its arguments still run through the walk. There is no callee to attribute writes
+            // to, but discarding a live call would also discard the target's diagnostic.
+            if (node.MissingVariant is not null)
+            {
+                access.Calls = true;
+                access.MissingVariant = true;
+            }
+            else if (targets.Count == 0)
             {
                 Unknown(node, node.Parameters);
             }
@@ -716,6 +723,8 @@ public sealed class Access(bool paths = false)
     /// <summary>Whether the walked code itself calls, so that some of what it reads may be a function's.</summary>
     public bool Calls { get; set; }
 
+    internal bool MissingVariant { get; set; }
+
     public bool ReadsTarget { get; set; }
 
     public bool WritesTarget { get; set; }
@@ -779,6 +788,7 @@ public sealed class Access(bool paths = false)
         WritesAny |= other.WritesAny;
         ReadsTarget |= other.ReadsTarget;
         WritesTarget |= other.WritesTarget;
+        MissingVariant |= other.MissingVariant;
     }
 
     internal void Read(StorageUse storage) => (paths && !storage.Passed ? read ??= [] : null)?.Add(storage);

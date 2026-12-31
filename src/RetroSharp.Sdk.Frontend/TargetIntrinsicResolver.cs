@@ -97,6 +97,17 @@ public readonly record struct CellWriteUsage(bool IsUsed, bool WritesCells)
 
 public static class TargetIntrinsicResolver
 {
+    /// <summary>Only a call the target emits needs an implementation. The bind rejects undeclared functions.</summary>
+    public static Exception UnsupportedCall(this TargetIntrinsicCatalog target, FunctionCall call) =>
+        call.MissingVariant is { } missing
+            ? Diagnostics.Error(call.Span, DiagnosticCodes.TargetVariantMissing,
+                $"'{missing.Name}' has no variant for target '{target.TargetId}', called in function '{missing.Caller}'. " +
+                (missing.IsAuthored
+                    ? $"Add a [target(\"{target.TargetId}\")] variant of it or remove '{target.TargetId}' from the project's targets."
+                    : $"Call it only where the target has it or remove '{target.TargetId}' from the project's targets."))
+            : new InternalCompilerError(
+                $"Internal compiler error: target '{target.TargetId}' met a call of '{call.Name}', which the program does not declare and the target does not lower.");
+
     public static TargetIntrinsicDescriptor Resolve(FunctionSyntax function, TargetIntrinsicCatalog catalog) =>
         TryResolve(function, catalog, out var descriptor, out var rejection)
             ? descriptor

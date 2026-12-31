@@ -302,7 +302,15 @@ internal static class InlineValueStatementLowerer
                         ref nextOrdinal));
                     break;
                 case DeclarationSyntax declaration:
-                    if (declaration.Initialization.HasValue
+                    // The missing call would build the aggregate in this local. Keep the call for
+                    // emission in place of its stores, leaving no aggregate initializer to copy.
+                    if (declaration.Initialization is { HasValue: true, Value: FunctionCall { MissingVariant: not null } missing }
+                        && !IsScalar(declaration.Type, program))
+                    {
+                        statements.Add(Declared(declaration, Maybe<ExpressionSyntax>.None));
+                        statements.Add(new ExpressionStatementSyntax(missing).From(missing));
+                    }
+                    else if (declaration.Initialization.HasValue
                         && declaration.Initialization.Value is FunctionCall call
                         && candidates.TryGetValue(call.Name, out var helper))
                     {
@@ -331,6 +339,10 @@ internal static class InlineValueStatementLowerer
                     break;
                 // A value assigned whole to a local of its type is filled in place, as ArgumentEvaluation decided; it
                 // stored every other value first in a local of its type.
+                case ExpressionStatementSyntax { Expression: AssignmentSyntax { OperatorSymbol: "=", Right: FunctionCall { MissingVariant.ResultType: { } type } unavailable } }
+                    when !IsScalar(type, program):
+                    statements.Add(new ExpressionStatementSyntax(unavailable).From(unavailable));
+                    break;
                 case ExpressionStatementSyntax
                 {
                     Expression: AssignmentSyntax { OperatorSymbol: "=", Left: IdentifierLValue identifier, Right: FunctionCall assignmentCall },

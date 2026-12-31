@@ -60,11 +60,13 @@ internal static class ExpressionSourceText
             MemberAccessSyntax member => $"{WriteParenthesisedOperation(member.Target)}.{member.Member}",
             IndexExpressionSyntax index => $"{Write(index.Base)}[{Write(index.Index)}]",
             CastSyntax cast => $"({Type(cast.Type)}){WriteParenthesisedOperation(cast.Expression)}",
+            NamedArgumentSyntax named => $"{named.Name}: {Write(named.Expression)}",
             RefArgumentSyntax reference => $"ref {Write(reference.Target)}",
             UnaryExpressionSyntax unary => $"{unary.OperatorSymbol}{WriteParenthesisedOperation(unary.Operand)}",
             SizeOfSyntax sizeOf => $"sizeof({Type(sizeOf.Type)})",
             OffsetOfSyntax offsetOf => $"offsetof({Type(offsetOf.Type)}, {offsetOf.Field})",
             CountOfSyntax countOf => $"countof({Write(countOf.Base)})",
+            FunctionCall { MissingVariant: { } missing } => missing.Written,
             FunctionCall call when call.HasExplicitReceiver && call.Parameters.Any() => Names(call.Parameters.First(), receiver)
                 ? $"{Method(call)}({Arguments(call.Parameters.Skip(1))})"
                 : $"{WriteParenthesisedOperation(call.Parameters.First())}.{Method(call)}({Arguments(call.Parameters.Skip(1))})",

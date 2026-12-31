@@ -83,7 +83,7 @@ internal static class FixedUnionLowerer
         return lowered;
     }
 
-    // The calls of the program, kept by reference, of a helper that returns a union and computes it with statements.
+    // Calls that need a place before union conversion, including a missing aggregate that a union can hold.
     private static HashSet<FunctionCall> UnionValuedCalls(ProgramSyntax program, ConstantNames names)
     {
         var unions = program.Unions.Select(union => union.Name).ToHashSet(StringComparer.Ordinal);
@@ -94,7 +94,7 @@ internal static class FixedUnionLowerer
         return new HashSet<FunctionCall>(
             program.Functions
                 .SelectMany(function => ArgumentCapture.CallCollector.Collect(function.Block))
-                .Where(call => helpers.Contains(call.Name)),
+                .Where(call => helpers.Contains(call.Name) || call.MissingVariant is not null),
             ReferenceEqualityComparer.Instance);
     }
 
@@ -1061,13 +1061,13 @@ internal static class FixedUnionLowerer
             out IReadOnlyList<StatementSyntax> statements)
         {
             statements = [];
-            if ((CopiedFunction(call, scope) ?? UnionValuedFunction(call)) is not { } helper
-                || !InlineValueStatementContract.IsStatementBodiedValueHelper(helper, binding.Names)
+            var helper = CopiedFunction(call, scope) ?? UnionValuedFunction(call);
+            if (InlineValueStatementContract.StatementValueType(call, helper, types, binding.Names) is not { } result
                 || !InlineValueStatementContract.FillsInPlace(
                     statement,
                     call,
                     call,
-                    helper.Type,
+                    result,
                     name => !IsParameter(name) && scope.IsLocal(name) && scope.Types.TryGet(name, out var type) ? type : null,
                     type => LetTypeInference.IsScalarOrEnumType(type, enumTypes)))
             {
@@ -1081,7 +1081,14 @@ internal static class FixedUnionLowerer
                 prelude.Add(RewriteDeclaration(uninitialized, scope, declareInScope: true, prelude));
             }
 
-            var copy = InlineValueStatementLowerer.Fill(helper, Expand(call), ExpressionSourceText.Write(call, rewrittenFunction, spellings), destination, null, null, spellings.Spell, programFunctions, copiedFrom, rewrittenFunction);
+            if (call.MissingVariant is not null)
+            {
+                var unavailable = RewriteExpression(call, scope, prelude);
+                statements = [.. prelude, new ExpressionStatementSyntax(unavailable).From(call)];
+                return true;
+            }
+
+            var copy = InlineValueStatementLowerer.Fill(helper!, Expand(call), ExpressionSourceText.Write(call, rewrittenFunction, spellings), destination, null, null, spellings.Spell, programFunctions, copiedFrom, rewrittenFunction);
             statements = [.. prelude, RewriteBlock(new BlockSyntax([.. copy]), scope.CreateChild(), returnType)];
             return true;
         }

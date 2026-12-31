@@ -39,6 +39,21 @@ public class LanguageFrontendTests
     }
 
     [Fact]
+    public void Preparation_without_a_build_target_checks_the_effects_of_the_variant_in_the_program()
+    {
+        const string source = """
+            u8 frame;
+            [target("gb")] void Advance() { frame += 1; }
+            pure void Update() { Advance(); }
+            void Main() { Update(); }
+            """;
+        var (program, binding) = Bound(source);
+
+        DiagnosticAssert.Throws(() => LanguageFrontend.Default.PrepareAuthoredProgram(program, binding),
+            DiagnosticCodes.FunctionContractViolation, source, "Advance()");
+    }
+
+    [Fact]
     public void Generated_finalization_preserves_diagnostic_precedence()
     {
         const string source = """

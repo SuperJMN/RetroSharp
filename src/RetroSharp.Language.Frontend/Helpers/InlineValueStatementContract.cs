@@ -17,6 +17,13 @@ internal static class InlineValueStatementContract
         HasStatementValueBody(function)
         && AlwaysReturns(function.Block, names);
 
+    // Both union and general value lowering need a place for a missing aggregate result. The
+    // call stands where a helper would build the value, so only emission reports it.
+    internal static string? StatementValueType(FunctionCall call, FunctionSyntax? helper, ExpressionTypes types, ConstantNames names) =>
+        call.MissingVariant?.ResultType is { } missing && types.IsAggregate(missing)
+            ? missing
+            : helper is not null && IsStatementBodiedValueHelper(helper, names) ? helper.Type : null;
+
     /// <summary>
     /// Whether control never runs past the end of <paramref name="statement"/>, as C# finds an end point unreachable: a
     /// return; a block one of whose statements never does; an <c>if</c> with an <c>else</c>, both of whose branches never

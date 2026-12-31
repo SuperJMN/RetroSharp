@@ -230,9 +230,7 @@ internal sealed partial class FunctionLowering(IFunctionProgram program, LocalSt
         return result;
     }
 
-    // Target selection may have removed every variant. Keep the site until
-    // emission, where the target knows the enclosing authored call and can
-    // report a missing variant only if this call is reached.
+    // Keep the site until emission, so only a call that is reached needs a variant.
     private void TargetCall(FunctionCall call, ScalarValue? value) =>
         code.Add(new Instruction.Primitive(call, value, [], []));
 

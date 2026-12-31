@@ -63,16 +63,31 @@ internal sealed class LoweredCallees
     /// substitution), else under the instance its closed generic body was closed with, else as bound; for a case call the
     /// union projection generated, the member it projects. Null where it names none.
     /// </summary>
-    public Syntax? DeclarationOf(Syntax call, NameBinding? under)
+    public (Syntax? Declaration, MissingTargetVariant? Missing) Resolve(
+        Syntax call, NameBinding? under, string caller, StaticMethodSpellings spellings)
     {
         if (call.AndRebuiltFrom().Select(node => projections.CaseCalls.GetValueOrDefault(node)).FirstOrDefault(member => member is not null) is { } projected)
         {
-            return projected;
+            return (projected, null);
         }
 
-        return binding.BoundNodeOf(call) is { } bound
-            ? (under ?? binding.InstanceOf(call) ?? binding).FunctionOf(bound, binding.Target)
-            : null;
+        if (binding.BoundNodeOf(call) is not { } bound)
+        {
+            return default;
+        }
+
+        var instance = under ?? binding.InstanceOf(call) ?? binding;
+        var declaration = instance.FunctionOf(bound, binding.Target);
+        if (declaration is not null || instance.MissingVariant(bound) is not { } candidates)
+        {
+            return (declaration, null);
+        }
+
+        var name = bound is QualifiedCallSyntax qualified && instance.StaticMethodOf(qualified) is { } method
+            ? $"{spellings.TypeName(method.Owner)}.{method.Name}"
+            : spellings.Spell(BoundTypes.Called(bound)!.Value.Name);
+        return (null, new MissingTargetVariant(name, caller, candidates.Any(candidate => candidate.Span.IsAuthored),
+            types.ResultOf(instance.TypeOf((ExpressionSyntax)bound)), ExpressionSourceText.Write((ExpressionSyntax)bound)));
     }
 
     /// <summary>

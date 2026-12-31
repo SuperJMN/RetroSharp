@@ -452,7 +452,6 @@ internal static class TargetFrontendPreparation
         // Once the target's functions are chosen, so a member a type writes for another target only is not its own,
         // and before the passes below, which read only the program's functions, meet a body.
         var targetProgram = LanguageFrontend.ExpandInterfaceBodies(TargetProgramSelector.Select(withLookups, targetIntrinsics), binding);
-        targetIntrinsics = targetIntrinsics.WithFunctionSelection(FunctionSelection(tileNames.Program, targetProgram, targetIntrinsics.TargetId));
         CompilerGeneratedRomTable.RequireOwnNames(declaredTables, targetProgram);
         targetProgram = Portable2DConstants.All.Inject(targetProgram, rounds.Bound);
 
@@ -712,20 +711,6 @@ internal static class TargetFrontendPreparation
         }
 
         return files.ToLookup(file => file.Path, file => file.Declared, StringComparer.Ordinal);
-    }
-
-    // The functions the target kept no variant of, reported where a target emits a call of one.
-    private static TargetFunctionSelection FunctionSelection(ProgramSyntax unfiltered, ProgramSyntax forTarget, string targetId)
-    {
-        var kept = forTarget.Functions.Select(function => function.Name).ToHashSet(StringComparer.Ordinal);
-        var removed = unfiltered.Functions.Select(function => function.Name)
-            .Where(name => !kept.Contains(name))
-            .ToHashSet(StringComparer.Ordinal);
-        return new TargetFunctionSelection(
-            targetId,
-            removed,
-            LanguageFrontend.FunctionSpelling(unfiltered.Functions, unfiltered.Structs, unfiltered.Declarations),
-            () => unfiltered.Functions.Where(function => function.Span.IsAuthored).Select(function => function.Name).ToHashSet(StringComparer.Ordinal));
     }
 
     // The SDK interprets resource operands, but only factories and variadic setup calls have argument lists

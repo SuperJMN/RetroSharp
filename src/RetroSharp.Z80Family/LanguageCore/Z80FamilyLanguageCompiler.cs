@@ -83,5 +83,5 @@ internal sealed partial class Z80FamilyLanguageCompiler : ICallEffects
 
     // A call no target lowering or function of the program takes.
     private Exception UnsupportedCall(FunctionCall call) =>
-        program.TargetIntrinsics.UnsupportedCall(call.Span, call.Name, userFunctionCallStack.InnermostAuthored(program.Functions.IsAuthored, "Main"));
+        program.TargetIntrinsics.UnsupportedCall(call);
 }
