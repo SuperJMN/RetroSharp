@@ -8,10 +8,9 @@ internal sealed record SpriteWearing(SpriteWearingFrames Own, IReadOnlyList<(str
 {
     /// <summary>
     /// That of <paramref name="files"/>, of which <paramref name="loaded"/> is the one read, with the points
-    /// <paramref name="named"/>, each with the part whose variant it is of, or null. A point that some game cannot read has no
-    /// places.
+    /// <paramref name="named"/>, those of every variant and of none. A point that some game cannot read has no places.
     /// </summary>
-    public static SpriteWearing Of(IReadOnlyList<AsepriteFile> files, AsepriteFile loaded, IReadOnlyList<(string Name, string? Part)> named)
+    public static SpriteWearing Of(IReadOnlyList<AsepriteFile> files, AsepriteFile loaded, IReadOnlyList<AsepritePoint> named)
     {
         var problems = SpriteArt.Points(files).ToDictionary(point => point.Name, point => point.Problems.Count > 0 ? point.Problems[0].Message : null, StringComparer.Ordinal);
         return new SpriteWearing(Read(loaded.Frames),
@@ -28,10 +27,9 @@ internal sealed record SpriteWearing(SpriteWearingFrames Own, IReadOnlyList<(str
         // Only other variants of the part have the point.
         string NotWorn(string name)
         {
-            var part = named.First(point => point.Name == name && point.Part is not null).Part;
-            var worn = files.SelectMany(file => file.Variants).First(variant => variant.Visible && variant.Part == part);
-            var place = name[(part!.Length + 1)..];
-            return $"'{Path.GetFileName(loaded.SourcePath)}': point '{name}' is not marked with variant '{worn.Path}'; add layer 'points/{worn.Path}/{place}', or 'points/{name}' for every variant without one of its own.";
+            var point = named.First(point => point.Name == name && point.Variant is not null);
+            var worn = files.SelectMany(file => file.Variants).First(variant => variant.Visible && variant.Part == point.Variant!.Part);
+            return $"'{Path.GetFileName(loaded.SourcePath)}': point '{name}' is not marked with variant '{worn.Path}'; add layer 'points/{worn.Path}/{point.InnerPath}', or 'points/{name}' for every variant without one of its own.";
         }
     }
 }

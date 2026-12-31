@@ -125,7 +125,7 @@ public sealed class SpriteArt
         if (!Path.GetExtension(path).Equals(PlatformAssetPathResolver.AsepriteExtension, StringComparison.OrdinalIgnoreCase)) return new SpriteReading(name, 0, 0, 0, [], [], [], []);
         var files = ReadCharacter(path);
         var loaded = files.Single(file => file.SourcePath == path);
-        var named = files.SelectMany(file => file.Points).Select(point => (point.Name, Part: point.Variant?.Part)).Distinct().ToArray();
+        var named = files.SelectMany(file => file.Points).ToArray();
         var shown = SpriteWearing.Of(files, loaded, named);
         var problems = Variants(files).ToDictionary(variant => variant.Name, variant => variant.Problems.Count > 0 ? variant.Problems[0].Message : null, StringComparer.Ordinal);
         // The file's own come first, in its order, by which the program names them.
@@ -147,7 +147,7 @@ public sealed class SpriteArt
         {
             if (worn[variant] is not { } wearing) return new SpriteVariantLook([], [], null);
             var part = variants[variant].Group!.Part!;
-            var names = named.Where(point => point.Part == part).Select(point => point.Name).ToHashSet();
+            var names = named.Where(point => point.Variant?.Part == part).Select(point => point.Name).ToHashSet();
             var (frames, problem) = of(wearing);
             var alike = Enumerable.Range(0, variant + 1).Where(each => worn[each] is not null && variants[each].Group!.Part == part).Select(each => (Index: each, of(worn[each]!).Frames)).ToArray();
             return new SpriteVariantLook(
