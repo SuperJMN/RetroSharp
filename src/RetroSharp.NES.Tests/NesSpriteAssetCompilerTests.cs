@@ -18,7 +18,7 @@ public sealed class NesSpriteAssetCompilerTests
 
         var asset = NesSpriteAssetCompiler.Compile(SpriteSheet.Read("hero", "hero", path));
 
-        Assert.Equal(1, asset.TilesPerFrame);
+        Assert.Equal(1, asset.Pieces.Count);
         Assert.Equal(16, asset.TileData.Length);
         Assert.Equal(0x80, asset.TileData[0]);
         Assert.All(asset.TileData.Skip(1), value => Assert.Equal(0, value));

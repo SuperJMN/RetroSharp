@@ -281,7 +281,7 @@ public partial class NesRomCompilerTests
         Assert.True(asset.Pieces[1].Optional);
         Assert.Equal(0, asset.Pieces[0].PaletteSlotOffset);
         Assert.Equal(1, asset.Pieces[1].PaletteSlotOffset);
-        Assert.Equal(2, asset.TilesPerFrame);
+        Assert.Equal(2, asset.Pieces.Count);
 
         var baseTile = asset.TileData.Take(16).ToArray();
         var overlayTile = asset.TileData.Skip(16).Take(16).ToArray();
@@ -323,7 +323,7 @@ public partial class NesRomCompilerTests
         Assert.Single(asset.Pieces);
         Assert.False(asset.Pieces[0].Optional);
         Assert.Equal(0, asset.MaxPaletteSlotOffset);
-        Assert.Equal(1, asset.TilesPerFrame);
+        Assert.Equal(1, asset.Pieces.Count);
         Assert.NotEqual(0, TileColor(asset.TileData, 4, 6));
     }
 

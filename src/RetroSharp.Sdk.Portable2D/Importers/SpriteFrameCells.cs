@@ -18,7 +18,8 @@ public sealed record SpriteFrameCells(int StartRow, IReadOnlyList<(int Layer, Sp
 {
     /// <summary>
     /// The hardware sprites that draw each frame of <paramref name="sheet"/>, chosen from its art: the cells that hold a
-    /// pixel of the frame. <paramref name="frames"/> are its pixels in the target's colors.
+    /// pixel of the frame. <paramref name="frames"/> are its pixels in the target's colors, and then those of any mirrored
+    /// copies the target stores, in the same order.
     /// </summary>
     /// <param name="sharesFlippedTiles">Whether the target draws a tile from one that matches it flipped.</param>
     public static IReadOnlyList<SpriteFrameCells> Of(
@@ -39,7 +40,7 @@ public sealed record SpriteFrameCells(int StartRow, IReadOnlyList<(int Layer, Sp
                     (x, y) => pixel(x, y) != 0 || (cutting == SpriteFrameCutting.EveryCell && layer == 0),
                     startRows[index])
                 .Select(cell => (layer, cell))).ToArray();
-            grid.RequireFrameFits(sheet.SourcePath, index, cells.Length);
+            grid.RequireFrameFits(sheet.SourcePath, index % sheet.Frames.Count, cells.Length);
             return new SpriteFrameCells(startRows[index], cells);
         })];
     }

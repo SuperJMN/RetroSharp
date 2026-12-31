@@ -285,7 +285,7 @@ internal sealed partial class Portable2DNesSprites : ISdkSpriteEmitter
         var sharedShape = SharedDrawLogicalSpriteShapeFor(operation);
 
         if (allowShared
-            && !asset.DrawsOwnPieces(operation.Frame)
+            && !asset.ListsEachFrame
             && operation.FlipY is null
             && sharedDrawLogicalSpriteSubroutines.TryGetValue(sharedShape, out var sharedSubroutine))
         {
@@ -296,8 +296,6 @@ internal sealed partial class Portable2DNesSprites : ISdkSpriteEmitter
             EmitSharedDrawLogicalSpriteCall(operation, firstHardwareSprite, sharedShape, sharedSubroutine);
             return;
         }
-
-        var useDeduplicatedPath = !asset.UsesContiguousArithmeticTiles;
 
         var cursor = SharedRuntimeIndexedFieldCursor(operation.X, operation.Y, operation.Frame, operation.FlipX, operation.FlipY);
         if (cursor is { } sharedCursor)
@@ -326,166 +324,134 @@ internal sealed partial class Portable2DNesSprites : ISdkSpriteEmitter
             // (#2005); a constant one was refused by its plan.
             context.Expressions.EmitExpressionToA(operation.Frame.LowByte);
             var pastLastLabel = EmitJumpIfFramePastLast(asset);
+            var frames = PiecesOfEachFrame(asset);
 
-            if (useDeduplicatedPath)
+            var pagedChrPages = patterns.BankPages(operation.SpriteId);
+            var pagedChrTableNeeded = pagedChrPages is not null && !AllEqual(pagedChrPages);
+            var needsRuntimeTable = NeedsAnyRuntimeTable(frames) || pagedChrTableNeeded;
+            if (needsRuntimeTable)
             {
-                var pagedChrPages = patterns.BankPages(operation.SpriteId);
-                var pagedChrTableNeeded = pagedChrPages is not null && !AllEqual(pagedChrPages);
-                var needsRuntimeTable = AssetNeedsAnyRuntimeTable(asset) || pagedChrTableNeeded;
-                if (needsRuntimeTable)
-                {
-                    builder.StoreAZeroPage(NesLoweringMemory.Runtime.ByteScratch);
-                }
-
-                var staticFlipX = StaticFlip(operation.FlipX);
-                var staticFlipY = StaticFlip(operation.FlipY);
-                var hasRuntimeDrawFlip = staticFlipX is null || staticFlipY is null;
-                var stagedFlipMask = false;
-                if (needsRuntimeTable && hasRuntimeDrawFlip && AssetNeedsAnyFlipTable(asset))
-                {
-                    EmitStageRuntimeDrawFlipMask(operation.FlipX, operation.FlipY);
-                    stagedFlipMask = true;
-                }
-
-                var constantY = EmitPrepareSpriteY(operation.Y, operation.FlipY, asset, asset.Pieces, asset.StartRow);
-
-                // Pass 1: emit positions and constant-across-frames tiles/flips while the index HoldIndexInX
-                // holds stays live in X across every piece.
-                var pieceTables = new (string? TileTable, string? FlipTable)[asset.Pieces.Count];
-                for (var pieceIndex = 0; pieceIndex < asset.Pieces.Count; pieceIndex++)
-                {
-                    var piece = asset.Pieces[pieceIndex];
-                    var oamAddress = (ushort)(NesLoweringMemory.Sprite.OamShadow + (firstHardwareSprite + pieceIndex) * 4);
-                    EmitSpriteDrawY(constantY, operation.FlipY, asset, piece, oamAddress);
-
-                    var tiles = PieceTileBytes(asset, pieceIndex);
-                    string? tileTable = null;
-                    if (AllEqual(tiles))
-                    {
-                        builder.LoadAImmediate(tiles[0]);
-                        EmitStoreOamByte((ushort)(oamAddress + 1));
-                    }
-                    else
-                    {
-                        tileTable = RegisterSpriteByteTable(tiles);
-                    }
-
-                    var flips = PieceFlipBytes(asset, pieceIndex);
-                    string? flipTable = null;
-                    if (AllEqual(flips))
-                    {
-                        EmitSpriteDrawAttributes(
-                            operation.FlipX,
-                            operation.FlipY,
-                            physicalPaletteSlot + piece.PaletteSlotOffset,
-                            (ushort)(oamAddress + 2),
-                            asset.Frames[0].Pieces[pieceIndex].TileFlip);
-                    }
-                    else
-                    {
-                        flipTable = RegisterSpriteByteTable(flips);
-                    }
-
-                    pieceTables[pieceIndex] = (tileTable, flipTable);
-                    EmitSpriteDrawX(operation.X, operation.FlipX, asset, piece, (ushort)(oamAddress + 3));
-                }
-
-                if (pagedChrPages is not null && !pagedChrTableNeeded)
-                {
-                    builder.LoadAImmediate(pagedChrPages[0]);
-                    builder.StoreAAbsolute(NesLoweringMemory.Banking.Mmc3R0Shadow);
-                }
-
-                // Pass 2: load ByteScratch into X (banded) or Y (non-banded) once for the whole sprite
-                // and emit all table-driven tile and flip writes without per-piece register reloads or branches.
-                if (needsRuntimeTable)
-                {
-                    if (bandIndexedByY)
-                    {
-                        context.Expressions.ReleaseIndexInX();
-                        builder.LoadXZeroPage(NesLoweringMemory.Runtime.ByteScratch);
-                    }
-                    else
-                    {
-                        builder.LoadYZeroPage(NesLoweringMemory.Runtime.ByteScratch);
-                    }
-
-                    if (pagedChrTableNeeded)
-                    {
-                        EmitLoadPreloadedSpriteByteTable(RegisterSpriteByteTable(pagedChrPages!));
-                        builder.StoreAAbsolute(NesLoweringMemory.Banking.Mmc3R0Shadow);
-                    }
-
-                    var constFlipBits = (staticFlipX == true ? 0x40 : 0) | (staticFlipY == true ? 0x80 : 0);
-                    for (var pieceIndex = 0; pieceIndex < asset.Pieces.Count; pieceIndex++)
-                    {
-                        var (tileTable, flipTable) = pieceTables[pieceIndex];
-                        if (tileTable is null && flipTable is null)
-                        {
-                            continue;
-                        }
-
-                        var piece = asset.Pieces[pieceIndex];
-                        var oamAddress = (ushort)(NesLoweringMemory.Sprite.OamShadow + (firstHardwareSprite + pieceIndex) * 4);
-                        if (tileTable is not null)
-                        {
-                            EmitLoadPreloadedSpriteByteTable(tileTable);
-                            EmitStoreOamByte((ushort)(oamAddress + 1));
-                        }
-
-                        if (flipTable is not null)
-                        {
-                            EmitLoadPreloadedSpriteByteTable(flipTable);
-                            var piecePalette = physicalPaletteSlot + piece.PaletteSlotOffset;
-                            if (stagedFlipMask)
-                            {
-                                builder.XorAbsolute(Operands.FlipX);
-                                if (piecePalette != 0)
-                                {
-                                    builder.OrImmediate(piecePalette);
-                                }
-                            }
-                            else
-                            {
-                                var attrs = piecePalette | constFlipBits;
-                                if (attrs != 0)
-                                {
-                                    builder.XorImmediate(attrs);
-                                }
-                            }
-
-                            EmitStoreOamByte((ushort)(oamAddress + 2));
-                        }
-                    }
-                }
+                builder.StoreAZeroPage(NesLoweringMemory.Runtime.ByteScratch);
             }
-            else
+
+            var staticFlipX = StaticFlip(operation.FlipX);
+            var staticFlipY = StaticFlip(operation.FlipY);
+            var stagedFlipMask = (staticFlipX is null || staticFlipY is null)
+                && Enumerable.Range(0, asset.Pieces.Count).Any(piece => !AllEqual(PieceFlipBytes(frames, piece)));
+            if (stagedFlipMask)
             {
-                var cacheDynamicTileBase = asset.Pieces.Count > 1;
-                if (cacheDynamicTileBase)
+                EmitStageRuntimeDrawFlipMask(operation.FlipX, operation.FlipY);
+            }
+
+            var constantY = EmitPrepareSpriteY(operation.Y, operation.FlipY, asset, asset.Pieces, asset.StartRow);
+
+            // Pass 1: emit positions and constant-across-frames tiles/flips while the index HoldIndexInX
+            // holds stays live in X across every piece.
+            var pieceTables = new (string? TileTable, string? FlipTable)[asset.Pieces.Count];
+            for (var pieceIndex = 0; pieceIndex < asset.Pieces.Count; pieceIndex++)
+            {
+                var piece = asset.Pieces[pieceIndex];
+                var oamAddress = (ushort)(NesLoweringMemory.Sprite.OamShadow + (firstHardwareSprite + pieceIndex) * 4);
+                EmitSpriteDrawY(constantY, operation.FlipY, asset, piece, oamAddress);
+
+                var tiles = PieceTileBytes(frames, pieceIndex);
+                string? tileTable = null;
+                if (AllEqual(tiles))
                 {
-                    EmitSpriteTileBaseFromA(asset);
+                    builder.LoadAImmediate(tiles[0]);
+                    EmitStoreOamByte((ushort)(oamAddress + 1));
+                }
+                else
+                {
+                    tileTable = RegisterSpriteByteTable(tiles);
                 }
 
-                var constantY = EmitPrepareSpriteY(operation.Y, operation.FlipY, asset, asset.Pieces, asset.StartRow);
-
-                for (var pieceIndex = 0; pieceIndex < asset.Pieces.Count; pieceIndex++)
+                var flips = PieceFlipBytes(frames, pieceIndex);
+                string? flipTable = null;
+                if (AllEqual(flips))
                 {
-                    var piece = asset.Pieces[pieceIndex];
-                    var oamAddress = (ushort)(NesLoweringMemory.Sprite.OamShadow + (firstHardwareSprite + pieceIndex) * 4);
-
-                    EmitSpriteDrawY(constantY, operation.FlipY, asset, piece, oamAddress);
-
-                    EmitSpriteTile(operation.Frame.LowByte, asset, piece.TileOffset, cacheDynamicTileBase);
-                    EmitStoreOamByte((ushort)(oamAddress + 1));
-
                     EmitSpriteDrawAttributes(
                         operation.FlipX,
                         operation.FlipY,
                         physicalPaletteSlot + piece.PaletteSlotOffset,
-                        (ushort)(oamAddress + 2));
+                        (ushort)(oamAddress + 2),
+                        frames[0][pieceIndex].TileFlip);
+                }
+                else
+                {
+                    flipTable = RegisterSpriteByteTable(flips);
+                }
 
-                    EmitSpriteDrawX(operation.X, operation.FlipX, asset, piece, (ushort)(oamAddress + 3));
+                pieceTables[pieceIndex] = (tileTable, flipTable);
+                EmitSpriteDrawX(operation.X, operation.FlipX, asset, piece, (ushort)(oamAddress + 3));
+            }
+
+            if (pagedChrPages is not null && !pagedChrTableNeeded)
+            {
+                builder.LoadAImmediate(pagedChrPages[0]);
+                builder.StoreAAbsolute(NesLoweringMemory.Banking.Mmc3R0Shadow);
+            }
+
+            // Pass 2: load ByteScratch into X (banded) or Y (non-banded) once for the whole sprite
+            // and emit all table-driven tile and flip writes without per-piece register reloads or branches.
+            if (needsRuntimeTable)
+            {
+                if (bandIndexedByY)
+                {
+                    context.Expressions.ReleaseIndexInX();
+                    builder.LoadXZeroPage(NesLoweringMemory.Runtime.ByteScratch);
+                }
+                else
+                {
+                    builder.LoadYZeroPage(NesLoweringMemory.Runtime.ByteScratch);
+                }
+
+                if (pagedChrTableNeeded)
+                {
+                    EmitLoadPreloadedSpriteByteTable(RegisterSpriteByteTable(pagedChrPages!));
+                    builder.StoreAAbsolute(NesLoweringMemory.Banking.Mmc3R0Shadow);
+                }
+
+                var constFlipBits = (staticFlipX == true ? 0x40 : 0) | (staticFlipY == true ? 0x80 : 0);
+                for (var pieceIndex = 0; pieceIndex < asset.Pieces.Count; pieceIndex++)
+                {
+                    var (tileTable, flipTable) = pieceTables[pieceIndex];
+                    if (tileTable is null && flipTable is null)
+                    {
+                        continue;
+                    }
+
+                    var piece = asset.Pieces[pieceIndex];
+                    var oamAddress = (ushort)(NesLoweringMemory.Sprite.OamShadow + (firstHardwareSprite + pieceIndex) * 4);
+                    if (tileTable is not null)
+                    {
+                        EmitLoadPreloadedSpriteByteTable(tileTable);
+                        EmitStoreOamByte((ushort)(oamAddress + 1));
+                    }
+
+                    if (flipTable is not null)
+                    {
+                        EmitLoadPreloadedSpriteByteTable(flipTable);
+                        var piecePalette = physicalPaletteSlot + piece.PaletteSlotOffset;
+                        if (stagedFlipMask)
+                        {
+                            builder.XorAbsolute(Operands.FlipX);
+                            if (piecePalette != 0)
+                            {
+                                builder.OrImmediate(piecePalette);
+                            }
+                        }
+                        else
+                        {
+                            var attrs = piecePalette | constFlipBits;
+                            if (attrs != 0)
+                            {
+                                builder.XorImmediate(attrs);
+                            }
+                        }
+
+                        EmitStoreOamByte((ushort)(oamAddress + 2));
+                    }
                 }
             }
 
@@ -643,8 +609,12 @@ internal sealed partial class Portable2DNesSprites : ISdkSpriteEmitter
         SharedDrawLogicalSpriteShape shape, string subroutine, bool wordX, bool wordY)
     {
         var asset = patterns.Assets[shape.SpriteId];
-        var useDeduplicatedPath = !asset.UsesContiguousArithmeticTiles;
-        var cacheDynamicTileBase = !useDeduplicatedPath && shape.Frame.Kind is SharedByteOperandKind.Runtime && asset.Pieces.Count > 1;
+        // The frames it may show: a constant one is the only one, with its own pieces.
+        var constant = shape.Frame.Kind is SharedByteOperandKind.Constant ? asset.Frames[shape.Frame.Constant] : null;
+        var (pieces, startRow) = constant is null ? (asset.Pieces, asset.StartRow) : (constant.OwnPieces, constant.StartRow);
+        IReadOnlyList<IReadOnlyList<NesMetaspritePiece>> frames = constant is null ? PiecesOfEachFrame(asset) : [pieces];
+        var bankPages = patterns.BankPages(shape.SpriteId);
+        var pagedChrPages = constant is null || bankPages is null ? bankPages : [bankPages[shape.Frame.Constant]];
         builder.Label(subroutine);
         context.Video.RecordSharedSubroutineLabel(subroutine);
 
@@ -656,123 +626,71 @@ internal sealed partial class Portable2DNesSprites : ISdkSpriteEmitter
             pastLastLabel = EmitJumpIfFramePastLast(asset);
         }
 
-        if (useDeduplicatedPath)
+        var pagedChrTableNeeded = pagedChrPages is not null && !AllEqual(pagedChrPages);
+        var keepFrameInY = pagedChrTableNeeded || NeedsAnyRuntimeTable(frames);
+        if (keepFrameInY)
         {
-            var pagedChrPages = patterns.BankPages(shape.SpriteId);
-            var pagedChrTableNeeded = pagedChrPages is not null && !AllEqual(pagedChrPages);
-            var staticFrameIndex = shape.Frame.Kind is SharedByteOperandKind.Constant
-                ? shape.Frame.Constant
-                : asset.FrameCount == 1 ? 0 : (int?)null;
-            var keepFrameInY = staticFrameIndex is null && (AssetNeedsAnyRuntimeTable(asset) || pagedChrTableNeeded);
-            if (keepFrameInY)
-            {
-                builder.TransferAToY();
-            }
-
-            using (keepFrameInY ? builder.KeepY($"the shared draw of NES sprite '{asset.Name}'") : null)
-            {
-                if (pagedChrPages is not null)
-                {
-                    if (staticFrameIndex is { } fixedFrame)
-                    {
-                        builder.LoadAImmediate(pagedChrPages[fixedFrame]);
-                    }
-                    else if (!pagedChrTableNeeded)
-                    {
-                        builder.LoadAImmediate(pagedChrPages[0]);
-                    }
-                    else
-                    {
-                        builder.LdaAbsoluteY(RegisterSpriteByteTable(pagedChrPages));
-                    }
-
-                    builder.StoreAAbsolute(NesLoweringMemory.Banking.Mmc3R0Shadow);
-                }
-
-                EmitBumpSpriteYOffScanlineZero(ScanlineZeroOffsets(asset.Pieces, asset.StartRow), wordY);
-
-                for (var pieceIndex = 0; pieceIndex < asset.Pieces.Count; pieceIndex++)
-                {
-                    var piece = asset.Pieces[pieceIndex];
-                    var oamOffset = pieceIndex * 4;
-                    EmitStagedSpriteDrawY(
-                        piece.YOffset,
-                        wordY,
-                        () => EmitSharedStoreOamByte(oamOffset),
-                        () => builder.LoadAAbsoluteX(checked((ushort)(NesLoweringMemory.Sprite.OamShadow + oamOffset))));
-
-                    if (staticFrameIndex is { } frameIndex)
-                    {
-                        var framePiece = asset.Frames[frameIndex].Pieces[pieceIndex];
-                        builder.LoadAImmediate(framePiece.TileOffset);
-                        EmitSharedStoreOamByte(oamOffset + 1);
-                        EmitSharedSpriteDrawAttributes(
-                            shape.FlipX,
-                            shape.PhysicalPaletteSlot + framePiece.PaletteSlotOffset,
-                            oamOffset + 2,
-                            framePiece.TileFlip);
-                    }
-                    else
-                    {
-                        var tiles = PieceTileBytes(asset, pieceIndex);
-                        if (AllEqual(tiles))
-                        {
-                            builder.LoadAImmediate(tiles[0]);
-                        }
-                        else
-                        {
-                            builder.LdaAbsoluteY(RegisterSpriteByteTable(tiles));
-                        }
-
-                        EmitSharedStoreOamByte(oamOffset + 1);
-
-                        var flips = PieceFlipBytes(asset, pieceIndex);
-                        if (AllEqual(flips))
-                        {
-                            EmitSharedSpriteDrawAttributes(
-                                shape.FlipX,
-                                shape.PhysicalPaletteSlot + piece.PaletteSlotOffset,
-                                oamOffset + 2,
-                                asset.Frames[0].Pieces[pieceIndex].TileFlip);
-                        }
-                        else
-                        {
-                            EmitSharedSpriteDrawAttributesWithTable(
-                                shape.FlipX,
-                                shape.PhysicalPaletteSlot + piece.PaletteSlotOffset,
-                                oamOffset + 2,
-                                RegisterSpriteByteTable(flips));
-                        }
-                    }
-
-                    EmitSharedSpriteDrawX(shape.FlipX, asset, piece, oamOffset + 3, wordX);
-                }
-            }
+            builder.TransferAToY();
         }
-        else
+
+        using (keepFrameInY ? builder.KeepY($"the shared draw of NES sprite '{asset.Name}'") : null)
         {
-            if (cacheDynamicTileBase)
+            if (pagedChrPages is not null)
             {
-                EmitSharedSpriteTileBaseFromA(asset);
+                if (!pagedChrTableNeeded)
+                {
+                    builder.LoadAImmediate(pagedChrPages[0]);
+                }
+                else
+                {
+                    builder.LdaAbsoluteY(RegisterSpriteByteTable(pagedChrPages));
+                }
+
+                builder.StoreAAbsolute(NesLoweringMemory.Banking.Mmc3R0Shadow);
             }
 
-            EmitBumpSpriteYOffScanlineZero(ScanlineZeroOffsets(asset.Pieces, asset.StartRow), wordY);
+            EmitBumpSpriteYOffScanlineZero(ScanlineZeroOffsets(pieces, startRow), wordY);
 
-            for (var pieceIndex = 0; pieceIndex < asset.Pieces.Count; pieceIndex++)
+            for (var pieceIndex = 0; pieceIndex < pieces.Count; pieceIndex++)
             {
-                var piece = asset.Pieces[pieceIndex];
+                var piece = pieces[pieceIndex];
                 var oamOffset = pieceIndex * 4;
                 EmitStagedSpriteDrawY(
                     piece.YOffset,
                     wordY,
                     () => EmitSharedStoreOamByte(oamOffset),
                     () => builder.LoadAAbsoluteX(checked((ushort)(NesLoweringMemory.Sprite.OamShadow + oamOffset))));
-                EmitSharedSpriteTile(shape.Frame, asset, piece.TileOffset, cacheDynamicTileBase);
+
+                var tiles = PieceTileBytes(frames, pieceIndex);
+                if (AllEqual(tiles))
+                {
+                    builder.LoadAImmediate(tiles[0]);
+                }
+                else
+                {
+                    builder.LdaAbsoluteY(RegisterSpriteByteTable(tiles));
+                }
+
                 EmitSharedStoreOamByte(oamOffset + 1);
-                EmitSharedSpriteDrawAttributes(
-                    shape.FlipX,
-                    shape.PhysicalPaletteSlot + piece.PaletteSlotOffset,
-                    oamOffset + 2);
+
+                var flips = PieceFlipBytes(frames, pieceIndex);
+                if (AllEqual(flips))
+                {
+                    EmitSharedSpriteDrawAttributes(
+                        shape.FlipX,
+                        shape.PhysicalPaletteSlot + piece.PaletteSlotOffset,
+                        oamOffset + 2,
+                        frames[0][pieceIndex].TileFlip);
+                }
+                else
+                {
+                    EmitSharedSpriteDrawAttributesWithTable(
+                        shape.FlipX,
+                        shape.PhysicalPaletteSlot + piece.PaletteSlotOffset,
+                        oamOffset + 2,
+                        RegisterSpriteByteTable(flips));
+                }
+
                 EmitSharedSpriteDrawX(shape.FlipX, asset, piece, oamOffset + 3, wordX);
             }
         }
@@ -782,7 +700,7 @@ internal sealed partial class Portable2DNesSprites : ISdkSpriteEmitter
         {
             builder.Label(pastLastLabel);
             builder.LoadAImmediate(0xFF);
-            for (var pieceIndex = 0; pieceIndex < asset.Pieces.Count; pieceIndex++)
+            for (var pieceIndex = 0; pieceIndex < pieces.Count; pieceIndex++)
             {
                 EmitSharedStoreOamByte(pieceIndex * 4);
             }
@@ -1022,38 +940,6 @@ internal sealed partial class Portable2DNesSprites : ISdkSpriteEmitter
         return pastLastLabel;
     }
 
-    // A = the frame: keeps its first tile in the frame scratch.
-    private void EmitSharedSpriteTileBaseFromA(NesCompiledSpriteAsset asset)
-    {
-        EmitMultiplyAByConstant(asset.TilesPerFrame);
-        EmitAddSignedImmediate(asset.FirstTile);
-        builder.StoreAZeroPage(NesLoweringMemory.Runtime.ByteScratch);
-    }
-
-    private void EmitSharedSpriteTile(
-        SharedByteOperandShape frame,
-        NesCompiledSpriteAsset asset,
-        int pieceTileOffset,
-        bool cachedDynamicTileBase)
-    {
-        if (frame.Kind is SharedByteOperandKind.Constant)
-        {
-            builder.LoadAImmediate(asset.FirstTile + frame.Constant * asset.TilesPerFrame + pieceTileOffset);
-            return;
-        }
-
-        if (cachedDynamicTileBase)
-        {
-            builder.LoadAZeroPage(NesLoweringMemory.Runtime.ByteScratch);
-            EmitAddSignedImmediate(pieceTileOffset);
-            return;
-        }
-
-        builder.LoadAAbsolute(Operands.Frame);
-        EmitMultiplyAByConstant(asset.TilesPerFrame);
-        EmitAddSignedImmediate(asset.FirstTile + pieceTileOffset);
-    }
-
     private void EmitSharedSpriteDrawX(
         SharedByteOperandShape flipX,
         NesCompiledSpriteAsset asset,
@@ -1281,38 +1167,6 @@ internal sealed partial class Portable2DNesSprites : ISdkSpriteEmitter
         return oamY >= 0 && oamY < PlayfieldOamYLimit ? oamY : 255;
     }
 
-    // A = the frame: keeps its first tile in the frame scratch.
-    private void EmitSpriteTileBaseFromA(NesCompiledSpriteAsset asset)
-    {
-        EmitMultiplyAByConstant(asset.TilesPerFrame);
-        EmitAddSignedImmediate(asset.FirstTile);
-        builder.StoreAZeroPage(NesLoweringMemory.Runtime.ByteScratch);
-    }
-
-    private void EmitSpriteTile(
-        SdkByteExpression frameExpression,
-        NesCompiledSpriteAsset asset,
-        int pieceTileOffset,
-        bool cachedDynamicTileBase)
-    {
-        if (frameExpression is SdkByteExpression.Constant constant)
-        {
-            builder.LoadAImmediate(asset.FirstTile + constant.Value * asset.TilesPerFrame + pieceTileOffset);
-            return;
-        }
-
-        if (cachedDynamicTileBase)
-        {
-            builder.LoadAZeroPage(NesLoweringMemory.Runtime.ByteScratch);
-            EmitAddSignedImmediate(pieceTileOffset);
-            return;
-        }
-
-        context.Expressions.EmitExpressionToA(frameExpression);
-        EmitMultiplyAByConstant(asset.TilesPerFrame);
-        EmitAddSignedImmediate(asset.FirstTile + pieceTileOffset);
-    }
-
     private void EmitSpriteDrawX(
         SdkWordExpression xExpression,
         SdkByteExpression? flipXExpression,
@@ -1508,24 +1362,6 @@ internal sealed partial class Portable2DNesSprites : ISdkSpriteEmitter
         builder.LdaAbsoluteY(label);
     }
 
-    private static bool AssetNeedsAnyFlipTable(NesCompiledSpriteAsset asset)
-    {
-        if (asset.FrameCount <= 1)
-        {
-            return false;
-        }
-
-        for (var pieceIndex = 0; pieceIndex < asset.Pieces.Count; pieceIndex++)
-        {
-            if (!AllEqual(PieceFlipBytes(asset, pieceIndex)))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     private string RegisterSpriteByteTable(byte[] bytes)
     {
         foreach (var (existingLabel, existingBytes) in spriteByteTables)
@@ -1544,53 +1380,19 @@ internal sealed partial class Portable2DNesSprites : ISdkSpriteEmitter
     private static int OamFlipBits(SpriteTransform flip) =>
         SpriteDrawPlan.FlipBits(flip, 0x40, 0x80);
 
-    private static byte[] PieceTileBytes(NesCompiledSpriteAsset asset, int pieceIndex)
-    {
-        var bytes = new byte[asset.FrameCount];
-        for (var f = 0; f < asset.FrameCount; f++)
-        {
-            bytes[f] = checked((byte)asset.Frames[f].Pieces[pieceIndex].TileOffset);
-        }
+    private static IReadOnlyList<IReadOnlyList<NesMetaspritePiece>> PiecesOfEachFrame(NesCompiledSpriteAsset asset) =>
+        [.. asset.Frames.Select(frame => frame.Pieces)];
 
-        return bytes;
-    }
+    private static byte[] PieceTileBytes(IReadOnlyList<IReadOnlyList<NesMetaspritePiece>> frames, int pieceIndex) =>
+        [.. frames.Select(pieces => checked((byte)pieces[pieceIndex].TileOffset))];
 
-    private static byte[] PieceFlipBytes(NesCompiledSpriteAsset asset, int pieceIndex)
-    {
-        var bytes = new byte[asset.FrameCount];
-        for (var f = 0; f < asset.FrameCount; f++)
-        {
-            bytes[f] = checked((byte)OamFlipBits(asset.Frames[f].Pieces[pieceIndex].TileFlip));
-        }
+    private static byte[] PieceFlipBytes(IReadOnlyList<IReadOnlyList<NesMetaspritePiece>> frames, int pieceIndex) =>
+        [.. frames.Select(pieces => (byte)OamFlipBits(pieces[pieceIndex].TileFlip))];
 
-        return bytes;
-    }
+    private static bool AllEqual(byte[] bytes) => bytes.All(value => value == bytes[0]);
 
-    private static bool AllEqual(byte[] bytes)
-    {
-        for (var i = 1; i < bytes.Length; i++)
-        {
-            if (bytes[i] != bytes[0])
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private static bool AssetNeedsAnyRuntimeTable(NesCompiledSpriteAsset asset)
-    {
-        for (var p = 0; p < asset.Pieces.Count; p++)
-        {
-            if (!AllEqual(PieceTileBytes(asset, p)) || !AllEqual(PieceFlipBytes(asset, p)))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+    private static bool NeedsAnyRuntimeTable(IReadOnlyList<IReadOnlyList<NesMetaspritePiece>> frames) =>
+        Enumerable.Range(0, frames[0].Count).Any(piece => !AllEqual(PieceTileBytes(frames, piece)) || !AllEqual(PieceFlipBytes(frames, piece)));
 
     // A banded draw stores at the piece's address in its first band, indexed by the pass's band.
     private void EmitStoreOamByte(ushort shadowAddress)
@@ -1613,22 +1415,6 @@ internal sealed partial class Portable2DNesSprites : ISdkSpriteEmitter
         }
 
         builder.LoadAAbsolute(shadowAddress);
-    }
-
-    private void EmitMultiplyAByConstant(int factor)
-    {
-        if (factor == 1)
-        {
-            return;
-        }
-
-        builder.StoreAZeroPage(NesLoweringMemory.Runtime.ByteScratch);
-        builder.LoadAImmediate(0);
-        for (var i = 0; i < factor; i++)
-        {
-            builder.ClearCarry();
-            builder.AddZeroPage(NesLoweringMemory.Runtime.ByteScratch);
-        }
     }
 
     // A *= factor (1..255) with shifts and adds from the factor's highest bit down, keeping the low byte.
@@ -1731,7 +1517,7 @@ internal sealed partial class Portable2DNesSprites : ISdkSpriteEmitter
         var shapes = draws
             .Where(operation => operation.FlipY is null
                 && patterns.Assets.TryGetValue(operation.SpriteId, out var asset)
-                && !asset.DrawsOwnPieces(operation.Frame)
+                && !asset.ListsEachFrame
                 && asset.Pieces.Count > 1)
             .Select(SharedDrawLogicalSpriteShapeFor)
             .ToArray();
