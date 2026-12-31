@@ -107,15 +107,15 @@ public sealed class TiledTriggersSampleTests
         repository = Path.GetDirectoryName(repository)!;
         var few = TiledTriggersScenario.Scaled(repository, 4, mixed: true);
         var many = TiledTriggersScenario.Scaled(repository, 255, mixed: true);
-        int Bytes((string Source, string Directory) layers)
+        int Bytes((string Source, string Directory) layers, int run)
         {
-            var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(layers.Source, layers.Directory, sdkLibraryImports: [Portable2DTestLibrary.Import]);
+            var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport($"{layers.Source}\n// {run}", layers.Directory, sdkLibraryImports: [Portable2DTestLibrary.Import]);
             return build.Report.ProgramPlacement!.ProgramBytes;
         }
 
         var fewBytes = 0;
         var manyBytes = 0;
-        BuildTime.StaysInProportion(() => fewBytes = Bytes(few), () => manyBytes = Bytes(many), "Two layers of 255 trigger objects");
+        BuildTime.StaysInProportion(run => fewBytes = Bytes(few, run), run => manyBytes = Bytes(many, run), "Two layers of 255 trigger objects");
 
         // Two rooms of 251 more objects each, the most a scene takes.
         var perObject = (manyBytes - fewBytes) / 502.0;

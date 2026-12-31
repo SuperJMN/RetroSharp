@@ -47,7 +47,7 @@ internal sealed class SharedFrontend : ITargetFrontend
         params object?[] options) =>
         Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new object?[]
         {
-            source.Files.Select(file => new { file.Path, file.Source, file.IsPluginPackage }), source.Physical?.RootNamespace, source.Physical?.SourceRoot,
+            source.Files.Select(file => new { file.Path, file.Source, file.IsPluginPackage, file.IsLibrary }), source.Physical?.RootNamespace, source.Physical?.SourceRoot,
             Identity(source.DeclaredLibraries), baseDirectory, Identity(libraries), imports, plugins?.Plugins.Select(Identity), assetImports, immutableData,
             options.Select(Identity),
         })));

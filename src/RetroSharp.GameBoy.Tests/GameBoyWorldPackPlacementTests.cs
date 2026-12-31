@@ -365,26 +365,17 @@ public sealed class GameBoyPayloadPlacementTests
             Path.Combine(directory, "assets", "maps", "actors.tmj"),
             GameBoyBackgroundImage.FirstTile);
 
-        var first = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(
+        var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(
             source,
             directory,
             sdkLibraryImports: [Portable2DTestLibrary.Import]);
-        var second = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(
-            source,
-            directory,
-            sdkLibraryImports: [Portable2DTestLibrary.Import]);
-        var segment = Assert.Single(first.Report.Segments, item => item.Owner == "worldpack:default");
+        var segment = Assert.Single(build.Report.Segments, item => item.Owner == "worldpack:default");
 
-        Assert.Equal("gb-rom-only-current", first.Report.SelectedProfile);
-        Assert.Equal(32 * 1024, first.Rom.Length);
-        Assert.Equal(0, first.Rom[0x147]);
+        Assert.Equal("gb-rom-only-current", build.Report.SelectedProfile);
+        Assert.Equal(32 * 1024, build.Rom.Length);
+        Assert.Equal(0, build.Rom[0x147]);
         Assert.Equal(canonical.SerializedBytes.Length, segment.Length);
-        Assert.Equal(canonical.SerializedBytes, first.Rom.AsSpan(segment.PhysicalStart, segment.Length).ToArray());
-        Assert.Equal(first.Rom, second.Rom);
-        Assert.Equal(first.Report.SelectedProfile, second.Report.SelectedProfile);
-        Assert.Equal(first.Report.RomSize, second.Report.RomSize);
-        Assert.Equal(first.Report.Segments, second.Report.Segments);
-        Assert.Equal(first.Report.OccupiedBanks, second.Report.OccupiedBanks);
+        Assert.Equal(canonical.SerializedBytes, build.Rom.AsSpan(segment.PhysicalStart, segment.Length).ToArray());
     }
 
     // A one-layer world whose cell (x, y) shows runner tile (x + y) mod 6, so neighbouring columns

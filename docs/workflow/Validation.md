@@ -114,7 +114,10 @@ checks a detail.
   (`ExplicitPortable2DTestHost`, the Master System's `MasterSystemRomCompiler`)
   and, through the CLI, `ManifestBuilds.Build` share it by its inputs
   (`SharedBuilds`). Compile through them, from a directory the tests share when
-  they write its assets, without a cache or a class fixture of your own.
+  they write its assets, without a cache or a class fixture of your own. An
+  equal program compiled again is that build, so comparing the two or timing the
+  second checks nothing: `RomBuildDeterminismTests` compares builds, and
+  `BuildTime` times one of a different text in each run.
 - A test that needs code or data in another bank lowers the bank capacity
   through the targets' test-only capacities (`GameBoyBankCrossing`,
   `MasterSystemBankCrossing`, `NesBankCrossing`), never a filler program

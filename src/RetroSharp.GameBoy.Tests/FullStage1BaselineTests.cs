@@ -14,16 +14,12 @@ public sealed class FullStage1BaselineTests
         var canonical = GameBoyTiledMapImporter.CompileWorldPack(
             FullStage1ValidationFixture.MapPath,
             GameBoyBackgroundImage.FirstTile);
-        var first = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(
-            FullStage1ValidationFixture.Source,
-            FullStage1ValidationFixture.Directory,
-            sdkLibraryImports: [Portable2DTestLibrary.Import]);
-        var second = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(
+        var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(
             FullStage1ValidationFixture.Source,
             FullStage1ValidationFixture.Directory,
             sdkLibraryImports: [Portable2DTestLibrary.Import]);
         // A pack that straddles the 16 KB boundary of a 32 KB ROM is reported as one segment per bank, back to back.
-        var segments = first.Report.Segments.Where(item => item.Owner == "worldpack:default").ToArray();
+        var segments = build.Report.Segments.Where(item => item.Owner == "worldpack:default").ToArray();
         var segment = segments[0];
         var packLength = segments.Sum(item => item.Length);
         Assert.Equal(segment.PhysicalStart + packLength, segments[^1].PhysicalStart + segments[^1].Length);
@@ -35,10 +31,8 @@ public sealed class FullStage1BaselineTests
         Assert.Equal(1_472u, canonical.Pack.Descriptor.ChunkDataOffset);
         Assert.Equal(canonical.SerializedBytes.Length, packLength);
         Assert.InRange(canonical.SerializedBytes.Length, checked((int)canonical.Pack.Descriptor.ChunkDataOffset), 7_712);
-        Assert.Equal(canonical.SerializedBytes, first.Rom.AsSpan(segment.PhysicalStart, packLength).ToArray());
-        Assert.DoesNotContain(first.Report.Segments, item => item.Owner.StartsWith("legacy-world-data", StringComparison.Ordinal));
-        Assert.Equal(first.Rom, second.Rom);
-        Assert.Equal(first.Report.Segments, second.Report.Segments);
+        Assert.Equal(canonical.SerializedBytes, build.Rom.AsSpan(segment.PhysicalStart, packLength).ToArray());
+        Assert.DoesNotContain(build.Report.Segments, item => item.Owner.StartsWith("legacy-world-data", StringComparison.Ordinal));
     }
 
     [Fact]

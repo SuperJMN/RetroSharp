@@ -42,58 +42,6 @@ public partial class GameBoyRomCompilerTests
     }
 
     [Fact]
-    public void Compiles_camera_library_helpers_over_game_boy_intrinsic_like_sdk_operations()
-    {
-        const string direct = """
-                              void Main() {
-                                  Video.Init();
-                                  Scene.Column(0, 1, 2);
-                                  Scene.Map(1, 10, 2);
-                                  Camera.Init(1, 10, 2);
-                                  i16 x = 4;
-                                  Camera.SetPosition(x, 0);
-                                  Camera.Apply();
-                              }
-                              """;
-        const string library = """
-                               void Main() {
-                                   Video.Init();
-                                   Scene.Column(0, 1, 2);
-                                   Scene.Map(1, 10, 2);
-                                   Camera.Init(1, 10, 2);
-                                   i16 x = 4;
-                                   Camera.SetPosition(x, 0);
-                                   Camera.Apply();
-                               }
-                               """;
-        Assert.Equal(GameBoyRomCompiler.CompileSource(direct), GameBoyRomCompiler.CompileSource(library));
-    }
-
-    [Fact]
-    public void Sprite_draw_via_library_helper_is_byte_identical_gb()
-    {
-        var baseDirectory = WriteSpriteAsset(
-            "player.sprite.png",
-            SpriteFrames(Rows(8, 16, "01230123", "32103210")));
-
-        const string direct = """
-                              SpriteAsset Player = Sprite.Asset("player.sprite.png");
-                              void Main() {
-                                  Video.Init();
-                                  Sprite.Draw(Player, 72, 80, 0, false, 1);
-                              }
-                              """;
-        const string library = """
-                               SpriteAsset Player = Sprite.Asset("player.sprite.png");
-                               void Main() {
-                                   Video.Init();
-                                   Sprite.Draw(Player, 72, 80, 0, false, 1);
-                               }
-                               """;
-
-        Assert.Equal(GameBoyRomCompiler.CompileSource(direct, baseDirectory), GameBoyRomCompiler.CompileSource(library, baseDirectory));
-    }
-    [Fact]
     public void Sprite_draw_library_preserves_capability_and_budget_checks_gb()
     {
         var baseDirectory = WriteSpriteAsset(
@@ -153,51 +101,6 @@ public partial class GameBoyRomCompilerTests
                               """;
 
         _ = GameBoyRomCompiler.CompileSource(source, baseDirectory);
-    }
-
-    [Fact]
-    public void Collision_aabb_via_compile_time_operand_intrinsic_is_byte_identical_gb()
-    {
-        const string direct = """
-                              void DefineWorld() {
-                                  Scene.Column(0, 0, 4);
-                                  Scene.Column(1, 0, 4);
-                                  Scene.Column(2, 0, 4);
-                                  Scene.Flags(0, 0, 1);
-                                  Scene.Flags(1, 0, 1);
-                                  Scene.Flags(2, 0, 1);
-                                  Scene.Map(3, 11, 2);
-                                  Camera.Init(3, 11, 2);
-                              }
-
-                              void Main() {
-                                  DefineWorld();
-                                  i16 footY = 16;
-                                  i16 hit = Camera.AabbTiles(72, footY - 8, 16, 16, 1);
-                                  i16 hitTop = Camera.AabbHitTop(72, footY - 8, 16, 16, 1);
-                              }
-                              """;
-        const string library = """
-                               void DefineWorld() {
-                                   Scene.Column(0, 0, 4);
-                                   Scene.Column(1, 0, 4);
-                                   Scene.Column(2, 0, 4);
-                                   Scene.Flags(0, 0, 1);
-                                   Scene.Flags(1, 0, 1);
-                                   Scene.Flags(2, 0, 1);
-                                   Scene.Map(3, 11, 2);
-                                   Camera.Init(3, 11, 2);
-                               }
-
-                               void Main() {
-                                   DefineWorld();
-                                   i16 footY = 16;
-                                   i16 hit = Camera.AabbTiles(72, footY - 8, 16, 16, 1);
-                                   i16 hitTop = Camera.AabbHitTop(72, footY - 8, 16, 16, 1);
-                               }
-                               """;
-
-        Assert.Equal(GameBoyRomCompiler.CompileSource(direct), GameBoyRomCompiler.CompileSource(library));
     }
 
     // A box query over a scene wider than its byte tile coordinate reaches is refused at the query.

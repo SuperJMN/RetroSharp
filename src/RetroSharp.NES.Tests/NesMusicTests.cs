@@ -553,7 +553,6 @@ public sealed class NesMusicTests
 
         var naturalOnlyBuild = ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(naturalOnlySource, directory);
         var naturalOnlyRom = naturalOnlyBuild.Rom;
-        Assert.Equal(naturalOnlyRom, ExplicitPortable2DTestHost.Nes.CompileSource(naturalOnlySource, directory));
         var naturalOnlyCpu = new NesTestCpu(naturalOnlyRom);
         naturalOnlyCpu.RunFrames(8);
 
@@ -566,7 +565,6 @@ public sealed class NesMusicTests
 
         var build = ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(source, directory);
         var rom = build.Rom;
-        Assert.Equal(rom, ExplicitPortable2DTestHost.Nes.CompileSource(source, directory));
         var cpu = new NesTestCpu(rom);
         cpu.RunFrames(8);
 
@@ -598,7 +596,6 @@ public sealed class NesMusicTests
 
         var build = ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(source, directory);
         var rom = build.Rom;
-        Assert.Equal(rom, ExplicitPortable2DTestHost.Nes.CompileSource(source, directory));
         var cpu = new NesTestCpu(rom);
         cpu.RunFrames(8);
 
@@ -1383,43 +1380,6 @@ public sealed class NesMusicTests
         Assert.Equal(NesLinkConstraint.Dpcm, exception.Constraint);
         Assert.Contains("SecondTheme", exception.Message, StringComparison.Ordinal);
         Assert.Contains("$FF80", exception.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Music_play_stop_via_library_helpers_are_byte_identical_nes()
-    {
-        var directory = CreateTempDirectory();
-        WriteVgmGzip(
-            Path.Combine(directory, "stage.nes.vgz"),
-            command: 0xB4,
-            [0x00, 0x30],
-            waitSamples: 735,
-            [0x04, 0x7F]);
-
-        const string direct = """
-                              MusicAsset StageTheme = Music.Asset("stage.vgz");
-                              void Main() {
-                                  Audio.Init();
-                                  Music.Play(StageTheme);
-                                  Audio.Update();
-                                  Music.Stop();
-                                  return;
-                              }
-                              """;
-        const string library = """
-                               MusicAsset StageTheme = Music.Asset("stage.vgz");
-                               void Main() {
-                                   Audio.Init();
-                                   Music.Play(StageTheme);
-                                   Audio.Update();
-                                   Music.Stop();
-                                   return;
-                               }
-                               """;
-
-        Assert.Equal(
-            ExplicitPortable2DTestHost.Nes.CompileSource(direct, directory),
-            ExplicitPortable2DTestHost.Nes.CompileSource(library, directory));
     }
 
     private static NesRomBuildResult CompileDpcmPair(string directory, bool forceMmc3)
