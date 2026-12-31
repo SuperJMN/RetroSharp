@@ -121,6 +121,10 @@ void Main()
     PrepareLevel(ref counter);
     counter.value = 0;
     PrepareLevel(ref counter);
+    counter.value = 0;
+    PrepareLevel(ref counter);
+    counter.value = 0;
+    PrepareLevel(ref counter);
 
     while (true)
     {

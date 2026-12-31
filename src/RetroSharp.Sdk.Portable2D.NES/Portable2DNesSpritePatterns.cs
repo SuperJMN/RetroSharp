@@ -303,22 +303,7 @@ internal sealed class Portable2DNesSpritePatterns : INesObjectPatterns
                 .ToArray()))
             .ToArray();
 
-    /// <summary>The bytes of code that the run-time draws of each sprite whose frames list their own pieces take, as last emitted.</summary>
-    internal Dictionary<string, int> FrameListBytes { get; } = new(StringComparer.Ordinal);
-
-    // What the program of a cartridge without banks takes at most is 32 KiB: half of it in the draws of one sprite.
-    private const int WarnedFrameListBytes = 16 * 1024;
-
-    public IReadOnlyList<Diagnostic> Warnings => [.. OverlayWarnings, .. FrameListWarnings];
-
-    private IEnumerable<Diagnostic> FrameListWarnings => entriesInLoadOrder
-        .Select(entry => (entry.Asset, Bytes: FrameListBytes.GetValueOrDefault(entry.Symbol)))
-        .Where(entry => entry.Bytes >= WarnedFrameListBytes)
-        .Select(entry => Diagnostics.ResourceWarning(
-            entry.Asset.Name,
-            DiagnosticCodes.CostlyConstruct,
-            $"NES sprite asset '{entry.Asset.Name}' takes {entry.Bytes} bytes of code in its draws of a frame computed at run time: each draw has the hardware sprites of its {entry.Asset.FrameCount} frames, which differ. "
-            + "Draw it from one place, or from a function that is not inline; draw a constant frame; or give it fewer frames, such as the parts that change in a sprite of their own."));
+    public IReadOnlyList<Diagnostic> Warnings => [.. OverlayWarnings];
 
     private IEnumerable<Diagnostic> OverlayWarnings => entriesInLoadOrder
         .Select(entry => (entry.Asset.Name, ExtraPieces: entry.Asset.Frames.Max(frame => frame.OwnPieces.Count(piece => piece.PaletteSlotOffset > 0))))
