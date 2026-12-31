@@ -299,7 +299,7 @@ public static partial class Portable2DPlugin
                     }
                     // Draws one frame of the sprite at screen position x, y for the next frame boundary. flipX mirrors it
                     // horizontally; paletteSlot selects a logical sprite palette; effect, last and None by default, is one
-                    // of the sprite effects (docs/Portable2DSdk.md, "Sprite effects"). A 16-bit coordinate (i16, u16),
+                    // of the sprite effects (docs/Portable2DSprites.md, "Sprite effects"). A 16-bit coordinate (i16, u16),
                     // an i8 variable, field or element, a constant from -32768 to 32767 or an (i8) cast is signed, and
                     // pieces past a screen edge are hidden rather than wrapped to the other side; a u8 coordinate is
                     // 0..255. x, y, frame and flipX may be any expression: one that is not a constant or a stored value is

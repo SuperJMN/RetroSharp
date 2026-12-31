@@ -40,4 +40,4 @@ dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target 
 
 The art and tiles come from `../shared/managed-world` and
 `../shared/four-slot-fixed-collection`. See "Game-owned actors (`ActorSlots`)"
-in `../../docs/Portable2DSdk.md` for the spawn API.
+in `../../docs/Portable2DActors.md` for the spawn API.

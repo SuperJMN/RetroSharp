@@ -541,7 +541,7 @@ pool, found by its type, with its `group`, `slots` and `bytesPerSlot`; in
 state the SDK keeps for each pool type Tiled fills, and other library static
 fields under `SDK state`;
 the program's named variables, the temporaries of inlined calls, unnamed scratch, and `freeBytes`
-(`docs/Portable2DSdk.md`, "RAM per slot and how many slots fit"). Which
+(`docs/Portable2DInternals.md`, "The capacity report"). Which
 function needed a temporary is not attributed. The `user-locals` and (when
 present) `user-storage` resources
 repeat the same figures, so a program near either limit reports it as

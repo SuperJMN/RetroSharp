@@ -26,7 +26,8 @@ genuinely crosses that boundary.
 | Layer ownership or validation placement | `docs/ArchitectureOverview.md` |
 | Language subset | `docs/RetroSharp.Language.md` |
 | `inline` code-generation contract | `docs/InlineCodegenPromise.md` |
-| Portable 2D public surface | `docs/Portable2DSdk.md` |
+| Portable 2D public surface | `docs/Portable2DSdk.md`, the index of a page per topic (`docs/Portable2D*.md`) |
+| How Portable2D's calls compile and what they cost | `docs/Portable2DInternals.md` |
 | Multiple scenes and activation | `docs/SceneActivation.md` |
 | Frontend preparation, Actor lowering, or SDK lowering | `docs/SdkArchitecture.md` |
 | Parser-free SDK compiler model or dependency seam | `docs/SdkArchitecture.md` |

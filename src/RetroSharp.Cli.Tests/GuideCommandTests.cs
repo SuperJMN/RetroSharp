@@ -58,9 +58,18 @@ public sealed partial class GuideCommandTests
     }
 
     [Fact]
+    public void The_sdk_topic_names_the_command_of_each_of_its_topics()
+    {
+        var output = Run("guide", "sdk").Output;
+
+        Assert.All(GuideCommand.Topics.Where(topic => topic.SourceFile.StartsWith("Portable2D", StringComparison.Ordinal) && topic.Name != "sdk"),
+            topic => Assert.Contains($"(`retrosharp guide {topic.Name}`)", output));
+    }
+
+    [Fact]
     public void A_link_to_a_section_of_another_topic_names_the_section()
     {
-        Assert.Contains("(`retrosharp guide sdk`, section \"background color\")", Run("guide", "start").Output);
+        Assert.Contains("(`retrosharp guide camera`, section \"background color\")", Run("guide", "start").Output);
     }
 
     [Fact]

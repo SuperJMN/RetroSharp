@@ -55,4 +55,4 @@ dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target 
 ```
 
 The art and tiles come from `../shared/managed-world`. See "Tile kinds" in
-`../../docs/Portable2DSdk.md` for the API.
+`../../docs/Portable2DScenes.md` for the API.

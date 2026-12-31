@@ -15,7 +15,7 @@ period as the rows the screen shows.
 
 The strip's 10 rows divide the 60 rows of the NES four-screen nametables, which
 hold six copies of it; see `Scene.RepeatVertically()` in the
-[Portable2D SDK reference](../../docs/Portable2DSdk.md) for each target's
+[Portable2D SDK reference](../../docs/Portable2DScenes.md) for each target's
 limits.
 
 Build the Game Boy ROM:

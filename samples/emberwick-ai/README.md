@@ -148,7 +148,7 @@ the floor where it was, then the lowered pegs. The open gate and the open chest 
 so they stay so when the hero leaves the cellar and comes back, and across saves; the block and the
 switch are not, so the block stands at its start again, and a new game closes the gate. In this
 program a row or a column of a scene holds at most two changed cells, the remembered ones included
-(the Game Boy's camera streams rows, [Changing tiles](../../docs/Portable2DSdk.md#changing-tiles)):
+(the Game Boy's camera streams rows, [Changing tiles](../../docs/Portable2DScenes.md#changing-tiles)):
 the lane holds the block to its one push, and the gate and the chest share a column the block
 never enters.
 

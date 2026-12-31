@@ -39,7 +39,7 @@ target-visible differences. Data/CHR placement is owned by
 | User RAM | Internal `$0000-$00F7` (248 bytes of zero page, `user-locals`, less the zero-page blocks a library reserves, such as Portable2D's 8-byte `camera` and `audio`) + `$0107-$01BF` (185 bytes in page 1, `user-storage`): 433 bytes total at most, expanding automatically to MMC3 8 KiB cartridge PRG-RAM (`$6000-$7FFF`, up to 8,192 B volatile or 6,144 B beside `Save`) when user storage or a library's RAM block overflows; CPU stack keeps `$01C0-$01FF` (64 bytes, statically bounded at build time) |
 
 User storage on the NES spans two regions governed by the shared allocator
-(`docs/Portable2DSdk.md`, "RAM per slot and how many slots fit"): up to 248
+(`docs/Portable2DInternals.md`, "User RAM regions"): up to 248
 bytes of zero page (`user-locals`, `$0000-$00F7`, less the zero-page blocks a
 library reserves from its top: 240 bytes in a program with a camera or with
 audio, 232 with both) and 185 bytes in the bottom of the stack page
@@ -1018,7 +1018,7 @@ Emberwick-sized 16x16 box over clear tiles costs about 1,463 cycles
 kind about 3,700. Generic `Scene.TileFlagsAt(...)` is not supported on NES.
 Gameplay response remains source policy.
 
-`Scene.Cover()` (see the [Portable2D reference](Portable2DSdk.md#covering-the-scene))
+`Scene.Cover()` (see the [Portable2D reference](Portable2DText.md#covering-the-scene))
 works on the NES over every kind of scene (#3747, #3974). The NES has no
 spare background, and a scene the camera streams fills the name tables' ring,
 so the page takes the first name table and the scene is written again when it
@@ -1255,7 +1255,7 @@ band comes back a column at a time:
   whole spare page's publication (whose uncover writes the scene whole) drop a
   band still being written.
 
-`Scene.Collect` (see the [Portable2D reference](Portable2DSdk.md#collectibles))
+`Scene.Collect` (see the [Portable2D reference](Portable2DScenes.md#collectibles))
 keeps its state in three of Portable2D's [library RAM blocks](#library-ram-blocks),
 136 bytes in all. These are `collectibles`, 32 bytes of bits,
 `tile_change_scratch`, 27 bytes, and `redraw_queue`, a queue of 5 name-table writes (4 tiles and a changed cell's
@@ -1340,7 +1340,7 @@ four-screen name tables' height, whether or not the camera also scrolls
 sideways, also in a program that activates scenes the camera streams (#3328). A scene that repeats vertically
 fails with a diagnostic. The capacity report shows the bits as its `collectibles` resource.
 
-`Scene.SetTile` (see the [Portable2D reference](Portable2DSdk.md#changing-tiles))
+`Scene.SetTile` (see the [Portable2D reference](Portable2DScenes.md#changing-tiles))
 keeps its 25 changes and their count, in order of row, then column (#4125),
 and four bytes of scratch in the 80 bytes of
 Portable2D's `tile_changes` block, beside `Scene.Collect`'s three, which a
@@ -1380,7 +1380,7 @@ limit (60 rows, the four-screen name tables' height; #1520, #2289). The
 capacity report's `tile-changes` resource counts the tiles the program names.
 
 A scene declared with `Scene.RepeatVertically()` (see the
-[Portable2D reference](Portable2DSdk.md#repeating-scenes)) uses the
+[Portable2D reference](Portable2DScenes.md#repeating-scenes)) uses the
 four-screen surface `Scene.Map` already fills with the scene's rows in turn: its
 height must divide the 60 rows (1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30 or 60), so
 the surface holds whole copies and no row ever streams. The camera's tile row
@@ -1392,7 +1392,7 @@ that does not divide 60, a scene wider than 64 columns, or than 32 when the
 camera never moves vertically (whose columns would stream), a packed `Scene.Load` scene or an activated one fails with a
 diagnostic.
 
-`Scene.Strip` (see the [Portable2D reference](Portable2DSdk.md#scene-strips))
+`Scene.Strip` (see the [Portable2D reference](Portable2DScenes.md#scene-strips))
 composes a scene 32 columns wide, the screen's width, from its image and lowers
 it like a `Scene.Load` map that repeats vertically, so its height must divide
 the 60 four-screen rows. The mirrored end border becomes CHR tiles of its own,
@@ -1472,7 +1472,7 @@ audio/gameplay. See `SceneActivation.md`, "NES Runtime Adapter".
 
 ## HUD
 
-A program's HUD (`Hud.Print`, see `docs/Portable2DSdk.md`) is the screen's
+A program's HUD (`Hud.Print`, see `docs/Portable2DText.md`) is the screen's
 last rows above row 29, 8 lines each: a HUD of N rows covers rows 29 − N to 28
 (#3477). Row 29, lines 232 to 239, falls in the bottom overscan that many
 televisions and emulators crop, where a coin count printed there was lost; the
@@ -1543,7 +1543,7 @@ columns and rows never reach them.
 
 Under a split, every scene's background palette 0 keeps the colors of the
 fonts the HUD prints, before the scene's own art (#3478, see the text section
-of `docs/Portable2DSdk.md`), and the build names the shades the scene merged
+of `docs/Portable2DText.md`), and the build names the shades the scene merged
 for them. The HUD's cells, whatever the camera, go through the tilemap queue at the
 frame boundaries, as a run-time `Text.Print`'s do. A scene activation writes
 the scene's name-table image but the HUD's rows, which keep what they show, so

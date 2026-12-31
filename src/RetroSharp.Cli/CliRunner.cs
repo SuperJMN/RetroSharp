@@ -27,7 +27,7 @@ public static class CliRunner
             stdout.WriteLine("retrosharp templates list|show <template>|create <template> --name <name> --output <directory>");
             stdout.WriteLine("retrosharp check [--json] [--target target] [--lib-path path] <source.rcs|retrosharp.json>  compiles every target without writing outputs");
             stdout.WriteLine("retrosharp targets  prints the targets as JSON: each id, name, ROM extension and the sidecars its builds can write");
-            stdout.WriteLine("retrosharp guide [topic]  prints the documentation for making games: start, language, sdk, examples, debug");
+            stdout.WriteLine("retrosharp guide [topic]  prints the documentation for making games; without a topic, lists them");
             stdout.WriteLine("retrosharp lsp  serves the Language Server Protocol over stdin/stdout");
             stdout.WriteLine("Project localOverrides replace a source package or complete source+plugin SDK relative to the project; locked mode requires allowLocalOverridesInLockedMode in that project.");
             stdout.WriteLine(DebugHint);

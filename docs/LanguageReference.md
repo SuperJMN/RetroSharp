@@ -584,7 +584,7 @@ The syntax is C#-like; the machine has no heap, so what needs one is missing.
 | In C# | In RetroSharp |
 | --- | --- |
 | `new Player()`, a reference to an object | Declare a struct value with `Player p;` or `Point o = { x: 8, y: 16 };`. Storage is fixed and has no identity. To copy a struct, declare it with an initializer and assign it afterwards. |
-| `string`, `char` | No run-time text. A `string` is compile-time only: it selects code or names a resource (see [Strings](#strings)); show digits as tiles (see [text and numbers on screen](Portable2DSdk.md#text-and-numbers-on-screen)). |
+| `string`, `char` | No run-time text. A `string` is compile-time only: it selects code or names a resource (see [Strings](#strings)); show digits as tiles (see [text and numbers on screen](Portable2DText.md#text-and-numbers-on-screen)). |
 | `$"..."` | Passed to a call that takes text, it writes its parts in order with no string built (see [Interpolated text](#interpolated-text)); it cannot be stored. |
 | `int`, `long`, `uint`, `float`, `double` | `u8`, `i8`, `u16`, `i16`, `bool`. Wider or fractional values are not supported. |
 | `var` | `let` (immutable local) or an explicit type. |

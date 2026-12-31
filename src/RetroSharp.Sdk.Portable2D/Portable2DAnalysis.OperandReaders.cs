@@ -383,7 +383,7 @@ public static partial class Portable2DAnalysis
     }
 
     // The screen coordinate of the screen-space sprite draws, as the sprite draw row of
-    // docs/Portable2DSdk.md describes it; Sprite.DrawWorld reads full words instead. An explicit byte cast keeps
+    // docs/Portable2DSprites.md describes it; Sprite.DrawWorld reads full words instead. An explicit byte cast keeps
     // its extension, so a target that places pieces with word arithmetic reads (u8)-6 as 250, as byte targets do.
     // A constant is the i16 it spells, so -12 is 12 px past the top or left edge and 300 is past the other one. The
     // language frontend spells an i8 operand as an (i8) cast of it (LanguageFrontend.CaptureInPlaceOperands).

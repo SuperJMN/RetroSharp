@@ -37,5 +37,5 @@ dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target 
 ```
 
 The tiles come from `../shared/collectibles` and the runner from
-`../shared/managed-world`. See "Collectibles" in `../../docs/Portable2DSdk.md`
-for the API, its limits and what it costs.
+`../shared/managed-world`. See "Collectibles" in `../../docs/Portable2DScenes.md`
+for the API and its limits, and `../../docs/Portable2DInternals.md` for what it costs.

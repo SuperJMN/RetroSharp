@@ -142,7 +142,7 @@ and method calls on runtime-indexed array elements (#1258, #1259, #1272).
      passes name distinct elements (`things[k].Draw()` with `k` fixed is valid),
      so each pass claims a band at run time: its owner's when free in that
      frame, or else one no pass claimed. The cost is measured
-     in `docs/Portable2DSdk.md` ("Sprites on a full line").
+     in `docs/Portable2DActors.md` ("Sprites on a full line").
 
 6. **The six behaviors become source pieces.** Walker, Patrol and the rest
    move to RetroSharp source next to `RetroSharp.Kinematics`, as helpers a
@@ -256,7 +256,7 @@ code goes only in the last step.
    activating a scene empties. Two Tiled layers on a three-case union cost
    `actor-framework` about 100 bytes of RAM more than V1, nearly all of it
    the temporaries of the two inlined spawn calls, which leaves the NES 10
-   bytes of its 222-byte reserve (`Portable2DSdk.md`, "Spawning from
+   bytes of its 222-byte reserve (`Portable2DActors.md`, "Spawning from
    Tiled"). #1463 later recovered 22 of those bytes, the union values the two
    calls built to empty a slot.
 3. #1441: the projectile samples `shots-simple`, `shots-bouncy` and

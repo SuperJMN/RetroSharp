@@ -296,7 +296,7 @@ The pieces do not touch the scene, the camera or the sprites. Tile contact,
 damage, defeat timing, animation and drawing stay with the game. A hazard is
 not a piece: it is an actor that implements `IHitBox` and holds a
 constant contact damage. See "Enemy behaviors as source pieces" in
-[the Portable2D reference](../../docs/Portable2DSdk.md) for defeat timing,
+[the Portable2D reference](../../docs/Portable2DActors.md) for defeat timing,
 costs and the current limits. `samples/actor-slots-behaviors` uses every
 piece except `WalkerMotion`.
 
@@ -304,7 +304,7 @@ piece except `WalkerMotion`.
 
 `src/tile-pieces.rcs` holds climbing, springs and spikes for a `KinematicBody`,
 built on the tile kinds a game declares (`enum TileKind`, "Tile kinds" in
-[the Portable2D reference](../../docs/Portable2DSdk.md#tile-kinds)). The game
+[the Portable2D reference](../../docs/Portable2DScenes.md#tile-kinds)). The game
 names its kinds and programs what touching each one does; a piece is an example
 mechanic it may call for a kind from its dispatch over `Scene.TouchTiles`, or
 replace with its own. The library never names the game's enum: a piece takes the

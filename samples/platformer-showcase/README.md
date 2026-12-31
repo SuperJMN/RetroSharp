@@ -136,7 +136,7 @@ its own.
 - The tile pieces are fixed state and inline statements: a climbing pixel costs
   about one `Scene.AabbTiles` probe, and a touch, a launch or a step off the vine
   300 to 1,200 of the target's cycles ("Tile pieces" in
-  [`docs/Portable2DSdk.md`](../../docs/Portable2DSdk.md)).
+  [`docs/Portable2DScenes.md`](../../docs/Portable2DScenes.md)).
 - Each coin is one bit of RAM, and the collectible runtime takes its RAM and
   vertical blank once for the program; a 16x16 box over 16x16 tiles costs
   about 5,000 Game Boy T-cycles a frame, 1,000 NES cycles and 3,500 Master
