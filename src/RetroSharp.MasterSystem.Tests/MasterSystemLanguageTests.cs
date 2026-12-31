@@ -9,7 +9,8 @@ using Xunit;
 // ConstrainedGenericTests need the CPU work a build reports (CpuWorkUpper), which this backend does not
 // give; InPlaceOperandTests and KinematicControllerTests use SDK calls this target does not take
 // (a world that starts below the top row) or a fixture of their own. The Game Gear builds through this backend
-// with another profile's constants, which these scenarios do not read, so no Game Gear class derives from them.
+// with another profile's constants; a scenario whose programs' code does not depend on them, or that only compares
+// two builds of one target or reads a frontend diagnostic, runs here on the Master System alone.
 
 public sealed class MutableUnionIndexTests
 {
