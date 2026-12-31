@@ -19,6 +19,8 @@ public abstract class MegaDriveMachineExtension : MachineCallLoweringExtension<M
     public virtual void EnterBlank() { }
     public virtual void FinishBlank() { }
     public virtual void EmitData() { }
+    /// <summary>The sections the extension adds to the build report.</summary>
+    public virtual IEnumerable<BuildReportSection> ReportSections => [];
 }
 
 /// <summary>Library code and storage needed even in programs without a display.</summary>

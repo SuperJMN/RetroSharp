@@ -1500,6 +1500,288 @@ public sealed class SpriteTests : IDisposable
         AnimationsOverScenario.AssertShown((x, y) => At(x, y) == At(0, 0) ? null : At(x, y));
     }
 
+    [Fact]
+    public void A_character_in_parts_says_so_in_the_report_with_what_each_form_takes()
+    {
+        AnimationsOverScenario.WriteArt(folder.FullName, null);
+        var source = AnimationsOverScenario.Source;
+
+        // Whole, the other sprite of the program, has no animation over another: it has one form and no entry.
+        var hero = Assert.Single(Forms(Build(source[(source.IndexOf(';') + 1)..])));
+
+        Assert.Equal(("Hero", "Mega Drive starts from a character in parts, and it fits"), (hero.Name, hero.DecidedBy));
+        // A tile for the legs, wherever a frame puts them, two for the heads and one for the shield, with the lists of
+        // the 11 frames, against 11 frames of 4 tiles.
+        Assert.Equal(new BuildReportSpriteFormCost("in parts", 4, 4 * 32 + 11 * 2 + 322, 3, 2, 16), hero.Chosen);
+        Assert.Equal(new BuildReportSpriteFormCost("whole", 44, 44 * 32, 1, 1, 16), hero.Other);
+    }
+
+    [Fact]
+    public void Frames_of_a_character_in_parts_that_show_the_same_share_their_list()
+    {
+        WriteParts(16, 16, 2, [TestAseprite.Cel.Of(0, 15, 3, "3")]);
+
+        var hero = Assert.Single(Forms(Build(PartsSource())));
+
+        // A tile for the part and one for each head. Five frames, the two of the walk, the blink and it over each of
+        // the walk, lead to three lists: two of two pieces, 12 bytes each, and one of one, each with its end.
+        Assert.Equal(new BuildReportSpriteFormCost("in parts", 3, 3 * 32 + 5 * 2 + 26 + 14 + 26, 2, 2, 16), hero.Chosen);
+    }
+
+    [Fact]
+    public void A_character_in_parts_shows_the_same_under_each_flip_as_one_stored_whole()
+    {
+        AnimationsOverScenario.WriteArt(folder.FullName, null);
+        var screen = new Screen(Build("""
+            SpriteAsset Hero = Sprite.Asset("hero.aseprite");
+            SpriteAsset Whole = Sprite.Asset("whole.aseprite");
+            AnimationClip Walk = Animation.Clip(Hero, "walk");
+            AnimationClip Blink = Animation.Clip(Hero, "blink");
+            void Main() {
+                Video.Init();
+                while (true) {
+                    // The closed eyes over the first drawing of the walk, kept and then drawn four times.
+                    SpriteFrame frame = Animation.Over(Blink, 0, Walk, 0);
+                    for (u8 at in 0..4) {
+                        i16 y = 12 + at * 24;
+                        Sprite.DrawTransformed(Hero, 16, y, frame, (at & 1) != 0, at >= 2);
+                        Sprite.DrawTransformed(Whole, 48, y, 0, (at & 1) != 0, at >= 2);
+                    }
+                    Video.WaitVBlank();
+                }
+            }
+            """));
+        var picture = screen.FirstPicture();
+
+        for (var at = 0; at < 4; at++)
+        {
+            int[] Shown(int x) => [.. from row in Enumerable.Range(8 + at * 24, 24) from column in Enumerable.Range(x, 24) select BitConverter.ToInt32([.. Pixel(picture, column, row), 0])];
+            Assert.Equal(Shown(44), Shown(12));
+            Assert.InRange(Shown(12).Distinct().Count(), 3, 4);
+        }
+    }
+
+    [Fact]
+    public void A_character_in_parts_past_an_edge_shows_what_one_stored_whole_shows_inside()
+    {
+        AnimationsOverScenario.WriteArt(folder.FullName, null);
+        var screen = new Screen(Build("""
+            SpriteAsset Hero = Sprite.Asset("hero.aseprite");
+            SpriteAsset Whole = Sprite.Asset("whole.aseprite");
+            AnimationClip Walk = Animation.Clip(Hero, "walk");
+            AnimationClip Blink = Animation.Clip(Hero, "blink");
+            void Main() {
+                Video.Init();
+                while (true) {
+                    SpriteFrame frame = Animation.Over(Blink, 0, Walk, 0);
+                    Sprite.Draw(Hero, -5, -3, frame, false);
+                    Sprite.Draw(Whole, 59, 61, 0, false);
+                    Sprite.Draw(Hero, 249, 215, frame, true);
+                    Sprite.Draw(Whole, 185, 151, 0, true);
+                    // Far enough past the right and the bottom for the sprite table's coordinates to come round to (16, 100).
+                    Sprite.Draw(Hero, 528, 100, frame, false);
+                    Sprite.Draw(Hero, 16, 1124, frame, false);
+                    Video.WaitVBlank();
+                }
+            }
+            """));
+        var picture = screen.FirstPicture();
+
+        // Each corner of the screen against the same pixels 64 away, where the whole one shows them all.
+        int[] Shown(int left, int top, int width, int height) =>
+            [.. from row in Enumerable.Range(top, height) from column in Enumerable.Range(left, width) select BitConverter.ToInt32([.. Pixel(picture, column, row), 0])];
+        Assert.Equal(Shown(64, 64, 16, 16), Shown(0, 0, 16, 16));
+        Assert.Equal(Shown(176, 144, 16, 16), Shown(240, 208, 16, 16));
+        Assert.InRange(Shown(0, 0, 16, 16).Distinct().Count(), 3, 4);
+        Assert.InRange(Shown(240, 208, 16, 16).Distinct().Count(), 3, 4);
+        Assert.Single(Shown(0, 90, 256, 40).Distinct());
+    }
+
+    [Fact]
+    public void A_character_in_parts_glows_as_one_stored_whole_does()
+    {
+        AnimationsOverScenario.WriteArt(folder.FullName, null);
+        var screen = new Screen(Build("""
+            SpriteAsset Hero = Sprite.Asset("hero.aseprite");
+            SpriteAsset Whole = Sprite.Asset("whole.aseprite");
+            AnimationClip Walk = Animation.Clip(Hero, "walk");
+            AnimationClip Blink = Animation.Clip(Hero, "blink");
+            void Main() {
+                Video.Init();
+                while (true) {
+                    SpriteFrame frame = Animation.Over(Blink, 0, Walk, 0);
+                    Sprite.Draw(Hero, 16, 16, frame, true, effect: Effect.Glow);
+                    Sprite.Draw(Whole, 48, 16, 0, true, effect: Effect.Glow);
+                    Sprite.Draw(Hero, 80, 16, frame, true);
+                    Video.WaitVBlank();
+                }
+            }
+            """));
+        // The glow comes and goes: every picture of a while shows both alike, and some of them lighter than the plain one.
+        var pictures = Enumerable.Range(0, 24).Select(at => at == 0 ? screen.FirstPicture() : screen.Frame()).ToArray();
+
+        static int[] Shown(byte[] picture, int x) =>
+            [.. from row in Enumerable.Range(12, 24) from column in Enumerable.Range(x, 24) select BitConverter.ToInt32([.. Pixel(picture, column, row), 0])];
+        Assert.All(pictures, picture => Assert.Equal(Shown(picture, 44), Shown(picture, 12)));
+        Assert.Contains(pictures, picture => !Shown(picture, 76).SequenceEqual(Shown(picture, 12)));
+    }
+
+    [Fact]
+    public void A_character_whose_parts_pass_the_sprite_pixels_of_a_line_is_stored_whole()
+    {
+        // Five bars as wide as the frame, one under another: each takes two sprites of 32 pixels on the lines they share.
+        WriteParts(64, 8, [.. Enumerable.Range(0, 5).Select(bar => TestAseprite.Cel.Of(bar, 0, bar, new string('3', 64)))]);
+
+        var image = Build(PartsSource());
+
+        var hero = Assert.Single(Forms(image));
+        Assert.Equal(("whole", "in parts it takes 328 sprite pixels on a line, of 256"), (hero.Chosen.Form, hero.DecidedBy));
+        Assert.Equal((2, 64), (hero.Chosen.Sprites, hero.Chosen.SpritePixelsOnALine));
+        Assert.Equal(("in parts", 11, 328), (hero.Other.Form, hero.Other.Sprites, hero.Other.SpritePixelsOnALine));
+        AssertPartsShown(new Screen(image).FirstPicture(), 63, 4);
+    }
+
+    [Fact]
+    public void A_character_with_more_parts_than_the_table_has_sprites_is_stored_whole()
+    {
+        WriteParts(16, 16, [.. Enumerable.Range(0, 64).Select(dot => TestAseprite.Cel.Of(dot, dot % 16, dot / 16, "3"))]);
+
+        var image = Build(PartsSource());
+
+        var hero = Assert.Single(Forms(image));
+        Assert.Equal(("whole", "in parts it takes 65 hardware sprites, of 64"), (hero.Chosen.Form, hero.DecidedBy));
+        Assert.Equal(1, hero.Chosen.Sprites);
+        AssertPartsShown(new Screen(image).FirstPicture(), 15, 3);
+    }
+
+    [Fact]
+    public void Characters_in_parts_whose_draws_pass_the_table_are_stored_whole()
+    {
+        WriteParts(16, 16, TestAseprite.Cel.Of(0, 0, 0, "3"), TestAseprite.Cel.Of(1, 15, 3, "3"));
+        static string Draws(int count) => string.Concat(Enumerable.Range(0, count).Select(at => $"Sprite.Draw(Hero, 0, {at * 9}, frame, false);\n"));
+
+        // Each draw takes three sprites: 21 of them fit the 64 of the table, and 22 do not.
+        var fits = Assert.Single(Forms(Build(PartsSource(Draws(21)))));
+        var image = Build(PartsSource(Draws(22)));
+
+        Assert.Equal("in parts", fits.Chosen.Form);
+        var hero = Assert.Single(Forms(image));
+        Assert.Equal(("whole", "in parts the program's draws take 66 hardware sprites, of 64"), (hero.Chosen.Form, hero.DecidedBy));
+        AssertPartsShown(new Screen(image).FirstPicture(), 15, 3);
+    }
+
+    [Fact]
+    public void Characters_in_parts_whose_draws_pass_the_sprites_of_a_line_are_stored_whole()
+    {
+        WriteParts(16, 16, TestAseprite.Cel.Of(0, 15, 3, "3"));
+        static string Draws(int count) => string.Concat(Enumerable.Range(0, count).Select(at => $"Sprite.Draw(Hero, {at * 20}, 0, frame, false);\n"));
+
+        // Each draw puts the part and the head on the lines they share: 8 of them fit the 16 of a line, and 9 do not.
+        var fits = Assert.Single(Forms(Build(PartsSource(Draws(8)))));
+        var image = Build(PartsSource(Draws(9)));
+
+        Assert.Equal("in parts", fits.Chosen.Form);
+        var hero = Assert.Single(Forms(image));
+        Assert.Equal(("whole", "in parts the program's draws take 18 hardware sprites on a line, of 16"), (hero.Chosen.Form, hero.DecidedBy));
+        AssertPartsShown(new Screen(image).FirstPicture(), 15, 3);
+    }
+
+    [Fact]
+    public void A_character_whose_lists_pass_what_a_frame_reaches_is_stored_whole()
+    {
+        // 60 dots under a head that is elsewhere in each of the 45 frames of the walk: 45 lists of 61 pieces, the one
+        // of the blink and the one the blink over each frame of the walk shares.
+        var art = Enumerable.Range(0, 60).Aggregate(new TestAseprite(16, 16), (art, part) => art.Layer($"part{part}")).Layer("head");
+        Enumerable.Range(0, 45).Aggregate(art, (art, step) => art.Frame(50,
+                [.. Enumerable.Range(0, 60).Select(dot => TestAseprite.Cel.Of(dot, dot % 16, dot / 16, "3")), TestAseprite.Cel.Of(60, step % 16, 8 + step / 16, "1")]))
+            .Frame(100, TestAseprite.Cel.Of(60, 0, 6, "4"))
+            .Tag("walk", 0, 44).Tag("blink", 45, 45)
+            .Write(folder.FullName, "hero.aseprite");
+
+        var image = Build(PartsSource());
+
+        var hero = Assert.Single(Forms(image));
+        Assert.Equal(("whole", $"in parts its lists of pieces take {91 * 2 + 46 * (61 * 12 + 2) + 14} bytes, of 32767"), (hero.Chosen.Form, hero.DecidedBy));
+        AssertPartsShown(new Screen(image).FirstPicture(), 11, 3);
+    }
+
+    [Fact]
+    public void A_character_with_a_translucent_part_over_another_is_stored_whole()
+    {
+        // The head, half seen, lies over the bar: one picture mixes the two colors, and two sprites cannot.
+        static TestAseprite.Cel Dot(int layer, byte alpha) => new(layer, 0, 6, 1, 1, [layer == 0 ? (byte)0 : (byte)255, 0, 0, alpha]);
+        new TestAseprite(16, 16, depth: 32).Layer("bar").Layer("head")
+            .Frame(100, Dot(0, 255), Dot(1, 128)).Frame(100, Dot(1, 128))
+            .Tag("walk", 0, 0).Tag("blink", 1, 1)
+            .Write(folder.FullName, "hero.aseprite");
+
+        var hero = Assert.Single(Forms(Build(PartsSource())));
+
+        Assert.Equal(("whole", "translucent pixels of one part lie over another, and separate sprites cannot mix them"), (hero.Chosen.Form, hero.DecidedBy));
+    }
+
+    [Fact]
+    public void A_character_is_stored_whole_in_a_program_that_shows_sprite_tiles_as_background()
+    {
+        WriteParts(16, 16, TestAseprite.Cel.Of(0, 15, 3, "3"));
+
+        var hero = Assert.Single(Forms(Build(PartsSource().Replace("Video.Init();", "Video.Init(); Tilemap.Set(1, 0, 6);"))));
+
+        Assert.Equal(("whole", "the program shows sprite tiles as background cells, which number the tiles of whole frames"), (hero.Chosen.Form, hero.DecidedBy));
+    }
+
+    [Fact]
+    public void A_character_that_fits_neither_in_parts_nor_whole_is_refused_with_what_each_form_takes()
+    {
+        WriteParts(288, 8, [.. Enumerable.Range(0, 5).Select(bar => TestAseprite.Cel.Of(bar, 0, bar, new string('3', 288)))]);
+
+        var error = DiagnosticAssert.ThrowsInFile(() => Build(PartsSource()), DiagnosticCodes.ResourceLimitExceeded, PathOf("hero.aseprite"));
+
+        Assert.Equal("Mega Drive sprite 'Hero' fits in neither form: in parts it takes 46 hardware sprites on a line, of 16; whole it takes 288 sprite pixels on a line, of 256. "
+            + "Give its frames fewer or narrower parts, or split it into several sprites.", error.Diagnostics[0].Message);
+    }
+
+    // A character of the given parts under a head, the last layer: its walk draws them all with a white head, and its
+    // blink only a red head, both at the row 6 of the first column.
+    private void WriteParts(int width, int height, params TestAseprite.Cel[] parts) => WriteParts(width, height, 1, parts);
+
+    // The same with a walk of several frames, all alike.
+    private void WriteParts(int width, int height, int walk, TestAseprite.Cel[] parts)
+    {
+        var head = parts.Max(part => part.Layer) + 1;
+        var art = Enumerable.Range(0, head).Aggregate(new TestAseprite(width, height), (art, part) => art.Layer($"part{part}")).Layer("head");
+        Enumerable.Range(0, walk).Aggregate(art, (art, _) => art.Frame(100, [.. parts, TestAseprite.Cel.Of(head, 0, 6, "1")]))
+            .Frame(100, TestAseprite.Cel.Of(head, 0, 6, "4"))
+            .Tag("walk", 0, walk - 1).Tag("blink", walk, walk)
+            .Write(folder.FullName, "hero.aseprite");
+    }
+
+    // A program that draws the blink of WriteParts' character over its walk at the screen's corner, or as draws says.
+    private static string PartsSource(string draws = "Sprite.Draw(Hero, 0, 0, frame, false);") =>
+        $$"""
+        SpriteAsset Hero = Sprite.Asset("hero.aseprite");
+        AnimationClip Walk = Animation.Clip(Hero, "walk");
+        AnimationClip Blink = Animation.Clip(Hero, "blink");
+        void Main() {
+            Video.Init();
+            while (true) {
+                SpriteFrame frame = Animation.Over(Blink, 0, Walk, 0);
+                {{draws}}
+                Video.WaitVBlank();
+            }
+        }
+        """;
+
+    // The red head of the blink and the black pixel of a part of the walk at the given place, of a draw at the corner.
+    private static void AssertPartsShown(byte[] picture, int partX, int partY)
+    {
+        Assert.Equal([255, 0, 0], Pixel(picture, 0, 6));
+        Assert.Equal([0, 0, 0], Pixel(picture, partX, partY));
+    }
+
+    private static BuildReportSpriteForm[] Forms(MegaDriveImage image) =>
+        (BuildReportSpriteForm[])image.Sections.Single(section => section.Name == "spriteForms").Content;
+
     private MegaDriveImage Build(string source) => MegaDriveRomCompiler.Compile(Prepare(source), new Portable2DMegaDriveLowering());
 
     private IFrontendProgram Prepare(string source, string? directory = null) => Portable2DFrontend.Instance.Prepare(

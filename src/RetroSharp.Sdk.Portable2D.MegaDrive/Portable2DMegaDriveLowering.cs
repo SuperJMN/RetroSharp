@@ -12,15 +12,17 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
     public override string Id => Portable2DLibrary.PluginId;
     private static readonly Target2DCapabilities Capabilities = MegaDriveRomCompiler.Capabilities;
     private static readonly SpriteDrawTarget Target = new("Mega Drive", Capabilities.SpriteCount);
+    // Whole, every frame has the rectangles of Pieces, transparent padding included, and Tiles of its own. In parts,
+    // each frame has its own pieces, from the front. Its tiles are one run of Block tiles from First either way.
     private sealed record Pattern(string Name, string SourcePath, int Frames, int Tiles, List<VdpPiece> Pieces)
     {
-        // Every frame has the same rectangles, including transparent padding.
-        public IReadOnlyList<SdkSpriteBudgetFrame> Budget(SpriteTransform flip)
-        {
-            var pieces = Pieces.Select(piece => new SdkSpriteBudgetPiece(
-                flip.HasFlag(SpriteTransform.FlipY) ? piece.MirroredY : piece.Y, Height: piece.Rows * 8));
-            return [new(pieces.ToArray())];
-        }
+        public IReadOnlyList<IReadOnlyList<VdpPiece>>? Parts { get; init; }
+        public int First { get; init; }
+        public int Block { get; init; }
+        public int TableBytes { get; init; }
+        public IEnumerable<int> FramePieces => Parts?.Select(frame => frame.Count) ?? Enumerable.Repeat(Pieces.Count, Frames);
+
+        public IReadOnlyList<SdkSpriteBudgetFrame> Budget(SpriteTransform flip) => Portable2DMegaDriveLowering.Budget(Parts ?? [Pieces], flip);
     }
 
     private readonly Dictionary<string, Pattern> patterns = [];
@@ -139,18 +141,32 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
 
         var colors = Colors(palette);
         var tiles = new List<byte>();
+        var budget = new SdkSpriteBudgetTarget(SpriteSizeMode.None, Capabilities.ScreenPixels.Height);
+        var chosen = ChooseForms(sheets, useArt, pieces => drawn.Count == 0 ? (0, 0) : (
+            SpritePlacementPlan.SpritesTaken(index.Main!.Block, index.Functions, Capabilities, bodies, options, Target, symbol =>
+            {
+                var sheet = sheets.Single(sheet => sheet.Symbol == symbol);
+                return new SpriteDrawArt(sheet.Name, sheet.SourcePath, _ => [.. pieces(symbol).Select(frame => frame.Count)]);
+            }, plans.Program.FrameRegions),
+            Portable2DAnalysis.SpritesOnALine(draw => SdkSpriteBudget.Draw(budget, draw, SpriteDrawPlan.Flips(draw).Select(flip => Budget(pieces(draw.SpriteId), flip))),
+                options, plans.Program.FrameRegions)));
+        forms.Clear();
+        forms.AddRange(chosen.Values);
         var window = kept.Cells.Count == 0 ? null : PackWindow(palette.AssignmentFor("$window"), tiles);
         if (Board) PackBoard(palette.AssignmentFor("$board"), tiles);
         foreach (var sheet in sheets)
         {
-            var pattern = Pack(sheet, palette.AssignmentFor(sheet.Symbol), tiles, drawn.GetValueOrDefault(sheet.Symbol)
+            var orientations = drawn.GetValueOrDefault(sheet.Symbol)
                 ?? new SpriteOrientations(plans.Setup.TypedResources.OfType<SdkPluginSpriteAssetResourceDeclaration>()
-                    .Single(sprite => sprite.Handle.Symbol == sheet.Symbol).Span));
+                    .Single(sprite => sprite.Handle.Symbol == sheet.Symbol).Span);
+            var assignment = palette.AssignmentFor(sheet.Symbol);
+            var pattern = chosen.GetValueOrDefault(sheet.Symbol) is { Form: SpriteForm.Parts } form
+                ? PackParts(sheet, form.Chosen, assignment, tiles, orientations) : Pack(sheet, assignment, tiles, orientations);
             patterns.Add(sheet.Symbol, pattern);
-            if (useArt) AddCells(pattern.Pieces[0].Tile, pattern.Frames * pattern.Tiles);
+            if (useArt) AddCells(pattern.First, pattern.Block);
         }
         if (useArt) SdkStaticSetupPlan.RequireSpriteBackgroundTilesFit(Target.Name, BuiltinTilePatterns.Count,
-            sheets.Select(sheet => (sheet.Name, sheet.SourcePath, patterns[sheet.Symbol].Frames * patterns[sheet.Symbol].Tiles)).ToArray());
+            sheets.Select(sheet => (sheet.Name, sheet.SourcePath, patterns[sheet.Symbol].Block)).ToArray());
 
         var plane = background == null ? null : PackStrip(operations.CameraProgram, strip!, background, palette.AssignmentFor(background.Symbol), tiles);
         void PackRooms()
@@ -178,9 +194,8 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
             symbol =>
             {
                 var asset = Target.Asset(patterns, symbol);
-                return new SpriteDrawArt(asset.Name, asset.SourcePath, _ => Enumerable.Repeat(asset.Pieces.Count, asset.Frames).ToArray());
+                return new SpriteDrawArt(asset.Name, asset.SourcePath, _ => [.. asset.FramePieces]);
             }, plans.Program.FrameRegions);
-        var budget = new SdkSpriteBudgetTarget(SpriteSizeMode.None, Capabilities.ScreenPixels.Height);
         Portable2DAnalysis.ValidateFrameBudgets(Capabilities, draw =>
         {
             var asset = Target.Asset(patterns, draw.SpriteId);
@@ -392,7 +407,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         if (tiles.Count >= Vdp.PlaneA - 32)
             throw ResourceFiles.Error(sheet.SourcePath, DiagnosticCodes.ResourceLimitExceeded,
                 $"Mega Drive art exceeds {Vdp.PatternCount - 1} tiles at '{sheet.Name}'. Use fewer or smaller frames.");
-        int Pixel(int col, int row) => col < sheet.FrameWidth && row < sheet.FrameHeight && pixels[row, col] is { } color
+        int Pixel(int col, int row) => col < pixels.GetLength(1) && row < pixels.GetLength(0) && pixels[row, col] is { } color
             ? assignment.EntryFor(color).Entry : 0;
         for (int row = y; row < y + 8; row++)
         for (int col = x; col < x + 8; col += 2)
@@ -404,20 +419,10 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
     private static Pattern Pack(SpriteSheet sheet, PaletteSetAssignment assignment, List<byte> tiles,
         SpriteOrientations orientations)
     {
-        var pieces = new List<VdpPiece>();
         var box = sheet.Box;
         int bank = assignment.Palettes.SingleOrDefault();
-        int count = 0;
-        for (int y = 0; y < sheet.FrameHeight; y += 32)
-        for (int x = 0; x < sheet.FrameWidth; x += 32)
-        {
-            int w = Math.Min(4, (sheet.FrameWidth - x + 7) / 8);
-            int h = Math.Min(4, (sheet.FrameHeight - y + 7) / 8);
-            int dx = x - box.OriginX, dy = y - box.OriginY;
-            pieces.Add(new(dx, dy, SpriteDrawPlan.Mirror(box.Width, w * 8, dx), SpriteDrawPlan.Mirror(box.Height, h * 8, dy), w, h,
-                bank << 13 | (tiles.Count / 32 + 1 + count)));
-            count += w * h;
-        }
+        var pieces = WholePieces(sheet).Select(piece => piece with { Tile = bank << 13 | (tiles.Count / 32 + 1 + piece.Tile) }).ToList();
+        int count = pieces.Sum(piece => piece.Columns * piece.Rows);
 
         orientations.PieceOffsetsAreSigned(sheet.Name, flip => pieces.SelectMany(p => new[]
         {
@@ -430,7 +435,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         for (int col = 0; col < piece.Columns; col++)
         for (int row = 0; row < piece.Rows; row++)
             Tile(sheet, pixels, assignment, piece.X + box.OriginX + col * 8, piece.Y + box.OriginY + row * 8, tiles);
-        return new(sheet.Name, sheet.SourcePath, sheet.Frames.Count, count, pieces);
+        return new(sheet.Name, sheet.SourcePath, sheet.Frames.Count, count, pieces) { First = pieces[0].Tile, Block = sheet.Frames.Count * count };
     }
 
     private readonly Dictionary<(string Clip, SdkSpriteOperations.Kind Kind), CompilerGeneratedRomTable> tables = [];
