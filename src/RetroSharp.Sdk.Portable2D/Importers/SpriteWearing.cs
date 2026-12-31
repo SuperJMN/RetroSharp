@@ -8,7 +8,7 @@ internal sealed record SpriteWearing(SpriteWearingFrames Own, IReadOnlyList<(str
 {
     /// <summary>
     /// That of <paramref name="files"/>, of which <paramref name="loaded"/> is the one read, with the points
-    /// <paramref name="named"/>, those of every variant. A point that some game cannot read has no places.
+    /// <paramref name="named"/>, those of every variant and of none. A point that some game cannot read has no places.
     /// </summary>
     public static SpriteWearing Of(IReadOnlyList<AsepriteFile> files, AsepriteFile loaded, IReadOnlyList<AsepritePoint> named)
     {
