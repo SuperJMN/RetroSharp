@@ -17,7 +17,7 @@ public static class Program
 
           retrosharp-art info <file> [filters] [--only <section>,...]
               Canvas, box, tags, layers, frames, drawings, colors, points, and the file of each console.
-              Sections: files, tags, layers, frames, drawings, colors, points.
+              Sections: files, tags, layers, frames, drawings, colors, points, variants.
           retrosharp-art check <file>
               Problems a build stops at, and hints of what deserves a look, in every file of the character.
           retrosharp-art compare <file> <other> [filters]

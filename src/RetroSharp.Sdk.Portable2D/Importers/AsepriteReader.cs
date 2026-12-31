@@ -87,7 +87,7 @@ internal sealed class AsepriteReader
                 file.BaseStream.Position = chunkEnd;
             }
 
-            frames.Add(new AsepriteFrame(milliseconds, [.. cels.OrderBy(cel => cel.Layer.Index + cel.Order).ThenBy(cel => cel.Order).Select(Resolved)]));
+            frames.Add(new AsepriteFrame(milliseconds, [.. cels.Select(Resolved).OrderBy(cel => cel.Depth)]));
             file.BaseStream.Position = end;
         }
     }

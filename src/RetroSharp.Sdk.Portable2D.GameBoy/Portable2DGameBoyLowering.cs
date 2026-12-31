@@ -356,7 +356,7 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
     public override void PrepareSprites(GameBoySpriteSetup setup)
     {
         var patterns = Portable2DGameBoySpritePatterns.Of(setup.ObjectPatterns);
-        ram.ReserveSprites(setup.Ram, UsesSpriteTable, patterns.PagedAssets.Count, patterns.WidePagedFrames, patterns.EffectPalette.Free is not null);
+        ram.ReserveSprites(setup.Ram, UsesSpriteTable, patterns.PagedAssets.Count, patterns.EffectPalette.Free is not null);
     }
 
     public override void AttachLoweringContext(GameBoyLoweringContext context)
