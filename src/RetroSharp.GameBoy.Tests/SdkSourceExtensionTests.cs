@@ -17,7 +17,7 @@ public sealed class SdkSourceExtensionTests
     [Fact]
     public void A_plugin_source_package_in_a_physical_library_maps_to_its_own_virtual_document()
     {
-        var root = Path.Combine(Path.GetTempPath(), "retrosharp-plugin-origins", "src");
+        var root = Path.Combine(TestTemp.Root, "retrosharp-plugin-origins", "src");
         var group = new PhysicalNamespaceSourceGroup(
             [new PhysicalNamespaceSourceFile(Path.Combine(root, "api.rcs"), "u8 Api() { return 1; }\n")], "Lib", root);
         var plugins = new SdkPluginRegistry([Portable2DPlugin.Create()]);

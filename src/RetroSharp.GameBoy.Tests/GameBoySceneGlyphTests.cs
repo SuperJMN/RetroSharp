@@ -12,7 +12,7 @@ using Xunit;
 /// </summary>
 public sealed class GameBoySceneGlyphTests : IDisposable
 {
-    private readonly string directory = Directory.CreateTempSubdirectory("retrosharp-scene-glyphs-").FullName;
+    private readonly string directory = TestTemp.NewDirectory("scene-glyphs").FullName;
 
     public void Dispose() => Directory.Delete(directory, recursive: true);
 

@@ -155,7 +155,7 @@ public sealed class FunctionalScenarioRunnerTests
     public void Scenario_loader_rejects_unknown_contract_fields()
     {
         var source = File.ReadAllText(TestRepository.File("validation/scenarios/fixtures/contract-probe.json"));
-        var path = Path.GetTempFileName();
+        var path = Path.Combine(TestTemp.NewDirectory("scenario").FullName, "scenario.json");
         try
         {
             File.WriteAllText(path, source.Replace("\"id\":", "\"unexpected\": true,\n  \"id\":", StringComparison.Ordinal));
@@ -174,7 +174,7 @@ public sealed class FunctionalScenarioRunnerTests
     public void Scenario_loader_rejects_a_feature_omitted_from_the_checked_schema_contract()
     {
         var source = File.ReadAllText(TestRepository.File("validation/scenarios/fixtures/contract-probe.json"));
-        var path = Path.GetTempFileName();
+        var path = Path.Combine(TestTemp.NewDirectory("scenario").FullName, "scenario.json");
         try
         {
             File.WriteAllText(path, source.Replace("    \"spriteOam\": false,\n", string.Empty, StringComparison.Ordinal));
@@ -1110,7 +1110,7 @@ public sealed class FunctionalScenarioRunnerTests
     [Fact]
     public void A_master_system_scenario_loads_with_the_sms_target()
     {
-        var path = Path.Combine(Path.GetTempPath(), $"sms-scenario-{Guid.NewGuid():N}.json");
+        var path = Path.Combine(TestTemp.NewDirectory("scenario").FullName, "sms.json");
         try
         {
             File.WriteAllText(path, File.ReadAllText(TestRepository.File("validation/scenarios/fixtures/contract-probe.json"))

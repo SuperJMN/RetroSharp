@@ -159,8 +159,7 @@ public sealed class MasterSystemBorderColorTests
 
     private static string CreateNonZeroSkyWorld(out RetroSharp.Sdk.Portable2D.PaletteRgb skyColor)
     {
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-border-color-tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("border-color-tests").FullName;
         var sky = (R: (byte)0x55, G: (byte)0xAA, B: (byte)0xFF);
         var ground = (R: (byte)0x00, G: (byte)0xAA, B: (byte)0x00);
         skyColor = new(sky.R, sky.G, sky.B);

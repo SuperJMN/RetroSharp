@@ -382,8 +382,7 @@ public sealed class MasterSystemBankedDataTests
 
     private static string NewTempDirectory()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-sms-banked-data-tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("sms-banked-data-tests").FullName;
         return directory;
     }
 }

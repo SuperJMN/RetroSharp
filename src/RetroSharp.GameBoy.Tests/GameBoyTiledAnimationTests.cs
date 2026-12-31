@@ -822,11 +822,7 @@ public sealed class GameBoyTiledAnimationTests
     private static string WriteStripWorld(int width = 64, bool animated = true)
     {
         const int height = 4;
-        var directory = Path.Combine(
-            Path.GetTempPath(),
-            "RetroSharp.GameBoy.Tests",
-            Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.GameBoy.Tests").FullName;
         GameBoyTestSupport.WriteTiledTilesheetPng(directory, "strip.png", 8, 8, 1, 2, 3);
         GameBoyTestSupport.WriteTiledTilesheetPng(directory, "dot.png", 8, 8, 3);
         var tiles = animated
@@ -888,11 +884,7 @@ public sealed class GameBoyTiledAnimationTests
 
     private static string WriteThreeRootLongAnimationMap()
     {
-        var directory = Path.Combine(
-            Path.GetTempPath(),
-            "RetroSharp.GameBoy.Tests",
-            Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.GameBoy.Tests").FullName;
         GameBoyTestSupport.WriteTiledTilesheetPng(
             directory,
             "animated.png",

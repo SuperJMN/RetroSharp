@@ -55,7 +55,7 @@ public sealed class NesSceneChangeLengthTests : SceneChangeLengthTests
     public void Cells_the_game_changed_show_changed_in_the_columns_a_change_of_scene_writes(int hallCells)
     {
         Assert.True(ChestCells.All(cell => cell * 2 >= ImageColumns), "a chest lies in the columns the activation's image holds, so the change of scene no longer writes it");
-        var directory = Directory.CreateTempSubdirectory("retrosharp-scene-change-");
+        var directory = TestTemp.NewDirectory("scene-change");
         try
         {
             var sample = TestRepository.Directory("samples/top-down-rooms");
@@ -165,7 +165,7 @@ public sealed class NesSceneChangeLengthTests : SceneChangeLengthTests
     [InlineData(13, 9, 96, 0, new int[0], 2, "shows name-table rows 28 to 30")]
     public void A_change_from_a_scrolling_zone_to_a_small_scene_with_a_hud_shows_within_the_bound(int zoneTiles, int smallTiles, int heroY, int expectedCameraY, int[] backgroundOnLines, int hudRows, string splitRows)
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-hud-scene-change-");
+        var directory = TestTemp.NewDirectory("hud-scene-change");
         try
         {
             var sample = TestRepository.Directory("samples/top-down-rooms");
@@ -298,7 +298,7 @@ public sealed class NesSceneChangeLengthTests : SceneChangeLengthTests
     [Fact]
     public void A_change_to_a_thirty_row_scene_with_a_hud_settles_at_the_bottom_within_the_bound()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-hud-thirty-row-");
+        var directory = TestTemp.NewDirectory("hud-thirty-row");
         try
         {
             var sample = TestRepository.Directory("samples/top-down-rooms");

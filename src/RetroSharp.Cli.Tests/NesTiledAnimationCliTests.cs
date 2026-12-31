@@ -11,7 +11,7 @@ public sealed class NesTiledAnimationCliTests
     public void Runtime_toggle_freezes_the_current_frame_without_ppu_commits_then_resumes()
     {
         var mapPath = TestRepository.File("samples/tiled-animation/assets/maps/animated.tmj");
-        var sourcePath = Path.Combine(Path.GetTempPath(), $"retrosharp-tiled-animation-toggle-{Guid.NewGuid():N}.rcs");
+        var sourcePath = Path.Combine(TestTemp.NewDirectory("tiled-animation-toggle").FullName, "main.rcs");
         var romPath = Path.ChangeExtension(sourcePath, ".nes");
         try
         {
@@ -101,7 +101,7 @@ public sealed class NesTiledAnimationCliTests
     public void Native_tiled_animation_runs_without_a_camera_runtime()
     {
         var mapPath = TestRepository.File("samples/tiled-animation/assets/maps/animated.tmj");
-        var sourcePath = Path.Combine(Path.GetTempPath(), $"retrosharp-tiled-animation-{Guid.NewGuid():N}.rcs");
+        var sourcePath = Path.Combine(TestTemp.NewDirectory("tiled-animation").FullName, "main.rcs");
         var romPath = Path.ChangeExtension(sourcePath, ".nes");
         try
         {
@@ -289,7 +289,7 @@ public sealed class NesTiledAnimationCliTests
         Assert.Equal(6, compiled.Animations.Runs.Count);
         Assert.InRange(definition.PaletteSlot, (byte)0, (byte)3);
 
-        var romPath = Path.Combine(Path.GetTempPath(), $"retrosharp-tiled-animation-{Guid.NewGuid():N}.nes");
+        var romPath = Path.Combine(TestTemp.NewDirectory("tiled-animation").FullName, "main.nes");
         try
         {
             using var stdout = new StringWriter();

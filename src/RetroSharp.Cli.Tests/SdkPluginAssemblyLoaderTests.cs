@@ -27,7 +27,7 @@ public sealed class SdkPluginAssemblyLoaderTests : IDisposable
     [Fact]
     public void Loader_reports_a_missing_path()
     {
-        var suppliedPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "missing.dll");
+        var suppliedPath = Path.Combine(TestTemp.Root, "missing", "missing.dll");
 
         var error = DiagnosticAssert.ThrowsInFile(() =>
             SdkRegistryResolver.ResolvePlugins([suppliedPath]), DiagnosticCodes.SdkFileNotFound, suppliedPath);
@@ -244,8 +244,7 @@ public sealed class SdkPluginAssemblyLoaderTests : IDisposable
 
     private static TemporaryDirectory TemporaryWorkspace()
     {
-        var path = Path.Combine(Path.GetTempPath(), "retrosharp-plugin-loader-tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(path);
+        var path = TestTemp.NewDirectory("plugin-loader-tests").FullName;
         return new TemporaryDirectory(path);
     }
 

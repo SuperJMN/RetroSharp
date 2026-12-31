@@ -1262,7 +1262,7 @@ public sealed class GameBoyWorldActivationTests
                               """;
 
         var error = DiagnosticAssert.ThrowsAt(
-            () => ExplicitPortable2DTestHost.GameBoy.CompileSource(source, Path.GetTempPath()), DiagnosticCodes.PluginSourceError, "Scene.Width()");
+            () => ExplicitPortable2DTestHost.GameBoy.CompileSource(source, TestTemp.Root), DiagnosticCodes.PluginSourceError, "Scene.Width()");
 
         Assert.Contains("SceneAsset Level = Scene.Load(\"level.tmj\")", error.Message, StringComparison.Ordinal);
     }
@@ -2139,8 +2139,7 @@ public sealed class GameBoyWorldActivationTests
     [Fact]
     public void Columns_streamed_over_a_band_world_land_in_its_rows()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.GameBoy.Tests").FullName;
         GameBoyTestSupport.WriteTiledTilesheetPng(directory, "worlds.png", 8, 8, 1, 2, 3, 0);
         WriteBandMap(directory, "top", streamY: 0, width: 40, height: 20);
         WriteBandMap(directory, "band", streamY: 4, width: 40, height: 20);
@@ -2222,8 +2221,7 @@ public sealed class GameBoyWorldActivationTests
 
     private static string WriteDistinctWorlds()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.GameBoy.Tests").FullName;
         GameBoyTestSupport.WriteTiledTilesheetPng(directory, "worlds.png", 8, 8, 1, 2, 3, 0);
         File.WriteAllText(
             Path.Combine(directory, "stage1.tsj"),
@@ -2288,8 +2286,7 @@ public sealed class GameBoyWorldActivationTests
     // Two 2-tile-high worlds of one tile: Stage1's has no flags, Stage2's is solid.
     private static string WriteWorldsWhereOnlyStage2IsSolid(int stage2Width = 2, int stage1Size = 2)
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.GameBoy.Tests").FullName;
         GameBoyTestSupport.WriteTiledTilesheetPng(directory, "worlds.png", 8, 8, 1, 3);
         foreach (var (name, tiles) in new[]
                  {
@@ -2330,8 +2327,7 @@ public sealed class GameBoyWorldActivationTests
     [Fact]
     public void A_user_activation_loop_whose_work_outlasts_vblank_still_completes_activation()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.GameBoy.Tests").FullName;
         GameBoyTestSupport.WriteTiledTilesheetPng(directory, "worlds.png", 8, 8, 1, 2, 3, 0);
         WriteBandMap(directory, "stage1", streamY: 0);
         try
@@ -2384,8 +2380,7 @@ public sealed class GameBoyWorldActivationTests
         bool distinctTileMapPatterns = false,
         int animationFrames = 2)
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.GameBoy.Tests").FullName;
         GameBoyTestSupport.WriteTiledTilesheetPng(directory, "worlds.png", 8, 8, 1, 3);
         File.WriteAllText(
             Path.Combine(directory, "worlds.tsj"),

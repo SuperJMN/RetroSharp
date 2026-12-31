@@ -190,7 +190,7 @@ public sealed class TiledWorldAndEpisodicMemoryTests
     [Fact]
     public void TiledWorldSummarizer_reads_the_tile_classes_of_an_external_tsx_tileset()
     {
-        var dir = Directory.CreateTempSubdirectory("retrosharp-ai-host-tsx-");
+        var dir = TestTemp.NewDirectory("ai-host-tsx");
         try
         {
             File.WriteAllText(System.IO.Path.Combine(dir.FullName, "tiles.tsx"), """
@@ -261,7 +261,7 @@ public sealed class TiledWorldAndEpisodicMemoryTests
     [Fact]
     public void EpisodicMemoryStore_persists_bounds_history_and_archives_a_game_as_the_next_begins()
     {
-        var dir = Directory.CreateTempSubdirectory("retrosharp-ai-host-mem-");
+        var dir = TestTemp.NewDirectory("ai-host-mem");
         try
         {
             var path = Path.Combine(dir.FullName, "memory.json");
@@ -329,7 +329,7 @@ public sealed class TiledWorldAndEpisodicMemoryTests
     [Fact]
     public void Lasting_memories_and_the_opinion_persist_and_a_lasting_memory_id_is_never_given_again()
     {
-        var dir = Directory.CreateTempSubdirectory("retrosharp-ai-host-mem-");
+        var dir = TestTemp.NewDirectory("ai-host-mem");
         try
         {
             var path = Path.Combine(dir.FullName, "memory.json");
@@ -412,7 +412,7 @@ public sealed class TiledWorldAndEpisodicMemoryTests
             TestFixtures.LoadEmberManifest(includeDialogue: false, includeBark: false),
             ram,
             memory,
-            Path.GetTempPath(),
+            TestTemp.Root,
             clock: new FakeAIHostClock());
         await runtime.ConnectAsync();
         var cursor = runtime.CreateEventCursor();
@@ -443,7 +443,7 @@ public sealed class TiledWorldAndEpisodicMemoryTests
             AIManifestLoader.LoadFromJson(TestFixtures.FullManifestJson()),
             ram,
             memory,
-            Path.GetTempPath(),
+            TestTemp.Root,
             clock: new FakeAIHostClock());
 
         await (attachedOnFirstUse ? runtime.EnsureInitialConnectAsync() : (Task)runtime.ConnectAsync());
@@ -463,7 +463,7 @@ public sealed class TiledWorldAndEpisodicMemoryTests
             AIManifestLoader.LoadFromJson(TestFixtures.FullManifestJson()),
             ram,
             memory,
-            Path.GetTempPath(),
+            TestTemp.Root,
             clock: new FakeAIHostClock());
         await runtime.ConnectAsync();
         memory.Add("The hero cut the hedge", game: 1);
@@ -493,7 +493,7 @@ public sealed class TiledWorldAndEpisodicMemoryTests
             TestFixtures.LoadEmberManifest(includeDialogue: false, includeBark: false),
             ram,
             memory,
-            Path.GetTempPath(),
+            TestTemp.Root,
             clock: new FakeAIHostClock());
         await runtime.ConnectAsync();
         memory.Add("The hero cut the hedge", game: 1);
@@ -518,7 +518,7 @@ public sealed class TiledWorldAndEpisodicMemoryTests
             TestFixtures.LoadEmberManifest(includeDialogue: false, includeBark: false),
             ram,
             new EpisodicMemoryStore(),
-            Path.GetTempPath(),
+            TestTemp.Root,
             clock: new FakeAIHostClock());
         var cursor = runtime.CreateEventCursor();
 
@@ -627,6 +627,6 @@ public sealed class TiledWorldAndEpisodicMemoryTests
             TestFixtures.LoadEmberManifest(includeDialogue: false, includeBark: false),
             ram,
             memory,
-            Path.GetTempPath(),
+            TestTemp.Root,
             clock: new FakeAIHostClock());
 }

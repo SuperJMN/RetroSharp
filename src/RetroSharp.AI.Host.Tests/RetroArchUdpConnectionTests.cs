@@ -296,7 +296,7 @@ public sealed class RetroArchUdpConnectionTests
             new RetroArchUdpOptions { Host = "127.0.0.1", Port = server.Port, AddressingMode = RetroArchAddressingMode.BusAddress, ReceiveTimeout = TimeSpan.FromMilliseconds(200) },
             clock);
         await using var console = new AIConsole(
-            new AIGameCatalog([new AIGameBundle(Path.Combine(Path.GetTempPath(), "first"), first), new AIGameBundle(Path.Combine(Path.GetTempPath(), "second"), second)]),
+            new AIGameCatalog([new AIGameBundle(Path.Combine(TestTemp.Root, "first"), first), new AIGameBundle(Path.Combine(TestTemp.Root, "second"), second)]),
             connection,
             (bundle, memory) => new AIHostRuntime(bundle.Manifest, memory, new EpisodicMemoryStore(), bundle.Root, clock: clock));
         int Asked() => server.ReceivedCommands.Count(command => command.StartsWith("READ_CORE_MEMORY ", StringComparison.Ordinal));
@@ -379,7 +379,7 @@ public sealed class RetroArchUdpConnectionTests
             new RetroArchUdpOptions { Host = "127.0.0.1", Port = server.Port, AddressingMode = RetroArchAddressingMode.Auto, ReceiveTimeout = TimeSpan.FromMilliseconds(200) },
             clock);
         await using var console = new AIConsole(
-            new AIGameCatalog([new AIGameBundle(Path.Combine(Path.GetTempPath(), "ember.gb"), gameBoy), new AIGameBundle(Path.Combine(Path.GetTempPath(), "ember.sms"), masterSystem)]),
+            new AIGameCatalog([new AIGameBundle(Path.Combine(TestTemp.Root, "ember.gb"), gameBoy), new AIGameBundle(Path.Combine(TestTemp.Root, "ember.sms"), masterSystem)]),
             connection,
             (bundle, memory) => new AIHostRuntime(bundle.Manifest, memory, new EpisodicMemoryStore(), bundle.Root, clock: clock));
         await console.ServiceStepAsync();
@@ -758,7 +758,7 @@ public sealed class RetroArchUdpConnectionTests
         Assert.Empty(server.ReceivedCommands);
     }
 
-    private static AIGameCatalog Catalog(AIManifest manifest) => new([new AIGameBundle(Path.GetTempPath(), manifest)]);
+    private static AIGameCatalog Catalog(AIManifest manifest) => new([new AIGameBundle(TestTemp.Root, manifest)]);
 
     // The game's one memory on a connection whose addressing mode the options fix.
     private static IEmulatorMemoryTransport Memory(RetroArchUdpConnection connection, AIManifest manifest) =>

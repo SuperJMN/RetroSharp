@@ -13,8 +13,7 @@ public sealed class GameBoyTypedSpriteResourceDeclarationTests
     [Fact]
     public void World_before_local_sprite_declaration_correctly_splits_video_tile_regions()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.GameBoy.Tests").FullName;
         var mapName = CreateUniqueWorldMap(directory, "stage", tileCount: 100);
         var spriteName = CreateSpriteFrames(directory, "hero", tileCount: 160);
 
@@ -72,8 +71,7 @@ public sealed class GameBoyTypedSpriteResourceDeclarationTests
     [Fact]
     public void World_before_local_sprite_declaration_preserves_physical_error_precedence()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.GameBoy.Tests").FullName;
 
         // Precedence 1: the background's room beside the sprites, 183 tiles beside 200, exceeded when split regions are
         // forced, whether the sprite is declared before the scene or after it.
@@ -196,8 +194,7 @@ public sealed class GameBoyTypedSpriteResourceDeclarationTests
     [Fact]
     public void Multiworld_with_sprite_rebases_sprite_to_hardware_offset()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.GameBoy.Tests").FullName;
         var stage1 = CreateUniqueWorldMap(directory, "stage1", tileCount: 16);
         var stage2 = CreateUniqueWorldMap(directory, "stage2", tileCount: 16);
         var sprite = CreateSpriteFrames(directory, "hero", tileCount: 4);
@@ -230,8 +227,7 @@ public sealed class GameBoyTypedSpriteResourceDeclarationTests
     [Fact]
     public void Scenes_and_sprites_past_256_tiles_split_the_video_tile_regions_observable_in_hardware_oam()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.GameBoy.Tests").FullName;
         var home = CreateUniqueWorldMap(directory, "home", tileCount: 10);
         var stageA = CreateUniqueWorldMap(directory, "stage-a", tileCount: 110);
         var stageB = CreateUniqueWorldMap(directory, "stage-b", tileCount: 110);

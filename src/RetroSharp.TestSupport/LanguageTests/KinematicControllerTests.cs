@@ -112,7 +112,7 @@ public abstract class KinematicControllerTests(ITestOutputHelper output)
     {
         const int width = 16;
         const int maxX = 320 - width;
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-kinematic-bounds-" + Guid.NewGuid().ToString("N"));
+        var directory = TestTemp.NewDirectory("kinematic-bounds").FullName;
         Directory.CreateDirectory(Path.Combine(directory, "assets"));
         try
         {
@@ -363,7 +363,7 @@ public abstract class KinematicControllerTests(ITestOutputHelper output)
     [InlineData(32, true)]
     public void Jump_passes_up_through_platform_and_lands_only_after_crossing_its_top(int impulse, bool landsAbove)
     {
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-kinematic-platform-" + Guid.NewGuid().ToString("N"));
+        var directory = TestTemp.NewDirectory("kinematic-platform").FullName;
         Directory.CreateDirectory(Path.Combine(directory, "assets"));
         try
         {

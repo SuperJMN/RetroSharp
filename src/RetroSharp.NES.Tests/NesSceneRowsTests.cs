@@ -281,7 +281,7 @@ public sealed class NesSceneRowsTests
     [InlineData(false)]
     public void A_scene_requested_as_an_opening_box_uncovers_shows_and_walks_as_without_the_box(bool follows)
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-nes-box-activation-").FullName;
+        var directory = TestTemp.NewDirectory("nes-box-activation").FullName;
         try
         {
             TopDownRoomsReference.CopyTo(directory);
@@ -321,7 +321,7 @@ public sealed class NesSceneRowsTests
     [Fact]
     public void A_box_s_band_writes_only_the_attribute_groups_it_overlaps_across_the_nametable_boundary_and_into_the_gap()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-nes-band-attr-ranges-").FullName;
+        var directory = TestTemp.NewDirectory("nes-band-attr-ranges").FullName;
         try
         {
             TopDownRoomsReference.CopyTo(directory);
@@ -456,7 +456,7 @@ public sealed class NesSceneRowsTests
     [Fact]
     public void A_box_s_band_over_a_short_scene_writes_no_attribute_group_of_the_gap()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-nes-band-attr-gap-").FullName;
+        var directory = TestTemp.NewDirectory("nes-band-attr-gap").FullName;
         try
         {
             TopDownRoomsReference.CopyTo(directory);
@@ -575,7 +575,7 @@ public sealed class NesSceneRowsTests
             return;
         }
 
-        var rooms = Directory.CreateTempSubdirectory("retrosharp-nes-scene-rows-").FullName;
+        var rooms = TestTemp.NewDirectory("nes-scene-rows").FullName;
         try
         {
             TopDownRoomsReference.CopyTo(rooms);

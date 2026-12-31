@@ -196,7 +196,7 @@ public sealed class McpCatalogTests
         Assert.Equal($"No game of the catalog has the role '{boss}': the catalog holds no game.", empty.Message);
     }
 
-    private static AIGameBundle Bundle(string name, AIManifest manifest) => new(Path.Combine(Path.GetTempPath(), name), manifest);
+    private static AIGameBundle Bundle(string name, AIManifest manifest) => new(Path.Combine(TestTemp.Root, name), manifest);
 
     // The host tells the client, once, that the tools and the resources changed with the game the console serves.
     private static async Task ListsChangedAsync(McpStdioClient mcp)
@@ -210,7 +210,7 @@ public sealed class McpCatalogTests
         return new AIConsole(
             new AIGameCatalog([Bundle("ember.gb", Ember), Bundle("other.gb", Other)]),
             ram,
-            (bundle, memory) => new AIHostRuntime(bundle.Manifest, memory, new EpisodicMemoryStore(clock: clock), Path.GetTempPath(), clock: clock),
+            (bundle, memory) => new AIHostRuntime(bundle.Manifest, memory, new EpisodicMemoryStore(clock: clock), TestTemp.Root, clock: clock),
             clock: clock);
     }
 

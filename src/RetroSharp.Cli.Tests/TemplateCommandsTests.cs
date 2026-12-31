@@ -80,9 +80,7 @@ public sealed class TemplateCommandsTests
 
     private sealed class TemporaryDirectory : IDisposable
     {
-        public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "retrosharp-template-tests-" + Guid.NewGuid().ToString("N"));
-
-        public TemporaryDirectory() => Directory.CreateDirectory(Path);
+        public string Path { get; } = TestTemp.NewDirectory("template-tests").FullName;
 
         public void Dispose() => Directory.Delete(Path, recursive: true);
     }

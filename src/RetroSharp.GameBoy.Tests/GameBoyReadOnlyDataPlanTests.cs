@@ -287,7 +287,7 @@ public sealed class GameBoyReadOnlyDataPlanTests
     private static (string Source, string Directory) SplitTracer()
     {
         var fixture = TestRepository.Directory("validation/fixtures/requirement-lifetimes-gb-physical-v1");
-        var directory = Directory.CreateTempSubdirectory("RetroSharp.GameBoy.Tests-").FullName;
+        var directory = TestTemp.NewDirectory("RetroSharp.GameBoy.Tests").FullName;
         var assets = Directory.CreateDirectory(Path.Combine(directory, "assets")).FullName;
         foreach (var path in Directory.GetFiles(Path.Combine(fixture, "assets")))
         {

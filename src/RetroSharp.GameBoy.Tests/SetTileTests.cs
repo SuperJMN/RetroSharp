@@ -543,8 +543,7 @@ public sealed class SetTileTests
             _ => 1,
         }).ToArray();
         var world = CollectiblePrograms.Worlds("collectibles", 16, width, height, (SetTilePrograms.MapFileName, data, [Named(0, "sky"), Named(1, "ground"), Named(2, "coin")]));
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-settile-offset", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("settile-offset").FullName;
         foreach (var art in Directory.GetFiles(world, "*.png"))
         {
             File.Copy(art, Path.Combine(directory, Path.GetFileName(art)));

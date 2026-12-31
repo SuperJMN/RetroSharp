@@ -151,8 +151,7 @@ internal static class TileSwitchesSampleScenario
     public static (string Source, string Directory, int LastX) Variant(string repository, int width, bool reactivates, bool animatedGround, bool animatedSky = false)
     {
         var sample = Path.Combine(repository, SampleDirectory);
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-tile-switches-variant", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("tile-switches-variant").FullName;
         var lastX = width * 16 - 48;
         var source = File.ReadAllText(Path.Combine(sample, SourcePath))
             .Replace($"const i16 LastX = {LastX};", $"const i16 LastX = {lastX};", StringComparison.Ordinal)

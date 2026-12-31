@@ -289,8 +289,7 @@ internal sealed class CameraFollowFixture : IDisposable
 
     public CameraFollowFixture()
     {
-        DirectoryPath = Path.Combine(Path.GetTempPath(), "RetroSharp.CameraFollow", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(DirectoryPath);
+        DirectoryPath = TestTemp.NewDirectory("RetroSharp.CameraFollow").FullName;
         LargeSize = (64 * 8, 40 * 8);
         SmallSize = (32 * 8, 32 * 8);
         WriteMap("large.tmj", LargeSize.Width / 8, LargeSize.Height / 8);

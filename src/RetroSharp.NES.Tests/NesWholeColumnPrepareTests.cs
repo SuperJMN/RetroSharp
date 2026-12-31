@@ -287,7 +287,7 @@ public sealed class NesWholeColumnPrepareTests(ITestOutputHelper output)
     // three of its top row on tile 111, which animates over four frames of its own.
     private static string WriteTwoAnimationRunnerMap()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-two-animations-").FullName;
+        var directory = TestTemp.NewDirectory("two-animations").FullName;
         var maps = TestRepository.Path("benchmarks/runner/assets/maps");
         File.Copy(Path.Combine(maps, "stage1.png"), Path.Combine(directory, "stage1.png"));
         var tileset = File.ReadAllText(Path.Combine(maps, "stage1.tsx"));

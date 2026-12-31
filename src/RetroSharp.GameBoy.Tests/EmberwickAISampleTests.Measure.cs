@@ -30,7 +30,7 @@ public sealed partial class EmberwickAISampleTests
     [InlineData("Turret")]
     public async Task A_staged_scene_holds_through_the_frames_a_wait_of_the_host_runs_and_the_talk_carries_its_foe(string name)
     {
-        var work = Directory.CreateTempSubdirectory("retrosharp-ai-measure-");
+        var work = TestTemp.NewDirectory("ai-measure");
         try
         {
             var rom = Path.Combine(work.FullName, "emberwick-ai.gb");
@@ -74,7 +74,7 @@ public sealed partial class EmberwickAISampleTests
     [Fact]
     public async Task A_stage_walks_through_the_doors_that_lead_to_its_room()
     {
-        var work = Directory.CreateTempSubdirectory("retrosharp-ai-measure-");
+        var work = TestTemp.NewDirectory("ai-measure");
         try
         {
             var rom = Path.Combine(work.FullName, "emberwick-ai.gb");
@@ -116,7 +116,7 @@ public sealed partial class EmberwickAISampleTests
     [InlineData(false)]
     public async Task The_measurement_asks_at_each_scene_and_reports_the_answer_its_calls_and_looks_with_and_without_the_wake_view(bool wakeView)
     {
-        var work = Directory.CreateTempSubdirectory("retrosharp-ai-measure-");
+        var work = TestTemp.NewDirectory("ai-measure");
         try
         {
             var rom = Path.Combine(work.FullName, "emberwick-ai.gb");

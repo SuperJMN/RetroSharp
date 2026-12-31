@@ -213,7 +213,7 @@ public sealed class HeldWorldSettleTests
 
     private static void AssertDoorShowsTheRoutingTheTraceWrote(string name, IReadOnlyList<IReadOnlyList<byte[]>> frames, string assetFormat, string play)
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-held-routing-").FullName;
+        var directory = TestTemp.NewDirectory("held-routing").FullName;
         try
         {
             GameBoyMusicTests.WriteVgmGzipFrames(Path.Combine(directory, $"{name}.gb.vgz"), frames);

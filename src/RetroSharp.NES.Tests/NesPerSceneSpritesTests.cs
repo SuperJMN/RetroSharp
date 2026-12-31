@@ -13,8 +13,7 @@ public sealed class NesPerSceneSpritesTests : PerSceneSpritesTests
     [Fact]
     public void Identical_scene_sprite_sets_share_one_mmc3_r1_chr_bank()
     {
-        var directory = Path.Combine(Path.GetTempPath(), $"retrosharp-nes-r1-share-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("nes-r1-share").FullName;
         try
         {
             // 6 scenes sharing 1 identical background tileset (pages 4..7):
@@ -104,8 +103,7 @@ public sealed class NesPerSceneSpritesTests : PerSceneSpritesTests
     [Fact]
     public void Per_scene_sprite_palettes_update_under_screen_effects()
     {
-        var directory = Path.Combine(Path.GetTempPath(), $"retrosharp-nes-screen-effect-pal-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("nes-screen-effect-pal").FullName;
         try
         {
             var heroColors = new ThreeColors((255, 255, 255), (170, 170, 170), (85, 85, 85));
@@ -177,8 +175,7 @@ public sealed class NesPerSceneSpritesTests : PerSceneSpritesTests
     [InlineData(true)]
     public void Per_scene_glow_updates_free_palette_to_active_scenes_colors(bool withScreenEffect)
     {
-        var directory = Path.Combine(Path.GetTempPath(), $"retrosharp-nes-per-scene-glow-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("nes-per-scene-glow").FullName;
         try
         {
             var heroColors = new ThreeColors((255, 255, 255), (170, 170, 170), (85, 85, 85));
@@ -292,8 +289,7 @@ public sealed class NesPerSceneSpritesTests : PerSceneSpritesTests
     [Fact]
     public void Multi_scene_program_with_more_than_122_resident_tiles_spills_resident_tiles_into_r1()
     {
-        var directory = Path.Combine(Path.GetTempPath(), $"retrosharp-nes-resident-spill-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("nes-resident-spill").FullName;
         try
         {
             // 132 unique resident Hero tiles (> 122 R0 capacity: 122 in R0 + 10 spilled into opening R1 slots)
@@ -370,8 +366,7 @@ public sealed class NesPerSceneSpritesTests : PerSceneSpritesTests
     [Fact]
     public void Scene_sprite_overflow_diagnostic_names_readable_scene_display_name()
     {
-        var directory = Path.Combine(Path.GetTempPath(), $"retrosharp-nes-scene-overflow-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("nes-scene-overflow").FullName;
         try
         {
             var colors = new ThreeColors((255, 255, 255), (170, 170, 170), (85, 85, 85));
@@ -424,8 +419,7 @@ public sealed class NesPerSceneSpritesTests : PerSceneSpritesTests
     [Fact]
     public void Build_report_counts_the_sprite_palette_entries_of_reachable_draws_only()
     {
-        var directory = Path.Combine(Path.GetTempPath(), $"retrosharp-nes-report-reachable-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("nes-report-reachable").FullName;
         try
         {
             var colors = new ThreeColors((255, 255, 255), (170, 170, 170), (85, 85, 85));
@@ -474,8 +468,7 @@ public sealed class NesPerSceneSpritesTests : PerSceneSpritesTests
     [Fact]
     public void Build_report_counts_the_sprite_palette_entries_each_scene_with_its_own_palettes_uses()
     {
-        var directory = Path.Combine(Path.GetTempPath(), $"retrosharp-nes-report-scene-palettes-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("nes-report-scene-palettes").FullName;
         try
         {
             TestPng.Write(Path.Combine(directory, "tiles.png"), 8, 8, (_, _) => ((byte)40, (byte)120, (byte)60));

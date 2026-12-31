@@ -120,7 +120,7 @@ public sealed partial class EmberwickAISampleTests
     private static async Task<CaveMouthTalk> TalkAtTheCaveMouthAsync(bool withVideoMemory)
     {
         const string Question = "WHAT IS THIS?";
-        var work = Directory.CreateTempSubdirectory("retrosharp-ai-talk-view-");
+        var work = TestTemp.NewDirectory("ai-talk-view");
         try
         {
             var session = Session.Start();

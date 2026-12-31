@@ -14,7 +14,7 @@ public sealed class AIGameBundleTests
     [InlineData(true)]
     public void A_bundle_naming_a_file_outside_it_fails_at_load_naming_the_file(bool rooted)
     {
-        var work = Directory.CreateTempSubdirectory("retrosharp-ai-bundle-");
+        var work = TestTemp.NewDirectory("ai-bundle");
         try
         {
             var outside = Path.Combine(work.FullName, "director.md");
@@ -39,7 +39,7 @@ public sealed class AIGameBundleTests
     [Fact]
     public void A_bundle_missing_a_file_it_names_fails_at_load_naming_the_file()
     {
-        var bundle = Directory.CreateTempSubdirectory("retrosharp-ai-bundle-");
+        var bundle = TestTemp.NewDirectory("ai-bundle");
         try
         {
             TestFixtures.WriteFullGame(bundle.FullName);
@@ -60,7 +60,7 @@ public sealed class AIGameBundleTests
     [Fact]
     public void A_bundle_missing_a_tileset_image_fails_at_load_naming_the_file()
     {
-        var bundle = Directory.CreateTempSubdirectory("retrosharp-ai-bundle-");
+        var bundle = TestTemp.NewDirectory("ai-bundle");
         try
         {
             TestFixtures.WriteFullGame(bundle.FullName);
@@ -86,7 +86,7 @@ public sealed class AIGameBundleTests
     [Fact]
     public void A_bundle_whose_tileset_image_is_outside_it_fails_at_load_naming_the_file()
     {
-        var work = Directory.CreateTempSubdirectory("retrosharp-ai-bundle-");
+        var work = TestTemp.NewDirectory("ai-bundle");
         try
         {
             var bundle = Directory.CreateDirectory(Path.Combine(work.FullName, "bundle"));
@@ -110,7 +110,7 @@ public sealed class AIGameBundleTests
     [Fact]
     public void A_bundle_of_a_tmx_scene_loads()
     {
-        var bundle = Directory.CreateTempSubdirectory("retrosharp-ai-bundle-");
+        var bundle = TestTemp.NewDirectory("ai-bundle");
         try
         {
             var manifest = TestFixtures.WriteFullGame(bundle.FullName);
@@ -134,7 +134,7 @@ public sealed class AIGameBundleTests
     [Fact]
     public void A_catalog_of_two_bundles_with_one_buildId_fails_at_load_naming_both()
     {
-        var catalog = Directory.CreateTempSubdirectory("retrosharp-ai-catalog-");
+        var catalog = TestTemp.NewDirectory("ai-catalog");
         try
         {
             var gb = Directory.CreateDirectory(Path.Combine(catalog.FullName, "ember.gb")).FullName;
@@ -155,7 +155,7 @@ public sealed class AIGameBundleTests
     [Fact]
     public void A_catalog_holding_no_bundle_fails_at_load()
     {
-        var catalog = Directory.CreateTempSubdirectory("retrosharp-ai-catalog-");
+        var catalog = TestTemp.NewDirectory("ai-catalog");
         try
         {
             var error = Assert.Throws<AIConfigurationException>(() => AIGameCatalog.Load(catalog.FullName));

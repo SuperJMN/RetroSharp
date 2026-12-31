@@ -461,7 +461,7 @@ public partial class GameBoyRomCompilerTests
         Assert.Equal(leftContract.ResourceId, rightContract.ResourceId);
 
         // The program's camera description reads the sizes of its scenes (#3603), so the scene they name exists.
-        var scenes = Directory.CreateTempSubdirectory("RetroSharp.GameBoy.Tests-").FullName;
+        var scenes = TestTemp.NewDirectory("RetroSharp.GameBoy.Tests").FullName;
         GameBoySceneTilesTests.WriteEmptyMap(scenes, "shared");
         var prepared = TargetFrontendPreparation.Prepare(new FrontendRequest(
             """

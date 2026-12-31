@@ -126,7 +126,7 @@ public sealed class SdkPluginPostLinkSidecarTests : IDisposable
         }
         """;
 
-    private readonly DirectoryInfo workspace = Directory.CreateTempSubdirectory("retrosharp-sidecars-");
+    private readonly DirectoryInfo workspace = TestTemp.NewDirectory("sidecars");
 
     public void Dispose() => workspace.Delete(recursive: true);
 

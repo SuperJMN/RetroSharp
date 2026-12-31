@@ -145,8 +145,7 @@ public sealed class GameBoyVBlankScrollTests : VBlankScrollTests
             }
             """;
 
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-gb-vblank-scroll-band-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("gb-vblank-scroll-band").FullName;
         try
         {
             TestPng.Write(Path.Combine(directory, "block.png"), 8, 8, (_, _) => ((byte)0x00, (byte)0x00, (byte)0x00, (byte)0xFF));

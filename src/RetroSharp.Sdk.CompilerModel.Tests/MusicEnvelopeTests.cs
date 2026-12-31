@@ -75,7 +75,7 @@ public sealed class MusicEnvelopeTests
 
     private static string WriteEnvelope(string json)
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-music-envelope-").FullName;
+        var directory = TestTemp.NewDirectory("music-envelope").FullName;
         var path = Path.Combine(directory, "theme.music.json");
         File.WriteAllText(path, json);
         return path;

@@ -10,7 +10,7 @@ using Zafiro.MegaDrive.Debug.Emulator;
 
 public sealed class SpriteTests : IDisposable
 {
-    private readonly DirectoryInfo folder = Directory.CreateTempSubdirectory();
+    private readonly DirectoryInfo folder = TestTemp.NewDirectory("mega-drive-sprites");
     public void Dispose() => folder.Delete(true);
     private string PathOf(string name) => Path.Combine(folder.FullName, name);
 

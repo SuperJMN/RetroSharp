@@ -8,8 +8,7 @@ public sealed class ExternalSdkAuthoringAcceptanceTests
     [Fact]
     public void External_sdk_effect_advances_on_both_targets_through_vblank_without_unsafe_writes()
     {
-        var root = Path.Combine(Path.GetTempPath(), "retrosharp-sdk-authoring-runtime", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
+        var root = TestTemp.NewDirectory("sdk-authoring-runtime").FullName;
         try
         {
             var template = Path.Combine(TestRepository.Root(), "templates", "RetroSharp.Templates", "content", "retrosharp-sdk-plugin");

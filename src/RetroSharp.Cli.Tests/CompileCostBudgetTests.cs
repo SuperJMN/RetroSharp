@@ -83,7 +83,7 @@ public sealed class CompileCostBudgetTests
     private static void AssertWithinBudget(string id, string target)
     {
         var program = BudgetedPrograms().Single(candidate => candidate.Id == id);
-        var output = Directory.CreateTempSubdirectory("retrosharp-compile-budget-");
+        var output = TestTemp.NewDirectory("compile-budget");
         try
         {
             var arguments = new List<string> { "--target", target, "--out", Path.Combine(output.FullName, "program" + SupportedTargets.Find(target)!.RomExtension) };

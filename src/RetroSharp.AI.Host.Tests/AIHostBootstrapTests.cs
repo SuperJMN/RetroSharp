@@ -9,7 +9,7 @@ public sealed class AIHostBootstrapTests
     [Fact]
     public async Task Opening_the_host_with_a_memory_directory_keeps_each_games_notes_in_a_file_named_after_its_bundle()
     {
-        var directory = Directory.CreateTempSubdirectory();
+        var directory = TestTemp.NewDirectory("host-bootstrap");
         try
         {
             var catalog = Path.Combine(directory.FullName, "catalog");
@@ -37,7 +37,7 @@ public sealed class AIHostBootstrapTests
     [Fact]
     public async Task Opening_the_host_with_a_frame_port_listens_there_for_the_consoles_posts()
     {
-        var directory = Directory.CreateTempSubdirectory();
+        var directory = TestTemp.NewDirectory("host-bootstrap");
         try
         {
             TestFixtures.WriteFullGame(Directory.CreateDirectory(Path.Combine(directory.FullName, "ember.gb")).FullName);
@@ -68,7 +68,7 @@ public sealed class AIHostBootstrapTests
     [Fact]
     public async Task Opening_the_host_with_a_receive_timeout_waits_that_long_for_each_answer()
     {
-        var directory = Directory.CreateTempSubdirectory();
+        var directory = TestTemp.NewDirectory("host-bootstrap");
         try
         {
             TestFixtures.WriteFullGame(Directory.CreateDirectory(Path.Combine(directory.FullName, "ember.gb")).FullName);

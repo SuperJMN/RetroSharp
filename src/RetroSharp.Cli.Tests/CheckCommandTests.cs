@@ -11,7 +11,7 @@ using Xunit;
 /// </summary>
 public sealed class CheckCommandTests : IDisposable
 {
-    private readonly DirectoryInfo workspace = Directory.CreateTempSubdirectory("retrosharp-check-tests-");
+    private readonly DirectoryInfo workspace = TestTemp.NewDirectory("check-tests");
 
     public void Dispose() => workspace.Delete(recursive: true);
 

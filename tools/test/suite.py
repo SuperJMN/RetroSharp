@@ -498,21 +498,42 @@ def execute(
     args: argparse.Namespace,
     lock_file: Path = LOCK_FILE,
 ) -> int:
-    """Runs the selection under the locks, and kills whatever its commands leave behind before it releases them."""
+    """Runs the selection under the locks, and kills whatever its commands leave behind, then deletes the temporary
+    directory of its tests, before it releases them."""
     adopt_orphans()
     try:
         heavy = args.gate and not all(is_cheap(name) for name in selection)
         with test_locks(out, machine=heavy, lock_file=lock_file):
+            temporary = Path(tempfile.mkdtemp(prefix=temporary_prefix(out)))
             try:
-                return run(root, projects, selection, python_modules, out, args)
+                return run(root, projects, selection, python_modules, out, args, temporary)
             finally:
                 stop_strays()
+                # Its own, and those that killed runs of this checkout left.
+                delete_temporary_directories(out)
     except OSError as error:
         print(f"Could not start: {error}")
         return 2
     except KeyboardInterrupt:
         print("Interrupted.")
         return 1
+
+
+def temporary_prefix(out: Path) -> str:
+    """What the names of the temporary directories of the runs that write their results to `out` start with. Each run has
+    a new one, which the processes of its tests share. The name is short, because the path of a socket a test's process
+    opens in it holds 107 characters."""
+    return f"retrosharp-run-{hashlib.sha256(str(out).encode()).hexdigest()[:8]}-"
+
+
+def delete_temporary_directories(out: Path) -> None:
+    """Deletes the temporary directories of the runs of `out`, whose lock the caller holds or whose runs have ended, and
+    says which it could not delete."""
+    for directory in sorted(Path(tempfile.gettempdir()).glob(temporary_prefix(out) + "*")):
+        errors: list[BaseException] = []
+        shutil.rmtree(directory, onexc=lambda _function, _path, error: errors.append(error))
+        if errors:
+            print(f"Could not delete the temporary directory {directory}: {errors[0]}", flush=True)
 
 
 def stop_on_signals() -> None:
@@ -576,6 +597,7 @@ def run(
     python_modules: list[str],
     out: Path,
     args: argparse.Namespace,
+    temporary: Path,
 ) -> int:
     started = time.monotonic()
     durations = recorded_durations()
@@ -596,10 +618,10 @@ def run(
             write_summary(out, [], errors)
             return 2
     at_once, share = shares(args.cores, args.jobs, len(selection))
-    starts = [(name, partial(start_project, root, projects[name], out, args, share)) for name in selection]
+    starts = [(name, partial(start_project, root, projects[name], out, args, share, temporary)) for name in selection]
     if python_modules:
         pattern = args.filter if PYTHON_RESULT in args.narrowed else None
-        starts.insert(0, (PYTHON_RESULT, partial(start_python_tests, root, python_modules, out, pattern, args.hang_minutes)))
+        starts.insert(0, (PYTHON_RESULT, partial(start_python_tests, root, python_modules, out, temporary, pattern, args.hang_minutes)))
     if selection:
         python = ", and the Python tests beside them" if python_modules else ""
         print(f"Running {len(selection)} test project(s), {at_once} at a time on {share} core(s) each{python}.", flush=True)
@@ -1199,9 +1221,14 @@ def stop_strays(only: set[int] | None = None) -> None:
 
 
 def is_compiler_server(pid: int) -> bool:
-    """Whether a process is the C# compiler server, which later builds reuse and which exits when idle."""
+    """Whether a process is the C# compiler server, which later builds reuse and which exits when idle. One that listens
+    in another temporary directory than this process's, such as that of a run's tests, is of no use to them."""
     try:
-        return Path(f"/proc/{pid}/comm").read_text().strip() == COMPILER_SERVER
+        if Path(f"/proc/{pid}/comm").read_text().strip() != COMPILER_SERVER:
+            return False
+        environment = Path(f"/proc/{pid}/environ").read_bytes().split(b"\0")
+        listens = next((value for name, _, value in (entry.partition(b"=") for entry in environment) if name == b"TMPDIR"), None)
+        return listens == os.environb.get(b"TMPDIR")
     except OSError:
         return False
 
@@ -1258,18 +1285,20 @@ def dotnet_environment() -> dict[str, str]:
     return {**os.environ, "DOTNET_CLI_UI_LANGUAGE": "en", "VSLANG": "1033", "MSBUILDDISABLENODEREUSE": "1"}
 
 
-def test_environment(memory_gb: float, share: int) -> dict[str, str]:
+def test_environment(memory_gb: float, share: int, temporary: Path) -> dict[str, str]:
     """The environment of a test project: a test that allocates without end fails with an OutOfMemoryException that
     names it, instead of exhausting the machine's memory. The server collector collects on `share` cores, as many as
     the threads the project's tests allocate on: the default collector, which stops them all and collects on one, left
     them 20 to 40 % of a core each. Without the share, each project's collector would take every core and bind its
-    threads to them, so that the collections of one project stop the tests of the others (#3771)."""
+    threads to them, so that the collections of one project stop the tests of the others (#3771). What it creates in the
+    temporary directory goes to `temporary`."""
     return {
         **dotnet_environment(),
         "DOTNET_GCHeapHardLimit": hex(int(memory_gb * GIB)),
         "DOTNET_gcServer": "1",
         "DOTNET_GCHeapCount": format(share, "x"),
         "DOTNET_GCNoAffinitize": "1",
+        "TMPDIR": str(temporary),
     }
 
 
@@ -1305,7 +1334,7 @@ def test_command(project: Project, results: Path, args: argparse.Namespace, shar
     return [*command, "--", f"xUnit.MaxParallelThreads={share}"]
 
 
-def start_project(root: Path, project: Project, out: Path, args: argparse.Namespace, share: int) -> Running:
+def start_project(root: Path, project: Project, out: Path, args: argparse.Namespace, share: int, temporary: Path) -> Running:
     results = out / project.name
     if results.exists():
         for stale in results.rglob("*"):
@@ -1315,7 +1344,7 @@ def start_project(root: Path, project: Project, out: Path, args: argparse.Namesp
     output = open(results / "test.log", "w", encoding="utf-8")
     try:
         process = subprocess.Popen(
-            test_command(project, results, args, share), cwd=root, stdout=output, stderr=subprocess.STDOUT, env=test_environment(args.memory_gb, share)
+            test_command(project, results, args, share), cwd=root, stdout=output, stderr=subprocess.STDOUT, env=test_environment(args.memory_gb, share, temporary)
         )
     except BaseException:
         output.close()
@@ -1439,10 +1468,10 @@ def indented(entry: str, prefix: str) -> list[str]:
     return [prefix + first, *(prefix + "    " + line for line in rest)]
 
 
-def start_python_tests(root: Path, modules: list[str], out: Path, pattern: str | None = None, hang_minutes: float = 10) -> Running:
+def start_python_tests(root: Path, modules: list[str], out: Path, temporary: Path, pattern: str | None = None, hang_minutes: float = 10) -> Running:
     """Starts the Python test modules through PYTHON_RUNNER, each top-level alternative of pattern selecting the tests it
-    names, in the environment of this script: their fixtures build
-    the CLI, which a test process's heap limit does not suit. Their run's seconds do not join DURATIONS_FILE, since the
+    names, in the environment of this script, apart from the temporary directory, which is that of the run's tests: their
+    fixtures build the CLI, which a test process's heap limit does not suit. Their run's seconds do not join DURATIONS_FILE, since the
     modules a run selects change with the change."""
     log, state, written = out / "python-tools.log", out / "python-tools.state.json", out / "python-tools.json"
     for stale in (state, written):
@@ -1451,7 +1480,7 @@ def start_python_tests(root: Path, modules: list[str], out: Path, pattern: str |
     command = [sys.executable, "-c", PYTHON_RUNNER, str(state), str(written), str(test_seconds), str(PYTHON_FIXTURE_SECONDS), json.dumps(alternatives(pattern) if pattern else []), str(Path(__file__).resolve().parent), *modules]
     output = open(log, "w", encoding="utf-8")
     try:
-        env = os.environ.copy()
+        env = {**os.environ, "TMPDIR": str(temporary)}
         env.pop("RETROSHARP_PRIVATE_DIR", None)
         process = subprocess.Popen(command, cwd=root, stdout=output, stderr=subprocess.STDOUT, env=env)
     except BaseException:

@@ -842,8 +842,7 @@ public sealed class CollectibleTests
     internal static string RunnerLiftCoinDirectory(params int[] extraColumns)
     {
         var maps = TestRepository.Directory("benchmarks/runner-lift/assets/maps");
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-runner-lift-coins", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("runner-lift-coins").FullName;
         File.Copy(Path.Combine(maps, "Part2_tiles.png"), Path.Combine(directory, "Part2_tiles.png"));
         var tileset = File.ReadAllText(Path.Combine(maps, "Part2.tsx"));
         Assert.Contains(" <tile id=\"41\"/>", tileset, StringComparison.Ordinal);

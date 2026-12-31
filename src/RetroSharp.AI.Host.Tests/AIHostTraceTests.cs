@@ -101,7 +101,7 @@ public sealed class AIHostTraceTests
     [Fact]
     public async Task Opening_the_host_with_a_trace_file_writes_its_lines_there()
     {
-        var directory = Directory.CreateTempSubdirectory();
+        var directory = TestTemp.NewDirectory("host-trace");
         try
         {
             var catalog = Path.Combine(directory.FullName, "catalog");

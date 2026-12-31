@@ -656,8 +656,7 @@ public sealed class MasterSystemAudioConversionTests
 
     private static string Directory()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-sms-transcoder-tests", Guid.NewGuid().ToString("N"));
-        System.IO.Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("sms-transcoder-tests").FullName;
         return directory;
     }
 }

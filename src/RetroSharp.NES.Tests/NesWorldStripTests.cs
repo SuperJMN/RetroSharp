@@ -62,7 +62,7 @@ public sealed class NesWorldStripTests
         var samplePath = TestRepository.File(WorldStripScreen.Sample);
         var source = File.ReadAllText(samplePath)
             .Replace("\"assets/backgrounds/corridor.png\"", "\"corridor-56.png\"", StringComparison.Ordinal);
-        var directory = Directory.CreateTempSubdirectory("world-strip-").FullName;
+        var directory = TestTemp.NewDirectory("world-strip").FullName;
         try
         {
             Directory.CreateDirectory(Path.Combine(directory, "assets", "sprites"));
@@ -85,7 +85,7 @@ public sealed class NesWorldStripTests
     [InlineData(208, 256 * 8, DiagnosticCodes.ResourceLimitExceeded, "Scene.Strip image 'bad.png' is 256 rows tall; a scene repeats vertically only up to 255 rows.")]
     public void Strip_image_dimension_errors_point_to_the_call_and_note_the_image(int width, int height, string code, string message)
     {
-        var directory = Directory.CreateTempSubdirectory("nes-world-strip-").FullName;
+        var directory = TestTemp.NewDirectory("nes-world-strip").FullName;
         try
         {
             var imagePath = Path.Combine(directory, "bad.png");
@@ -126,7 +126,7 @@ public sealed class NesWorldStripTests
     // The image's top rows as a new PNG, re-encoded through the RGBA decoder.
     private static byte[] CropHeight(byte[] png, int height)
     {
-        var path = Path.GetTempFileName();
+        var path = Path.Combine(TestTemp.NewDirectory("cropped-image").FullName, "image.png");
         try
         {
             File.WriteAllBytes(path, png);

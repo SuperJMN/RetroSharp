@@ -21,7 +21,7 @@ public sealed class McpToolsAndActionsTests
         await using var ram = new InMemoryEmulatorTransport();
         TestFixtures.InitializeValidMailbox(ram);
         var clock = new FakeAIHostClock();
-        await using var runtime = new AIHostRuntime(manifest, ram, new EpisodicMemoryStore(clock: clock), Path.GetTempPath(), clock: clock);
+        await using var runtime = new AIHostRuntime(manifest, ram, new EpisodicMemoryStore(clock: clock), TestTemp.Root, clock: clock);
         var handler = new McpSessionHandler(await McpStdioClient.ConsoleAsync(runtime, ram));
 
         var responses = await McpTestFixtures.RunStdioBatchAsync(handler, McpTestFixtures.Request(1, "tools/list"));
@@ -90,7 +90,7 @@ public sealed class McpToolsAndActionsTests
             manifest,
             ram,
             new EpisodicMemoryStore(clock: clock),
-            Path.GetTempPath(),
+            TestTemp.Root,
             sessionOptions: sessionOptions,
             clock: clock);
         await runtime.ConnectAsync();
@@ -180,7 +180,7 @@ public sealed class McpToolsAndActionsTests
         var noUiManifest = McpTestFixtures.LoadManifest(includeDialogue: false, includeBark: false);
         await using var noUiRam = new InMemoryEmulatorTransport();
         TestFixtures.InitializeValidMailbox(noUiRam);
-        await using var noUiRuntime = new AIHostRuntime(noUiManifest, noUiRam, new EpisodicMemoryStore(), Path.GetTempPath(), clock: new FakeAIHostClock());
+        await using var noUiRuntime = new AIHostRuntime(noUiManifest, noUiRam, new EpisodicMemoryStore(), TestTemp.Root, clock: new FakeAIHostClock());
         await using var noUiMcp = await McpStdioClient.ServeAsync(noUiRuntime, noUiRam);
         var noUiList = await noUiMcp.RequestAsync(McpTestFixtures.Request(1, "tools/list"));
         var noUiNames = noUiList!["result"]!["tools"]!.AsArray().Select(t => t!["name"]!.GetValue<string>()).ToArray();
@@ -193,7 +193,7 @@ public sealed class McpToolsAndActionsTests
         await using var ram = new InMemoryEmulatorTransport();
         TestFixtures.InitializeValidMailbox(ram);
         var clock = new FakeAIHostClock();
-        await using var runtime = new AIHostRuntime(manifest, ram, new EpisodicMemoryStore(clock: clock), Path.GetTempPath(), clock: clock);
+        await using var runtime = new AIHostRuntime(manifest, ram, new EpisodicMemoryStore(clock: clock), TestTemp.Root, clock: clock);
         await runtime.ConnectAsync();
         await using var mcp = await McpStdioClient.ServeAsync(runtime, ram);
 
@@ -319,7 +319,7 @@ public sealed class McpToolsAndActionsTests
         await using var ram = new InMemoryEmulatorTransport();
         TestFixtures.InitializeValidMailbox(ram);
         var clock = new FakeAIHostClock();
-        await using var runtime = new AIHostRuntime(manifest, ram, new EpisodicMemoryStore(clock: clock), Path.GetTempPath(), clock: clock);
+        await using var runtime = new AIHostRuntime(manifest, ram, new EpisodicMemoryStore(clock: clock), TestTemp.Root, clock: clock);
         await runtime.ConnectAsync();
         await using var mcp = await McpStdioClient.ServeAsync(runtime, ram);
         ram.WriteByte(TestFixtures.DlgStateAddress, 1); // WaitingAI

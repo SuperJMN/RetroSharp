@@ -334,7 +334,7 @@ public sealed class NesCapacityReportTests : ProgramCapacityReportTests
     [Fact]
     public void Full_nes_fixed_bank_reports_recorded_routine_groups_largest_first_before_and_at_link()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-nes-fixed-overflow-").FullName;
+        var directory = TestTemp.NewDirectory("nes-fixed-overflow").FullName;
         try
         {
             TestPng.Write(Path.Combine(directory, "font.png"), 8, 8, (x, _) => x < 4 ? ((byte)0, (byte)0, (byte)0) : ((byte)0xFF, (byte)0xFF, (byte)0xFF));

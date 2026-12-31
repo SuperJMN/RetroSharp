@@ -13,7 +13,7 @@ public sealed class TargetBuildExecutorTests
     [Fact]
     public void Missing_host_bundle_reports_its_selected_path_and_opt_out()
     {
-        var selectedPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "retrosharp-library.json");
+        var selectedPath = Path.Combine(TestTemp.Root, "missing", "retrosharp-library.json");
 
         var exception = DiagnosticAssert.ThrowsInFile(() =>
             SdkRegistryResolver.ResolveLibraries([], hostDefaultManifestPath: selectedPath), RetroSharp.Core.DiagnosticCodes.SdkFileNotFound, selectedPath);
@@ -28,7 +28,7 @@ public sealed class TargetBuildExecutorTests
     [Fact]
     public void A_build_that_fails_after_writing_its_rom_returns_the_rom_written_and_the_failure_as_data()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-target-");
+        var directory = TestTemp.NewDirectory("target");
         try
         {
             var rom = Path.Combine(directory.FullName, "probe.gb");
@@ -61,7 +61,7 @@ public sealed class TargetBuildExecutorTests
     public void Every_registered_target_name_builds_a_rom_with_its_extension(string name)
     {
         var target = SupportedTargets.Find(name)!;
-        var directory = Directory.CreateTempSubdirectory("retrosharp-target-");
+        var directory = TestTemp.NewDirectory("target");
         try
         {
             var buildInput = CreateBuildInput(name) with { PrimaryPath = Path.Combine(directory.FullName, "probe.rcs") };

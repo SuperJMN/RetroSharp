@@ -18,7 +18,7 @@ public sealed class FrozenSdkConsumerSnapshotTests
     public void Sources_edited_in_the_checkout_during_the_run_reach_no_fixture_of_the_process()
     {
         var repository = TestRepository.Root(new DirectoryInfo(AppContext.BaseDirectory));
-        var checkout = Directory.CreateTempSubdirectory("retrosharp-frozen-checkout-");
+        var checkout = TestTemp.NewDirectory("frozen-checkout");
         try
         {
             CompilerOnlyBuildFixture.StageCompilerSources(repository, checkout.FullName);

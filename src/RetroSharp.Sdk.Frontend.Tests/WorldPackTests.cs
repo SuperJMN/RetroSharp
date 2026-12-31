@@ -307,8 +307,7 @@ public sealed class WorldPackTests
 
     private static TemporaryDirectory CreateNormalizedFullStage1()
     {
-        var path = Path.Combine(Path.GetTempPath(), "retrosharp-worldpack-model", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(path);
+        var path = TestTemp.NewDirectory("worldpack-model").FullName;
 
         File.Copy(
             TestRepository.File("validation/fixtures/full-stage1-v1/assets/stage1.tmx"),

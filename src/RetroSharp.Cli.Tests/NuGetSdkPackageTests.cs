@@ -450,6 +450,7 @@ public sealed class NuGetSdkPackageTests
         process.StartInfo.Environment.Clear();
         process.StartInfo.Environment["PATH"] = Path.Combine(workingDirectory, "empty-path");
         process.StartInfo.Environment["HOME"] = workingDirectory;
+        process.StartInfo.Environment["TMPDIR"] = TestTemp.Root;
         process.StartInfo.Environment["DOTNET_ROOT"] = Path.Combine(workingDirectory, "absent-dotnet-runtime");
         foreach (var arg in args) process.StartInfo.ArgumentList.Add(arg);
         process.Start();
@@ -462,8 +463,7 @@ public sealed class NuGetSdkPackageTests
     {
         internal ExternalSdkFixture()
         {
-            Root = Path.Combine(Path.GetTempPath(), "retrosharp-unified-sdk", Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(Root);
+            Root = TestTemp.NewDirectory("unified-sdk").FullName;
             Directory.CreateDirectory(Path.Combine(Root, "feed"));
             Project = Path.Combine(Root, "retrosharp.json");
             Sentinel = Path.Combine(Root, "plugin-executed.txt");

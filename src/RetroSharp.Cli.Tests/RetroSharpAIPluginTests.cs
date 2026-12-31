@@ -20,7 +20,7 @@ using Xunit;
 [LongRunning]
 public sealed class RetroSharpAIPluginTests : IDisposable
 {
-    private readonly DirectoryInfo workspace = Directory.CreateTempSubdirectory("retrosharp-ai-");
+    private readonly DirectoryInfo workspace = TestTemp.NewDirectory("ai");
 
     public void Dispose() => workspace.Delete(recursive: true);
 
@@ -2033,7 +2033,7 @@ public sealed class RetroSharpAIPluginTests : IDisposable
     [Fact]
     public async Task A_catalog_made_from_the_build_recognizes_the_rom_and_serves_the_prompt_and_the_world_without_the_sources()
     {
-        var work = Directory.CreateTempSubdirectory("retrosharp-ai-bundle-");
+        var work = TestTemp.NewDirectory("ai-bundle");
         try
         {
             var plugin = SdkPluginPackageFixture.StageFromProject(

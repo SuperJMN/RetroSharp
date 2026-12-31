@@ -301,8 +301,7 @@ public abstract class ManagedGameTests
     [MemberData(nameof(LibraryNamespaceModes))]
     public void External_helper_manual_polling_is_rejected_only_in_managed_mode(bool physical)
     {
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-managed-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("managed").FullName;
         try
         {
             File.WriteAllText(Path.Combine(directory, "retrosharp-library.json"), physical
@@ -370,8 +369,7 @@ public abstract class ManagedGameTests
     [Fact]
     public void External_library_sprite_png_builds_in_managed_and_manual_games()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-managed-png-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("managed-png").FullName;
         try
         {
             File.WriteAllText(Path.Combine(directory, "retrosharp-library.json"), """{"import":"Test.Tools","sources":["api.rcs"]}""");
@@ -824,7 +822,7 @@ public abstract class ManagedGameTests
         return new SdkLibraryRegistry([new SdkLibrary("RetroSharp.Portable2D", catalog =>
         {
             var source = portable!.SourceSetForTarget(catalog);
-            return source with { Files = [.. source.Files, new PhysicalNamespaceSourceFile(Path.Combine(Path.GetTempPath(), "tools.rcs"), text)] };
+            return source with { Files = [.. source.Files, new PhysicalNamespaceSourceFile(Path.Combine(TestTemp.Root, "tools.rcs"), text)] };
         })]);
     }
 }

@@ -157,7 +157,7 @@ public sealed class MasterSystemSetTileTests
     [Fact]
     public void A_glyph_color_of_the_blank_cell_shares_entry_0()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-font-blank-").FullName;
+        var directory = TestTemp.NewDirectory("font-blank").FullName;
         TestPng.Write(Path.Combine(directory, "font.png"), 8, 8, (x, y) =>
         {
             var level = ((y * 8) + x) % 16;
@@ -184,7 +184,7 @@ public sealed class MasterSystemSetTileTests
     [Fact]
     public void A_glyph_color_takes_the_entry_of_its_level_before_a_nearer_one()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-font-levels-").FullName;
+        var directory = TestTemp.NewDirectory("font-levels").FullName;
         TestPng.Write(Path.Combine(directory, "font.png"), 8, 8, (_, y) => ((byte R, byte G, byte B)?)((byte)(y < 4 ? 0x7D : 0x7E), (byte)0, (byte)0));
         var machine = Run(
             """
@@ -997,8 +997,7 @@ public sealed class MasterSystemSetTileTests
     [Fact]
     public void Tilemap_set_on_a_non_square_scene_refuses_at_the_call()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-sms-placed-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("sms-placed").FullName;
         try
         {
             TestPng.Write(Path.Combine(directory, "rect.png"), 32, 8, (x, _) => x < 16 ? ((byte)0, (byte)0, (byte)0, (byte)255) : ((byte)255, (byte)255, (byte)255, (byte)255));

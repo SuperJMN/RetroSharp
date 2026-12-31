@@ -15,9 +15,7 @@ public sealed class TiledTileKindImportTests : IDisposable
 {
     private static readonly string[] Kinds = ["None", "Mud", "Wind"];
 
-    private readonly string directory = Path.Combine(Path.GetTempPath(), "retrosharp-tile-kinds-" + Guid.NewGuid().ToString("N"));
-
-    public TiledTileKindImportTests() => Directory.CreateDirectory(directory);
+    private readonly string directory = TestTemp.NewDirectory("tile-kinds").FullName;
 
     public void Dispose() => Directory.Delete(directory, recursive: true);
 

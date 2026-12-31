@@ -40,7 +40,7 @@ public sealed class TileKindDeclarationTests
     [Fact]
     public void Two_kinds_enums_are_reported_at_the_second()
     {
-        var root = Path.Combine(Path.GetTempPath(), "rs-tile-kinds", "src");
+        var root = Path.Combine(TestTemp.Root, "rs-tile-kinds", "src");
         var second = new PhysicalNamespaceSourceFile(Path.Combine(root, "b", "kinds.rcs"), "enum TileKind { None, Gem }\n");
         var project = SdkProjectSources.InNamespaces(
             [

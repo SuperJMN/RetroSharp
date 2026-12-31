@@ -11,7 +11,7 @@ using Xunit;
 /// </summary>
 public sealed class AudioAssetDiagnosticsTests : IDisposable
 {
-    private readonly DirectoryInfo workspace = Directory.CreateTempSubdirectory("retrosharp-audio-asset-");
+    private readonly DirectoryInfo workspace = TestTemp.NewDirectory("audio-asset");
 
     public void Dispose() => workspace.Delete(recursive: true);
 

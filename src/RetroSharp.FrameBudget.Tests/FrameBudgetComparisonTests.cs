@@ -328,7 +328,7 @@ public sealed class FrameBudgetComparisonTests
     [Fact]
     public void A_plan_reads_back_the_reports_the_tool_wrote_and_holds_each_benchmark_to_its_limits()
     {
-        var directory = Directory.CreateTempSubdirectory("frame-budget-plan");
+        var directory = TestTemp.NewDirectory("frame-budget-plan");
         try
         {
             var root = TestRepository.Root();
@@ -412,7 +412,7 @@ public sealed class FrameBudgetComparisonTests
     [Fact]
     public void Writing_a_baseline_stores_the_measured_work_and_keeps_the_rest_of_the_file()
     {
-        var directory = Directory.CreateTempSubdirectory("frame-budget-baseline");
+        var directory = TestTemp.NewDirectory("frame-budget-baseline");
         try
         {
             var baseline = Path.Combine(directory.FullName, "benchmarks", "game", "baseline.json");

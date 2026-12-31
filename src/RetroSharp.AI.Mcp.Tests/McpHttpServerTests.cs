@@ -531,14 +531,14 @@ public sealed class McpHttpServerTests
 
     // The one user of a test that registers no game, whose consoles each have their own catalog.
     private static McpServiceUser Owner(params (string Name, AIConsole Console)[] consoles) =>
-        User("owner", Token, new McpGameRegistry(Path.Combine(Path.GetTempPath(), $"retrosharp-ai-no-games-{Guid.NewGuid():N}"), new AIGameCatalog([])), consoles);
+        User("owner", Token, new McpGameRegistry(Path.Combine(TestTemp.NewDirectory("ai-no-games").FullName, "games"), new AIGameCatalog([])), consoles);
 
     private static McpServiceUser User(string name, string token, McpGameRegistry games, params (string Name, AIConsole Console)[] consoles) =>
         new(name, token, games, consoles.ToDictionary(console => console.Name, console => console.Console));
 
     private sealed class TempDirectory : IDisposable
     {
-        private readonly DirectoryInfo directory = Directory.CreateTempSubdirectory("retrosharp-ai-games-");
+        private readonly DirectoryInfo directory = TestTemp.NewDirectory("ai-games");
 
         public string Path(string name) => System.IO.Path.Combine(directory.FullName, name);
 
@@ -554,7 +554,7 @@ public sealed class McpHttpServerTests
         public Machine(IAIHostClock? clock = null, AIGameCatalog? catalog = null)
         {
             TestFixtures.InitializeValidMailbox(Ram, tick: 20);
-            catalog ??= new AIGameCatalog([new AIGameBundle(Path.GetTempPath(), McpTestFixtures.LoadManifest())]);
+            catalog ??= new AIGameCatalog([new AIGameBundle(TestTemp.Root, McpTestFixtures.LoadManifest())]);
             var gameClock = clock ?? new FakeAIHostClock
             {
                 OnDelay = _ =>

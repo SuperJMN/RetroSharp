@@ -16,7 +16,7 @@ public sealed class DeployCommandTests : IDisposable
 {
     private const string Token = "s3cret-token";
 
-    private readonly DirectoryInfo workspace = Directory.CreateTempSubdirectory("retrosharp-ai-deploy-");
+    private readonly DirectoryInfo workspace = TestTemp.NewDirectory("ai-deploy");
 
     public void Dispose() => workspace.Delete(recursive: true);
 

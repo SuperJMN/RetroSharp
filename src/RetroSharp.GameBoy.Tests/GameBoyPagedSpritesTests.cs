@@ -1253,8 +1253,7 @@ public sealed class GameBoyPagedSpritesTests
 
     private static string CreateTempDirectory()
     {
-        var path = Path.Combine(Path.GetTempPath(), $"retrosharp-gb-paged-sprites-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(path);
+        var path = TestTemp.NewDirectory("gb-paged-sprites").FullName;
         return path;
     }
 }

@@ -24,8 +24,7 @@ public partial class GameBoyRomCompilerTests
 
     private static string WriteLibraryPackage(string importPath, string sourceName, string source, params string[] targets)
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.GameBoy.Tests").FullName;
         var targetList = string.Join(", ", targets.Select(target => "\"" + target + "\""));
         File.WriteAllText(
             Path.Combine(directory, "retrosharp-library.json"),
@@ -54,8 +53,7 @@ public partial class GameBoyRomCompilerTests
         string[][] frames,
         (int X, int Y, int Width, int Height)? box = null)
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.GameBoy.Tests").FullName;
         TestSprite.Write(Path.Combine(directory, fileName), palette, frames, box);
         return directory;
     }

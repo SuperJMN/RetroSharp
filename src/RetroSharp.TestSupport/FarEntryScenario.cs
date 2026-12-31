@@ -112,7 +112,7 @@ internal static class FarEntryScenario
     /// </summary>
     public static string WriteStillWideWorlds()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-far-entry-").FullName;
+        var directory = TestTemp.NewDirectory("far-entry").FullName;
         var maps = TestRepository.Path("benchmarks/runner-lift/assets/maps");
         File.Copy(Path.Combine(maps, "Part2_tiles.png"), Path.Combine(directory, "Part2_tiles.png"));
         File.WriteAllText(

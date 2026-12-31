@@ -13,7 +13,7 @@ using Xunit;
 /// </summary>
 public sealed class TilemapPlacedTilesTests : IDisposable
 {
-    private readonly string directory = Path.Combine(Path.GetTempPath(), "retrosharp-placed-tiles-" + Guid.NewGuid().ToString("N"));
+    private readonly string directory = TestTemp.NewDirectory("placed-tiles").FullName;
 
     private static readonly SourceFile Source = new("test.rcs", "Tilemap.Set(0, 0, 0); Tilemap.Set(1, 0, 2); Tilemap.Set(2, 0, t);");
     private static readonly SourceSpan FirstCall = SpanOf("Tilemap.Set(0, 0, 0)");
@@ -21,8 +21,6 @@ public sealed class TilemapPlacedTilesTests : IDisposable
     private static readonly SourceSpan DynamicCall = SpanOf("Tilemap.Set(2, 0, t)");
 
     private static SourceSpan SpanOf(string text) => new(Source, Source.Text.IndexOf(text, StringComparison.Ordinal), text.Length);
-
-    public TilemapPlacedTilesTests() => Directory.CreateDirectory(directory);
 
     public void Dispose() => Directory.Delete(directory, recursive: true);
 

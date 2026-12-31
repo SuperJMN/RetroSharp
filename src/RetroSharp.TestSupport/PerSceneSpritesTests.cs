@@ -22,8 +22,7 @@ public abstract class PerSceneSpritesTests
     [Fact]
     public void Multi_scene_program_exceeding_whole_program_tile_and_palette_limits_renders_each_scenes_enemies_and_palettes()
     {
-        var directory = Path.Combine(Path.GetTempPath(), $"retrosharp-per-scene-sprites-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("per-scene-sprites").FullName;
         try
         {
             // 24 distinct RGB222 colors (8 disjoint 3-color palettes):

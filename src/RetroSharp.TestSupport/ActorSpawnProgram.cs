@@ -815,8 +815,7 @@ internal static class ActorSpawnProgram
     // A directory of its own holding a map and its tileset image, to compile a program from.
     internal static string MapDirectory(string map)
     {
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-actor-spawns", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("actor-spawns").FullName;
         File.WriteAllText(Path.Combine(directory, MapFileName), map);
         File.WriteAllBytes(Path.Combine(directory, "ground.png"), Convert.FromBase64String(GroundPng));
         return directory;

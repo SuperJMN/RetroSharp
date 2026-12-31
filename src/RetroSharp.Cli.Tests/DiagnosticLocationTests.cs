@@ -12,7 +12,7 @@ public sealed class DiagnosticLocationTests : IDisposable
 {
     private const string ExtraSource = "import RetroSharp.Portable2D;\n// the author's second file\nstatic class Bad\n{\n    u8 field;\n}\n";
 
-    private readonly DirectoryInfo workspace = Directory.CreateTempSubdirectory("retrosharp-diagnostic-location-");
+    private readonly DirectoryInfo workspace = TestTemp.NewDirectory("diagnostic-location");
 
     public void Dispose() => workspace.Delete(recursive: true);
 

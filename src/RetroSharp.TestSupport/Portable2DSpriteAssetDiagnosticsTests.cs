@@ -432,8 +432,7 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
 
     private static string DirectoryWith(string file, byte[] content)
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.SpriteAssetDiagnostics", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.SpriteAssetDiagnostics").FullName;
         File.WriteAllBytes(Path.Combine(directory, file), content);
         return directory;
     }

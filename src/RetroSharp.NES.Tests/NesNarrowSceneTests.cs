@@ -168,7 +168,7 @@ public sealed class NesNarrowSceneTests
     // hold under a camera that moves only horizontally.
     private static DirectoryInfo WriteScenes(int fieldCells, int hallCells = 10)
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-narrow-hall-");
+        var directory = TestTemp.NewDirectory("narrow-hall");
         var sample = Path.Combine(TestRepository.Directory("samples/top-down-rooms"), "assets", "maps");
         var hall = JsonNode.Parse(File.ReadAllText(Path.Combine(sample, "hall.tmj")))!;
         TopDownRoomsReference.PlaceOpenChest(hall);
@@ -656,7 +656,7 @@ public sealed class NesNarrowSceneTests
     [InlineData(80, true)]
     public void Streamed_columns_of_a_short_scene_show_where_and_as_its_image_shows_them(int hallCells, bool animated)
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-short-room-");
+        var directory = TestTemp.NewDirectory("short-room");
         try
         {
             // Four tiles side by side: floor, wall, gem and the animated one, each three shades of its own hue.
@@ -2753,7 +2753,7 @@ public sealed class NesNarrowSceneTests
     // Writes a 16x16-cell wide scene with solid walls on its top row, first column, and last column.
     private static DirectoryInfo WriteWideFieldScene(int fieldCells)
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-nes-wide-repeat-");
+        var directory = TestTemp.NewDirectory("nes-wide-repeat");
         var sample = Path.Combine(TestRepository.Directory("samples/top-down-rooms"), "assets", "maps");
         var hall = JsonNode.Parse(File.ReadAllText(Path.Combine(sample, "hall.tmj")))!;
         var hallData = hall["layers"]![0]!["data"]!.AsArray().Select(cell => (int)cell!).ToArray();
@@ -2784,7 +2784,7 @@ public sealed class NesNarrowSceneTests
 
     private static DirectoryInfo WriteMixedScenes(int repeatingCells, int boundedCells)
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-nes-mixed-repeat-");
+        var directory = TestTemp.NewDirectory("nes-mixed-repeat");
         var sample = Path.Combine(TestRepository.Directory("samples/top-down-rooms"), "assets", "maps");
         void WriteMap(string fileName, int cells)
         {

@@ -454,7 +454,7 @@ public sealed class CodingAgentProviderTests : IDisposable
     // The runs that read a prompt are listed in the order they read it.
     private sealed class StandInCli : IDisposable
     {
-        private readonly string root = System.IO.Directory.CreateTempSubdirectory("retrosharp-standin-cli-").FullName;
+        private readonly string root = TestTemp.NewDirectory("standin-cli").FullName;
 
         public StandInCli()
         {

@@ -96,7 +96,7 @@ public sealed class ValuePositionTests : IDisposable
         typeof(PointerDerefLValue),
     ];
 
-    private readonly DirectoryInfo workspace = Directory.CreateTempSubdirectory("retrosharp-value-positions-");
+    private readonly DirectoryInfo workspace = TestTemp.NewDirectory("value-positions");
 
     public void Dispose() => workspace.Delete(recursive: true);
 

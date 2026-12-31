@@ -391,8 +391,7 @@ public sealed class GameBoyPayloadPlacementTests
     // and rows differ on every tile.
     private static string WriteStripedWorld(int width, int height)
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.GameBoy.Tests").FullName;
         var tilesets = TestRepository.Path("samples/shared/platformer-assets/tilesets");
         File.Copy(Path.Combine(tilesets, "runner-tiles.tsj"), Path.Combine(directory, "runner-tiles.tsj"));
         File.Copy(Path.Combine(tilesets, "runner-tiles.png"), Path.Combine(directory, "runner-tiles.png"));

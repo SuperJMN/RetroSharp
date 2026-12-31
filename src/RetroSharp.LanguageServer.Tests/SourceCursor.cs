@@ -10,7 +10,7 @@ internal static class SourceCursor
     /// </summary>
     public static async Task<JsonNode?> AskAsync(string method, string main, params string[] libraries)
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-lsp-");
+        var directory = TestTemp.NewDirectory("lsp");
         try
         {
             var marker = main.IndexOf('$');

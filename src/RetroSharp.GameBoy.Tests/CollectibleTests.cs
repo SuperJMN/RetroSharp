@@ -216,8 +216,7 @@ public sealed class CollectibleTests
         const int streamY = 4;
         var data = Enumerable.Range(0, 32 * 24).Select(cell => cell / 32 == 23 ? 2 : cell == 6 * 32 + 9 || (cell / 32 is >= 16 and <= 21 && cell % 32 >= 24) ? 3 : 1).ToArray();
         var worlds = CollectiblePrograms.Worlds("collectibles", 16, 32, 24, (CollectiblePrograms.MapFileName, data, null));
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-collectibles-offset", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("collectibles-offset").FullName;
         foreach (var art in Directory.GetFiles(worlds, "*.png"))
         {
             File.Copy(art, Path.Combine(directory, Path.GetFileName(art)));

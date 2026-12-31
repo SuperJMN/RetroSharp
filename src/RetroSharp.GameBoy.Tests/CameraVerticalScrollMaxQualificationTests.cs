@@ -149,8 +149,7 @@ public sealed class CameraVerticalScrollMaxQualificationTests
 
     private static string WriteBlankWorld(int height)
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.GameBoy.Tests").FullName;
         File.WriteAllText(Path.Combine(directory, "world.tmj"), $$"""
             {
               "type": "map", "orientation": "orthogonal", "infinite": false,

@@ -134,7 +134,7 @@ public sealed class McpServiceConfigurationTests
 
     private sealed class TempDirectory : IDisposable
     {
-        private readonly DirectoryInfo directory = Directory.CreateTempSubdirectory("retrosharp-ai-service-");
+        private readonly DirectoryInfo directory = TestTemp.NewDirectory("ai-service");
 
         public string File(string name) => Path.Combine(directory.FullName, name);
 

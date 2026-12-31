@@ -413,7 +413,7 @@ public sealed class GameBoyLargeWorldCameraTests
     // runner's stage1, with its tile 103, the dirt of tile (93, 18), named "dirt".
     private static string RunnerStage1WithDirt()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-runner-dirt-").FullName;
+        var directory = TestTemp.NewDirectory("runner-dirt").FullName;
         var maps = TestRepository.Path("benchmarks/runner/assets/maps");
         File.Copy(Path.Combine(maps, "stage1.png"), Path.Combine(directory, "stage1.png"));
         File.Copy(Path.Combine(maps, "stage1.tmx"), Path.Combine(directory, "stage1.tmx"));

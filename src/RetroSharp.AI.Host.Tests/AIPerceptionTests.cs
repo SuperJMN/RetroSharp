@@ -934,7 +934,7 @@ public sealed class AIPerceptionTests
         ram.WriteUInt16(TestFixtures.CompanionXAddress, 100);
         var clock = TestFixtures.RunningGameClock(ram);
         var log = new StringWriter();
-        var noMaps = Directory.CreateTempSubdirectory("retrosharp-ai-no-maps-");
+        var noMaps = TestTemp.NewDirectory("ai-no-maps");
         try
         {
             await using var runtime = new AIHostRuntime(

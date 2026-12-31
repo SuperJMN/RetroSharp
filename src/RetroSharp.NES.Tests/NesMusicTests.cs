@@ -1626,8 +1626,7 @@ public sealed class NesMusicTests
 
     private static string CreateTempDirectory()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-nes-music-tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("nes-music-tests").FullName;
         return directory;
     }
 

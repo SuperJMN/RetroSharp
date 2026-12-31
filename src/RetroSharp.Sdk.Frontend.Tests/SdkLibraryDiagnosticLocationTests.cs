@@ -12,8 +12,7 @@ public sealed class SdkLibraryDiagnosticLocationTests
     [Fact]
     public void A_declaration_error_in_a_library_file_is_placed_in_that_file()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-library-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("library").FullName;
         try
         {
             var text = "static class Box { const u8 count = 1; static u8 count; }";
@@ -62,7 +61,7 @@ public sealed class SdkLibraryDiagnosticLocationTests
     [InlineData("""{ "import": "Acme.Lib", "sources": ["src/a.rcs"], "resourceFactories": [""" + Factory + """[{ "operands": [null] }] }] }""", DiagnosticCodes.SdkLibraryManifestInvalid, "null", "Resource factory 'Music.Load' has an operand with an invalid name or role ''.")]
     public void An_error_of_a_library_manifest_is_placed_at_the_value_that_causes_it(string manifest, string code, string located, string message)
     {
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-library-" + Guid.NewGuid().ToString("N"));
+        var directory = TestTemp.NewDirectory("library").FullName;
         Directory.CreateDirectory(Path.Combine(directory, "src"));
         try
         {
@@ -119,7 +118,7 @@ public sealed class SdkLibraryDiagnosticLocationTests
     [Fact]
     public void A_library_path_that_does_not_exist_is_an_error_of_the_program()
     {
-        var missing = Path.Combine(Path.GetTempPath(), "retrosharp-library-" + Guid.NewGuid().ToString("N"));
+        var missing = Path.Combine(TestTemp.Root, "missing-library");
 
         var error = Assert.Throws<CompilerDiagnosticException>(() => SdkLibraryRegistry.FromDirectories([missing]));
 
@@ -132,7 +131,7 @@ public sealed class SdkLibraryDiagnosticLocationTests
     [Fact]
     public void A_physical_library_without_a_source_root_reads_its_namespaces_under_src()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-library-" + Guid.NewGuid().ToString("N"));
+        var directory = TestTemp.NewDirectory("library").FullName;
         Directory.CreateDirectory(Path.Combine(directory, "src"));
         try
         {

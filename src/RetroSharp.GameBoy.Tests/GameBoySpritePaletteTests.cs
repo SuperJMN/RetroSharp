@@ -58,7 +58,7 @@ public sealed class GameBoySpritePaletteTests
     // A game that draws an 8x16 sprite whose rows use the colors 1, 2 and 3 of the palette, after its first frame.
     private static GameBoyTestCpu Boot((byte R, byte G, byte B, byte A)[] colors, string draw, string declarations = "")
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
+        var directory = TestTemp.NewDirectory("RetroSharp.GameBoy.Tests").FullName;
         Directory.CreateDirectory(Path.Combine(directory, "assets"));
         string[][] art = [[.. Enumerable.Repeat("11223333", 16)]];
         TestSprite.Write(Path.Combine(directory, "assets", "hero.png"), colors, art);

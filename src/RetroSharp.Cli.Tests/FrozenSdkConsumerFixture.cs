@@ -116,8 +116,7 @@ internal sealed class FrozenSdkConsumerFixture : IDisposable
         Require(Directory.Exists(compilerDirectory), $"Compiler directory '{compilerDirectory}' does not exist.");
         Require(Directory.Exists(checkoutPath), $"Checkout directory '{checkoutPath}' does not exist.");
 
-        var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "retrosharp-frozen-sdk-consumer", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
+        var root = TestTemp.NewDirectory("frozen-sdk-consumer").FullName;
 
         var frozenCompiler = System.IO.Path.Combine(root, "frozen-compiler");
         Directory.CreateDirectory(frozenCompiler);
@@ -927,7 +926,7 @@ internal sealed class FrozenSdkConsumerFixture : IDisposable
     private void CompilePluginWithRoslyn(bool includeForbiddenCompilerReference)
     {
         var compilationHash = ComputePluginCompilationHash(includeForbiddenCompilerReference);
-        var diskCacheRoot = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "retrosharp-plugin-variant-cache-v3");
+        var diskCacheRoot = TestTemp.OfRun("retrosharp-plugin-variant-cache-v3");
         var diskCacheDirectory = System.IO.Path.Combine(diskCacheRoot, compilationHash);
 
         if (CompiledPluginMemoryCache.TryGetValue(compilationHash, out var cachedBytes))
@@ -1414,20 +1413,7 @@ internal sealed class FrozenSdkConsumerFixture : IDisposable
     // and every file of the product manifest, then the compiler built from that copy.
     private static ProductionSnapshot TakeProductionSnapshot(string checkoutPath)
     {
-        var snapshotPath = System.IO.Path.Combine(
-            System.IO.Path.GetTempPath(), "retrosharp-frozen-production-snapshot", Guid.NewGuid().ToString("N"));
-        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
-        {
-            try
-            {
-                Directory.Delete(snapshotPath, recursive: true);
-            }
-            catch
-            {
-                // Best-effort cleanup of a temporary copy.
-            }
-        };
-        Directory.CreateDirectory(snapshotPath);
+        var snapshotPath = TestTemp.NewDirectory("frozen-production-snapshot").FullName;
         CompilerOnlyBuildFixture.StageCompilerSources(checkoutPath, snapshotPath);
         SnapshotProductionSources(checkoutPath, snapshotPath);
         return new ProductionSnapshot(snapshotPath, CompilerOnlyBuildFixture.GetOrPublishShared(snapshotPath));
@@ -1710,9 +1696,9 @@ internal sealed class FrozenSdkConsumerFixture : IDisposable
 
     private static void ConfigureIsolatedEnvironment(ProcessStartInfo startInfo, string workingDirectory)
     {
-        var baseDir = workingDirectory.StartsWith(System.IO.Path.GetTempPath(), StringComparison.Ordinal)
+        var baseDir = workingDirectory.StartsWith(TestTemp.Root, StringComparison.Ordinal)
             ? workingDirectory
-            : System.IO.Path.Combine(System.IO.Path.GetTempPath(), "retrosharp-isolated-" + Guid.NewGuid().ToString("N"));
+            : TestTemp.NewDirectory("isolated").FullName;
         var dotnetHome = System.IO.Path.Combine(baseDir, ".dotnet-home");
         var temporaryDirectory = System.IO.Path.Combine(baseDir, ".tmp");
         Directory.CreateDirectory(dotnetHome);

@@ -1111,8 +1111,7 @@ public sealed class MasterSystemSpriteDrawTests
 
     private static string CreateTempDirectory()
     {
-        var path = Path.Combine(Path.GetTempPath(), $"retrosharp-sms-sprite-draw-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(path);
+        var path = TestTemp.NewDirectory("sms-sprite-draw").FullName;
         return path;
     }
 

@@ -87,8 +87,7 @@ internal static class SpriteLineRotationScenario
     /// <summary>A directory of its own holding the marker, to compile <see cref="Source"/> from.</summary>
     public static string AssetDirectory()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-sprite-line-rotation", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("sprite-line-rotation").FullName;
         File.WriteAllBytes(Path.Combine(directory, "marker.png"), Convert.FromBase64String(MarkerPng));
         return directory;
     }

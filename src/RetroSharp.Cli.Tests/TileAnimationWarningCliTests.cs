@@ -116,7 +116,7 @@ public sealed class TileAnimationWarningCliTests
     public void The_benchmark_games_build_without_the_warning(string sample)
     {
         var project = TestRepository.File($"benchmarks/{sample}/{sample}.retrosharp.json");
-        var rom = Path.Combine(Path.GetTempPath(), $"retrosharp-{sample}-{Guid.NewGuid():N}.gb");
+        var rom = Path.Combine(TestTemp.NewDirectory("benchmark-game").FullName, $"{sample}.gb");
         try
         {
             using var stdout = new StringWriter();

@@ -202,8 +202,7 @@ public sealed class CrossTargetTypedPortableResourceDeclarationTests
     [Fact]
     public void A_file_a_music_envelope_names_is_refused_in_its_file_with_notes_at_the_envelope_and_the_declaration()
     {
-        var directory = Path.Combine(Path.GetTempPath(), $"retrosharp-envelope-named-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("envelope-named").FullName;
         try
         {
             var log = Path.Combine(directory, "theme.vgm");
@@ -248,8 +247,7 @@ public sealed class CrossTargetTypedPortableResourceDeclarationTests
     [Fact]
     public void Typed_path_resources_report_applicable_target_variant_and_format_diagnostics()
     {
-        var tempDirectory = Path.Combine(Path.GetTempPath(), $"retrosharp-typed-resource-diagnostics-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(tempDirectory);
+        var tempDirectory = TestTemp.NewDirectory("typed-resource-diagnostics").FullName;
         try
         {
             File.WriteAllText(
@@ -349,7 +347,7 @@ public sealed class CrossTargetTypedPortableResourceDeclarationTests
     [Fact]
     public void An_error_in_a_platform_variant_or_a_tileset_image_leads_back_to_the_declaration()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-resource-chain-").FullName;
+        var directory = TestTemp.NewDirectory("resource-chain").FullName;
         try
         {
             // A PNG signature and an 8x8 header, cut off where its data would follow.

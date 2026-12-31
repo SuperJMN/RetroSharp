@@ -12,8 +12,7 @@ public partial class NesRomCompilerTests
 
     private static string WriteSpriteAsset(string fileName, string contents)
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.NES.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.NES.Tests").FullName;
         NesTestAssets.WritePngFromIndexedFrameFixture(directory, fileName, contents);
         return directory;
     }

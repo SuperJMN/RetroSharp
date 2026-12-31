@@ -1161,8 +1161,7 @@ public sealed class SetTileTests
     public void A_replacement_shows_the_palette_most_of_its_quadrant_takes()
     {
         (byte R, byte G, byte B)?[] colours = [(0, 0, 0), (252, 252, 252), (248, 56, 0), (0, 120, 248), (0, 168, 0), (248, 184, 0), (216, 0, 204), (120, 124, 0), (0, 88, 248), (168, 16, 32)];
-        var art = Path.Combine(Path.GetTempPath(), "retrosharp-settile", $"moss-{Guid.NewGuid():N}.png");
-        Directory.CreateDirectory(Path.GetDirectoryName(art)!);
+        var art = Path.Combine(TestTemp.NewDirectory("moss-art").FullName, "moss.png");
 
         // Tile 2, the coin, takes colours 1 to 3; tile 3, the replacement, colours 4 to 6 but in its blank top left
         // quarter; tile 4, the moss, colours 7 to 9; every other tile colour 0.
@@ -1185,8 +1184,7 @@ public sealed class SetTileTests
             var directory = CollectiblePrograms.Worlds(
                 art, 16, 8, 4,
                 (SetTilePrograms.MapFileName, data, [Tile(0, ("name", "sky")), Tile(2, ("kind", "Coin"), ("collected", collected)), Tile(3, ("name", "plain"))]));
-            var copy = Path.Combine(Path.GetTempPath(), "retrosharp-settile", $"moss-{Guid.NewGuid():N}");
-            System.IO.Directory.CreateDirectory(copy);
+            var copy = TestTemp.NewDirectory("moss").FullName;
             foreach (var file in System.IO.Directory.GetFiles(directory))
             {
                 File.Copy(file, Path.Combine(copy, Path.GetFileName(file)));
@@ -1893,8 +1891,7 @@ public sealed class SetTileTests
             return directory;
         }
 
-        var copy = Path.Combine(Path.GetTempPath(), "retrosharp-settile", $"stream-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(copy);
+        var copy = TestTemp.NewDirectory("stream").FullName;
         foreach (var file in Directory.GetFiles(directory))
         {
             File.Copy(file, Path.Combine(copy, Path.GetFileName(file)));
@@ -1913,8 +1910,7 @@ public sealed class SetTileTests
     private static string TwoPaletteArt(int size)
     {
         (byte R, byte G, byte B)?[] colours = [(0, 0, 0), (252, 252, 252), (248, 56, 0), (0, 120, 248), (0, 168, 0), (248, 184, 0), (216, 0, 204)];
-        var art = Path.Combine(Path.GetTempPath(), "retrosharp-settile", $"palettes-{size}-{Guid.NewGuid():N}.png");
-        Directory.CreateDirectory(Path.GetDirectoryName(art)!);
+        var art = Path.Combine(TestTemp.NewDirectory("two-palettes").FullName, "palettes.png");
         TestPng.Write(art, 7 * size, size, (x, y) => colours[(x / size) switch { 2 => 1 + (x + y) % 3, 3 => 4 + (x + y) % 3, 4 => 4 + (x + y + 1) % 3, 5 => 4 + (x + y + 2) % 3, _ => 0 }]);
         return art;
     }
@@ -1926,8 +1922,7 @@ public sealed class SetTileTests
     public void Tiles_set_tile_draws_count_against_the_tiles_a_scene_animated_through_chr_banks_keeps()
     {
         // Tile n shows the bits of n in black and white along its top rows, so that each is a pattern of its own.
-        var art = Path.Combine(Path.GetTempPath(), "retrosharp-settile", $"bits-{Guid.NewGuid():N}.png");
-        Directory.CreateDirectory(Path.GetDirectoryName(art)!);
+        var art = Path.Combine(TestTemp.NewDirectory("bits").FullName, "bits.png");
         TestPng.Write(art, 200 * 8, 8, (x, y) =>
         {
             var bit = y switch { 0 => x % 8, 1 => 8 + (x % 8), _ => -1 };
@@ -1986,8 +1981,7 @@ public sealed class SetTileTests
             rgba[pixel * 4] = (byte)(pixel % (width * 3) / width * 100);
         }
 
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-settile", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("settile").FullName;
         File.WriteAllBytes(Path.Combine(directory, "tiles.png"), TestPng.EncodeRgba(width * 3, height, rgba));
         File.WriteAllText(Path.Combine(directory, SetTilePrograms.MapFileName), System.Text.Json.JsonSerializer.Serialize(new
         {
@@ -2161,7 +2155,7 @@ public sealed class SetTileTests
     [Fact]
     public void A_glyph_color_the_palette_has_no_room_for_shows_as_the_nearest_kept_color()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-font-colors-").FullName;
+        var directory = TestTemp.NewDirectory("font-colors").FullName;
         TestPng.Write(Path.Combine(directory, "font.png"), 8, 8, (x, y) => (x, y) switch
         {
             (0, 0) => ((byte R, byte G, byte B)?)((byte)0x75, (byte)0x75, (byte)0x75),

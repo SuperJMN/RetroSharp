@@ -130,7 +130,7 @@ class BuildAllSelectionTests(unittest.TestCase):
         manifest.write_text(json.dumps({"games": games[1:]}))
         with mock.patch.dict(os.environ, {"RETROSHARP_PRIVATE_DIR": str(private)}), \
                 mock.patch.object(suite, "checkout_root", return_value=self.repo), mock.patch.object(suite, "stop_on_signals"), \
-                mock.patch.object(suite, "execute", suite.run), contextlib.redirect_stdout(io.StringIO()) as output:
+                mock.patch.object(suite, "execute", lambda *arguments: suite.run(*arguments, self.repo)), contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertEqual(0, suite.main(["full", "--private"]))
             self.assertIn("built games/extra.nes", output.getvalue())
             self.assertIn("Built 1 of 1 ROM", output.getvalue())

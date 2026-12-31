@@ -197,8 +197,7 @@ public sealed class GameBoyBankedRoutinesTests
     [Fact]
     public void A_top_down_game_with_a_hud_row_leaves_room_in_bank_0_and_plays_its_chest_and_doors()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-banked-routines-tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("banked-routines-tests").FullName;
         var roomsSource = TestRepository.Path("samples/top-down-rooms");
         foreach (var file in Directory.GetFiles(roomsSource, "*", SearchOption.AllDirectories))
         {
@@ -319,8 +318,7 @@ public sealed class GameBoyBankedRoutinesTests
     [Fact]
     public void A_banked_packed_scene_without_a_column_plane_scrolls_through_banked_worldpack_routines()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-banked-routines-tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("banked-routines-tests").FullName;
         TopDownRoomsReference.CopyTo(directory);
         var fieldPath = Path.Combine(directory, "field.tmj");
         var shortWidePath = Path.Combine(directory, "short-wide.tmj");

@@ -945,8 +945,7 @@ public sealed class NesMusicSequenceLinkerTests
 
     private static string CreateTempDirectory()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-nes-banked-music-tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("nes-banked-music-tests").FullName;
         return directory;
     }
 

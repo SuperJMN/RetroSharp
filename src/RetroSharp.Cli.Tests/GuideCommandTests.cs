@@ -185,7 +185,7 @@ public sealed partial class GuideCommandTests
 
     private sealed class TempDirectory : IDisposable
     {
-        private readonly DirectoryInfo directory = Directory.CreateTempSubdirectory("retrosharp-guide-");
+        private readonly DirectoryInfo directory = TestTemp.NewDirectory("guide");
         public string Path => directory.FullName;
         public void Dispose() => directory.Delete(recursive: true);
     }

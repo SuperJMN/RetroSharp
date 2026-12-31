@@ -9,7 +9,7 @@ namespace RetroSharp.LanguageServer.Tests;
 /// </summary>
 public sealed class PhysicalNamespaceTests : IDisposable
 {
-    private readonly DirectoryInfo workspace = Directory.CreateTempSubdirectory("retrosharp-lsp-");
+    private readonly DirectoryInfo workspace = TestTemp.NewDirectory("lsp");
     private readonly string levelBoard;
     private readonly string menuBoard;
     private readonly string librarySprite;

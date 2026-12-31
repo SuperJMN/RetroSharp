@@ -444,8 +444,7 @@ public partial class GameBoyRomCompilerTests
     [Fact]
     public void Indexed_png_sprite_sheet_quantizes_more_than_three_opaque_colors_by_luminance()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.GameBoy.Tests").FullName;
         var pixels = Enumerable.Repeat((byte)1, 8 * 16).ToArray();
         pixels[0] = 0;
         pixels[1] = 3;
@@ -468,8 +467,7 @@ public partial class GameBoyRomCompilerTests
     [Fact]
     public void Png_sprite_sheet_keeps_a_black_outline_distinct_from_a_dark_brown_fill()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.GameBoy.Tests").FullName;
         var pixels = Enumerable.Repeat((byte)2, 8 * 16).ToArray();
         pixels[0] = 0;
         pixels[1] = 1;
@@ -610,8 +608,7 @@ public partial class GameBoyRomCompilerTests
     [Fact]
     public void World_load_imports_tiled_json_map_layers()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.GameBoy.Tests").FullName;
         WriteTiledTilesheetPng(directory, "runner.png", 8, 8, 1, 2, 3, 1, 2, 3);
         File.WriteAllText(
             Path.Combine(directory, "runner.tsj"),
@@ -720,8 +717,7 @@ public partial class GameBoyRomCompilerTests
     [Fact]
     public void World_load_composes_tiled_background_under_empty_world_tiles_with_world_y_alignment()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.GameBoy.Tests").FullName;
         WriteTiledTilesheetPng(directory, "runner.png", 8, 8, 1, 2, 3);
         File.WriteAllText(
             Path.Combine(directory, "runner.tsj"),
@@ -846,8 +842,7 @@ public partial class GameBoyRomCompilerTests
     {
         const int width = 40;
         const int height = 6;
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.GameBoy.Tests").FullName;
         WriteTiledTilesheetPng(directory, "runner.png", 8, 8, 1, 2, 3);
         File.WriteAllText(
             Path.Combine(directory, "runner.tsj"),
@@ -936,8 +931,7 @@ public partial class GameBoyRomCompilerTests
     [Fact]
     public void World_load_imports_tiled_external_tilesets_images_and_object_collisions()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.GameBoy.Tests").FullName;
         WriteTiledTilesheetPng(directory, "tiles.png", 16, 16, 0, 2, 3);
         File.WriteAllText(
             Path.Combine(directory, "level.tsx"),
@@ -1047,8 +1041,7 @@ public partial class GameBoyRomCompilerTests
     [Fact]
     public void World_pack_matches_raw_game_boy_import_for_a_shifted_composed_slice()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.GameBoy.Tests").FullName;
         WriteTiledTilesheetPng(directory, "tiles.png", 8, 8, 1, 3);
         File.WriteAllText(
             Path.Combine(directory, "level.tsx"),
@@ -1107,8 +1100,7 @@ public partial class GameBoyRomCompilerTests
     [Fact]
     public void World_load_uses_game_boy_tileset_png_variant_when_present()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.GameBoy.Tests").FullName;
         WriteTiledTilesheetPng(directory, "tiles.png", 8, 8, 3);
         WriteTiledTilesheetPng(directory, "tiles.gb.png", 8, 8, 0);
         File.WriteAllText(

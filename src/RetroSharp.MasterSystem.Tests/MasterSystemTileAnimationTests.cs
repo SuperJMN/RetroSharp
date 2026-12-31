@@ -550,8 +550,7 @@ public sealed class MasterSystemTileAnimationTests
     // and a third world, plain.tmj, in art of its own, that animates nothing.
     private static string WriteTwoAnimatedWorlds()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-tile-animation", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("tile-animation").FullName;
         (byte, byte, byte, byte)[] colors = [(255, 255, 255, 255), (0, 0, 0, 255), (255, 0, 0, 255), (0, 0, 255, 255)];
         Func<int, int, int>[][] art =
         [
@@ -701,8 +700,7 @@ public sealed class MasterSystemTileAnimationTests
     // 50 ms, or for every other animation 33 and 967 ms, or staggered so that few change on a frame; and the 16x16 hero.png.
     private static string WriteTurnsWorld(int animations, int size = 16, bool staggered = false)
     {
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-tile-animation", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("tile-animation").FullName;
         (byte, byte, byte, byte)[] colors = [(255, 255, 255, 255), (0, 0, 0, 255), (255, 0, 0, 255), (0, 0, 255, 255)];
         var tiles = animations + 1;
         TestPng.Write(Path.Combine(directory, "turns.png"), tiles * size, size, (x, y) => colors[x / size < animations ? (x / size + y * 3 + x) % 4 : 1]);

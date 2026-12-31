@@ -17,7 +17,7 @@ public sealed class MasterSystemSceneGlyphTests : IDisposable
     private const uint White = 0xFFFFFF;
     private const uint Black = 0x000000;
 
-    private readonly string directory = Directory.CreateTempSubdirectory("retrosharp-sms-scene-glyphs-").FullName;
+    private readonly string directory = TestTemp.NewDirectory("sms-scene-glyphs").FullName;
 
     public void Dispose() => Directory.Delete(directory, recursive: true);
 

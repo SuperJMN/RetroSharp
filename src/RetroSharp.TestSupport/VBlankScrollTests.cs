@@ -323,8 +323,7 @@ public abstract class VBlankScrollTests
             }
             """;
 
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-vblank-scroll-img-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("vblank-scroll-img").FullName;
         try
         {
             // One solid black 8x8 glyph 'X' over a white backdrop so rendered pixels differ on every target.

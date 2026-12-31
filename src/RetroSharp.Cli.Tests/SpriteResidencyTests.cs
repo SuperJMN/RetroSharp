@@ -540,8 +540,7 @@ public sealed class SpriteResidencyTests
     {
         public TemporaryDirectory()
         {
-            Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"retrosharp-residency-cli-{Guid.NewGuid():N}");
-            Directory.CreateDirectory(Path);
+            Path = TestTemp.NewDirectory("residency-cli").FullName;
         }
 
         public string Path { get; }

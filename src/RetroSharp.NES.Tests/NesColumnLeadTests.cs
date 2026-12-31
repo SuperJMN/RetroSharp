@@ -289,7 +289,7 @@ public sealed class NesColumnLeadTests(ITestOutputHelper output)
         const int widthCols = tilesWidth * 2;
         const int heightTiles = 15;
         var sample = Path.Combine(repository, CollectiblesSampleScenario.SampleDirectory);
-        var directory = Directory.CreateTempSubdirectory("retrosharp-nes-repeat-lead-changes-");
+        var directory = TestTemp.NewDirectory("nes-repeat-lead-changes");
         try
         {
             var tilesetsDir = Path.Combine(directory.FullName, "assets", "tilesets");
@@ -601,7 +601,7 @@ public sealed class NesColumnLeadTests(ITestOutputHelper output)
         // 3. With the authored 32-column run split preserved, trim a copy of stage1.tmx to 143 metatiles (286 columns,
         // 286 % 64 = 30) so the split run at scene cols 64..69 lands on ring cols 30..35 on pass 1 (linear 350..355),
         // exercising the dynamic 31 -> 32 nametable crossing in EmitRun!
-        var trimmedDir = Directory.CreateTempSubdirectory("retrosharp-nes-anim-cross-");
+        var trimmedDir = TestTemp.NewDirectory("nes-anim-cross");
         try
         {
             var mapsDir = Path.Combine(trimmedDir.FullName, "assets", "maps");

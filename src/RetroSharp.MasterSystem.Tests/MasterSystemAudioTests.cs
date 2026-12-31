@@ -731,8 +731,7 @@ public sealed class MasterSystemAudioTests
     [Fact]
     public void An_error_in_another_platforms_music_variant_leads_back_to_the_declaration()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-sms-audio-tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("sms-audio-tests").FullName;
         try
         {
             var broken = Path.Combine(directory, "theme.nes.vgm");
@@ -756,8 +755,7 @@ public sealed class MasterSystemAudioTests
     // A directory with the test music and effect as Master System variants.
     private static string AudioDirectory()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-sms-audio-tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("sms-audio-tests").FullName;
         PsgVgm.Write(Path.Combine(directory, "theme.sms.vgm"), MusicFrames, loopFrame: 8);
         PsgVgm.Write(Path.Combine(directory, "fall.sms.vgm"), EffectFrames, loopFrame: null);
         PsgVgm.Write(Path.Combine(directory, "ping.sms.vgm"), PingFrames, loopFrame: null);

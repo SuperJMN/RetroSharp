@@ -427,7 +427,7 @@ public sealed class SdkPluginPreflightTests
             bool valueTypeEntry = false, bool auxiliaryValueType = false, string? minimumCompilerVersion = null,
             string id = "Acme.Probe", string? import = null, string declarations = "[], []")
         {
-            Root = Path.Combine(Path.GetTempPath(), "retrosharp-preflight", Guid.NewGuid().ToString("N"));
+            Root = TestTemp.NewDirectory("preflight").FullName;
             Directory.CreateDirectory(Path.Combine(Root, "plugin", "net10.0"));
             AssemblyName = "AcmeProbe" + Guid.NewGuid().ToString("N");
             AssemblyPath = Path.Combine(Root, "plugin", "net10.0", AssemblyName + ".dll");

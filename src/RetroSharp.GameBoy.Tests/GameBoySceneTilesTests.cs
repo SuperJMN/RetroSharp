@@ -877,8 +877,7 @@ public sealed class GameBoySceneTilesTests
 
     private static string NewDirectory()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.GameBoy.Tests").FullName;
         return directory;
     }
 

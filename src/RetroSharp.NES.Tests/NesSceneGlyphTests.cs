@@ -19,7 +19,7 @@ public sealed class NesSceneGlyphTests : IDisposable
     private const uint Black = 0x000000;
     private const string Prefix = "import RetroSharp.Portable2D;\n";
 
-    private readonly string directory = Directory.CreateTempSubdirectory("retrosharp-nes-scene-glyphs-").FullName;
+    private readonly string directory = TestTemp.NewDirectory("nes-scene-glyphs").FullName;
 
     public void Dispose() => Directory.Delete(directory, recursive: true);
 

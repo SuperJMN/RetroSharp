@@ -1252,8 +1252,7 @@ public abstract class SdkSpriteLoweringTests
     [Fact]
     public void A_sheet_shows_its_half_opaque_pixels_and_each_color_alike_in_every_frame()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-sdk-sprite-lowering", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("sdk-sprite-lowering").FullName;
         TestSprite.Write(Path.Combine(directory, "hero.aseprite"), 8, 16, 2, (x, _) => (x % 8) switch
         {
             0 or 1 => ((byte)150, (byte)150, (byte)150, (byte)128),
@@ -1297,7 +1296,7 @@ public abstract class SdkSpriteLoweringTests
         string[][] hero = [.. Enumerable.Range(0, 300).Select(frame => NumberedDrawing(frame % drawings))];
         hero[298] = moves ? LowerLeft(hero[298]) : hero[298];
         string[][] foe = [.. Enumerable.Range(0, foeFrames).Select(frame => NumberedDrawing(299 - frame))];
-        var directory = Directory.CreateTempSubdirectory("retrosharp-wide-paged").FullName;
+        var directory = TestTemp.NewDirectory("wide-paged").FullName;
         Sprite(hero).Tag("early", 0, 63).Tag("late", 236, 299).Write(directory, "hero.aseprite");
         Sprite(foe).Write(directory, "foe.aseprite");
         var build = Target.Build(
@@ -1364,7 +1363,7 @@ public abstract class SdkSpriteLoweringTests
     [InlineData(300, "(u16)(at + 298)", new int[0])]
     public void A_sprite_of_as_many_frames_as_a_byte_numbers_or_more_shows_its_last_and_nothing_past_it(int frames, string frame, int[] past)
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-last-frame").FullName;
+        var directory = TestTemp.NewDirectory("last-frame").FullName;
         Enumerable.Range(0, frames)
             .Aggregate(new TestAseprite(16, 16).Layer("only"), (art, frame) => art.Frame(100, TestAseprite.Cel.Of(0, 0, 0, LowerLeft(NumberedDrawing(frame % 7)))))
             .Tag("last", frames - 2, frames - 1).Write(directory, "meter.aseprite");
@@ -1396,7 +1395,7 @@ public abstract class SdkSpriteLoweringTests
     [Fact]
     public void A_variant_of_a_drawing_the_tag_does_not_have_shows_nothing()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-variant-past").FullName;
+        var directory = TestTemp.NewDirectory("variant-past").FullName;
         var art = new TestAseprite(16, 16).Layer("look", type: 1).Layer("a", type: 1, level: 1).Layer("only", level: 2).Layer("b", 0, type: 1, level: 1).Layer("only", level: 2);
         Enumerable.Range(0, 128)
             .Aggregate(art, (file, frame) => file.Frame(100, TestAseprite.Cel.Of(2, 0, 0, NumberedDrawing(frame % 7)), TestAseprite.Cel.Of(4, 0, 0, NumberedDrawing(7 + (frame % 7)))))
@@ -1483,7 +1482,7 @@ public abstract class SdkSpriteLoweringTests
     [Fact]
     public void An_aseprite_sprite_stands_by_the_slice_that_marks_its_box()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-aseprite-box").FullName;
+        var directory = TestTemp.NewDirectory("aseprite-box").FullName;
         new TestAseprite(24, 24).Layer("only")
             .Frame(100, TestAseprite.Cel.Of(0, 0, 0, [.. Enumerable.Repeat(new string('1', 24), 24)]))
             .Slice("box", (0, 5, 4, 10, 16))
@@ -1571,7 +1570,7 @@ public abstract class SdkSpriteLoweringTests
     [Fact]
     public void A_pose_is_the_drawing_of_its_tag_at_a_constant_or_a_run_time_number()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-poses").FullName;
+        var directory = TestTemp.NewDirectory("poses").FullName;
         AnimationPosesScenario.WriteArt(directory);
         var run = Target.Run(Target.Build(AnimationPosesScenario.Source, directory));
         run.RunFrames(10);
@@ -1585,7 +1584,7 @@ public abstract class SdkSpriteLoweringTests
     [InlineData(true)]
     public void A_point_of_the_art_is_where_the_frame_and_the_flips_of_a_draw_put_it(bool ownFile)
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-points").FullName;
+        var directory = TestTemp.NewDirectory("points").FullName;
         SpritePointsScenario.WriteArt(directory, ownFile ? Target.Id : null);
         var run = Target.Run(Target.Build(SpritePointsScenario.Source, directory));
         run.RunFrames(10);
@@ -1599,7 +1598,7 @@ public abstract class SdkSpriteLoweringTests
     [InlineData(true)]
     public void An_animation_over_another_shows_the_parts_of_both_in_both_facings(bool ownFile)
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-over").FullName;
+        var directory = TestTemp.NewDirectory("over").FullName;
         AnimationsOverScenario.WriteArt(directory, ownFile ? Target.Id : null);
         var run = Target.Run(Target.Build(AnimationsOverScenario.Source, directory));
         run.RunFrames(10);
@@ -1613,7 +1612,7 @@ public abstract class SdkSpriteLoweringTests
     [InlineData(true)]
     public void A_variant_put_on_a_character_is_all_it_shows_of_its_part_in_every_frame(bool ownFile)
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-variants").FullName;
+        var directory = TestTemp.NewDirectory("variants").FullName;
         SpriteVariantsScenario.WriteArt(directory, ownFile ? Target.Id : null);
         var run = Target.Run(Target.Build(SpriteVariantsScenario.Source, directory));
         var frames = 10;
@@ -1633,7 +1632,7 @@ public abstract class SdkSpriteLoweringTests
     [Fact]
     public void A_character_of_68_drawings_shows_each_of_two_swords_with_each_of_two_shields_in_all_of_them()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-wide").FullName;
+        var directory = TestTemp.NewDirectory("wide").FullName;
         WideFramesScenario.WriteCombinations(directory);
 
         AssertPlaysWide(WideFramesScenario.Combinations, directory, WideFramesScenario.CombinationsShown);
@@ -1642,7 +1641,7 @@ public abstract class SdkSpriteLoweringTests
     [Fact]
     public void An_animation_of_the_last_frames_of_a_file_of_300_plays_alone_and_under_another()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-wide").FullName;
+        var directory = TestTemp.NewDirectory("wide").FullName;
         WideFramesScenario.WriteAnimations(directory);
 
         AssertPlaysWide(WideFramesScenario.Animations, directory, WideFramesScenario.AnimationsShown);
@@ -1669,7 +1668,7 @@ public abstract class SdkSpriteLoweringTests
     [Fact]
     public void The_report_gives_the_frames_and_the_tiles_that_each_variant_the_program_uses_adds()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-variants").FullName;
+        var directory = TestTemp.NewDirectory("variants").FullName;
         SpriteVariantsScenario.WriteKnight(directory);
 
         // Game Boy stores the two cells of the frame together, so the head comes again with the sword.
@@ -1682,7 +1681,7 @@ public abstract class SdkSpriteLoweringTests
     [Fact]
     public void The_report_says_that_a_character_with_parts_is_drawn_whole_why_and_what_it_takes()
     {
-        var directory = Directory.CreateTempSubdirectory("retrosharp-forms").FullName;
+        var directory = TestTemp.NewDirectory("forms").FullName;
         // A hat of two colors, eight columns in a box of twelve, two sprites tall but on Game Boy.
         new TestAseprite(12, 16).Layer("hat", type: 1).Layer("red", type: 1, level: 1).Layer("drawing", level: 2).Layer("blue", layerFlags: 0, type: 1, level: 1).Layer("drawing", level: 2)
             .Frame(100, TestAseprite.Cel.Of(2, 0, 0, [.. Enumerable.Repeat("11111112", 16)]), TestAseprite.Cel.Of(4, 0, 0, [.. Enumerable.Repeat("11122222", 16)]))
@@ -1829,8 +1828,7 @@ public abstract class SdkSpriteLoweringTests
 
     protected static string WriteSprite(string fileName, (int X, int Y, int Width, int Height)? box, params string[][] frames)
     {
-        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-sdk-sprite-lowering", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("sdk-sprite-lowering").FullName;
         TestSprite.Write(Path.Combine(directory, fileName), Tones, frames, box);
         return directory;
     }

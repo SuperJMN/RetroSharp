@@ -369,7 +369,7 @@ public sealed class NesSpriteEffectTests : SpriteEffectTests
     // and the ship again in two frames that lie at different cells, so each lists its own pieces.
     private static string ShipDirectory()
     {
-        var directory = Directory.CreateTempSubdirectory("RetroSharp.NES.Tests.").FullName;
+        var directory = TestTemp.NewDirectory("RetroSharp.NES.Tests.").FullName;
         Directory.CreateDirectory(Path.Combine(directory, "assets"));
         File.Copy(Path.Combine(ManagedGameFixture.DirectoryPath("transitions"), "assets", "hero.png"), Path.Combine(directory, "assets", "hero.png"));
         (byte, byte, byte, byte)[] shipColors = [(0x00, 0x00, 0x00, 0x00), (0xFC, 0xBC, 0xB0, 0xFF), (0xD8, 0x28, 0x00, 0xFF), (0x00, 0x00, 0x00, 0xFF), (0xFF, 0xFF, 0xFF, 0xFF)];

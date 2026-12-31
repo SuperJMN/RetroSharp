@@ -9,9 +9,7 @@ using Xunit;
 
 public sealed class LogicalTiledMapImporterTests : IDisposable
 {
-    private readonly string directory = Path.Combine(Path.GetTempPath(), "retrosharp-logical-tiled-" + Guid.NewGuid().ToString("N"));
-
-    public LogicalTiledMapImporterTests() => Directory.CreateDirectory(directory);
+    private readonly string directory = TestTemp.NewDirectory("logical-tiled").FullName;
 
     public void Dispose() => Directory.Delete(directory, recursive: true);
 

@@ -5,7 +5,7 @@ namespace RetroSharp.LanguageServer.Tests;
 
 public sealed class RetroSharpLanguageServerTests : IDisposable
 {
-    private readonly DirectoryInfo workspace = Directory.CreateTempSubdirectory("retrosharp-lsp-");
+    private readonly DirectoryInfo workspace = TestTemp.NewDirectory("lsp");
 
     public void Dispose() => workspace.Delete(recursive: true);
 

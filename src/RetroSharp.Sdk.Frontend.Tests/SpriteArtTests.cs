@@ -10,7 +10,7 @@ using static RetroSharp.TestSupport.TestAseprite;
 /// <summary>What a target receives of a sprite asset and of the clips of its tags when its file comes from Aseprite.</summary>
 public sealed class SpriteArtTests : IDisposable
 {
-    private readonly string directory = Directory.CreateTempSubdirectory("retrosharp-sprite-art").FullName;
+    private readonly string directory = TestTemp.NewDirectory("sprite-art").FullName;
 
     public void Dispose() => Directory.Delete(directory, recursive: true);
 

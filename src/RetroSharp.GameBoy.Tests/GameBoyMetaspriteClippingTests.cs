@@ -310,8 +310,7 @@ public sealed class GameBoyMetaspriteClippingTests
     [Fact]
     public void Negative_piece_offsets_keep_visible_word_coordinates_on_screen()
     {
-        var baseDirectory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(baseDirectory);
+        var baseDirectory = TestTemp.NewDirectory("RetroSharp.GameBoy.Tests").FullName;
         TestSprite.Write(
             Path.Combine(baseDirectory, "offset.aseprite"), Shades, [.. "1231".Select(shade => Enumerable.Repeat(new string(shade, 32), 48).ToArray())], box: (16, 24, 16, 16));
 
@@ -342,8 +341,7 @@ public sealed class GameBoyMetaspriteClippingTests
     [Fact]
     public void Metasprite_safely_clips_pieces_on_both_left_and_right_edges_without_overflow()
     {
-        var baseDirectory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(baseDirectory);
+        var baseDirectory = TestTemp.NewDirectory("RetroSharp.GameBoy.Tests").FullName;
         TestSprite.Write(
             Path.Combine(baseDirectory, "wide.aseprite"), Shades, [[.. Enumerable.Repeat("11111111222222223333333311111111", 8)]]);
 

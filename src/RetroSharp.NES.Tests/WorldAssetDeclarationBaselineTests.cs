@@ -130,8 +130,7 @@ public sealed class WorldAssetDeclarationBaselineTests
 
     private static string CreateColorWorld(int colorCount)
     {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.NES.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        var directory = TestTemp.NewDirectory("RetroSharp.NES.Tests").FullName;
         var palette = new List<(byte R, byte G, byte B, byte A)> { (0, 0, 0, 0) };
         palette.AddRange(Colors.Take(colorCount).Select(color => (color.R, color.G, color.B, (byte)0xFF)));
         var frames = Enumerable.Range(1, colorCount)

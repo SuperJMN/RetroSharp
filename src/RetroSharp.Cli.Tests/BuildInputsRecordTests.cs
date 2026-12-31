@@ -17,7 +17,7 @@ public sealed class BuildInputsRecordTests : IDisposable
         Path.Combine(Environment.CurrentDirectory, "retrosharp-inputs-" + Guid.NewGuid().ToString("N")));
 
     // Outside the working directory, so the record names its file by its absolute path.
-    private readonly DirectoryInfo elsewhere = Directory.CreateTempSubdirectory("retrosharp-inputs-elsewhere-");
+    private readonly DirectoryInfo elsewhere = TestTemp.NewDirectory("inputs-elsewhere");
 
     public void Dispose()
     {

@@ -44,7 +44,7 @@ public sealed class ManifestSampleBuildTests
     private static void AssertBuilds(string id, string target)
     {
         var sample = Manifest.Value.Single(candidate => candidate.Id == id);
-        var output = Directory.CreateTempSubdirectory("retrosharp-sample-build-");
+        var output = TestTemp.NewDirectory("sample-build");
         try
         {
             var pluginPaths = ManifestBuilds.StagePlugins(sample, Path.Combine(output.FullName, "plugins"));

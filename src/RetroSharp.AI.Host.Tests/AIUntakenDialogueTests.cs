@@ -147,7 +147,7 @@ public sealed class AIUntakenDialogueTests
     [Fact]
     public async Task Opening_the_host_with_a_fallback_text_gives_its_runtime_that_text()
     {
-        var directory = Directory.CreateTempSubdirectory();
+        var directory = TestTemp.NewDirectory("untaken-dialogue");
         try
         {
             TestFixtures.WriteFullGame(Directory.CreateDirectory(Path.Combine(directory.FullName, "ember.gb")).FullName);
