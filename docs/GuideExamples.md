@@ -34,7 +34,7 @@ and Master System. In the repository: `samples/source-free-scroll/`.
 
 A game run by `Game.Run` fades the screen out with A, in with B and flashes it
 white with Start, while Update keeps running; see
-[Screen effects](Portable2DSdk.md#screen-effects). It builds for the
+[Screen effects](Portable2DSprites.md#screen-effects). It builds for the
 five targets:
 
 ```csharp

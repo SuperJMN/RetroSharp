@@ -61,5 +61,5 @@ dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target 
 
 The tiles come from `../shared/tile-switches`, drawn in four colors, one NES
 background palette, and the runner from `../shared/managed-world`. See
-"Changing tiles" in `../../docs/Portable2DSdk.md` for the API, its limits and
-what it costs.
+"Changing tiles" in `../../docs/Portable2DScenes.md` for the API and its limits,
+and `../../docs/Portable2DInternals.md` for what it costs.

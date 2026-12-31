@@ -536,7 +536,7 @@ Literals:
   its bytes with nothing, so the debugger sees its value at any time. A scene
   activation that cannot reach an `ActorSlots` pool it must empty, such as one
   declared in a block the request lies outside, is reported by Portable2D
-  (`Portable2DSdk.md`, "Spawning from Tiled"). A shared body, which calls from
+  (`Portable2DActors.md`, "Spawning from Tiled"). A shared body, which calls from
   any depth reach, takes bytes no caller uses, and its parameter slots come
   before every other local. Using a
   variable after the block that declares it has ended is an error,
@@ -1492,7 +1492,7 @@ Rationale:
   still does not read it in place. Functions `Main` never calls are left as
   written. A target that cannot read such a local where it compiles the call
   names the argument the local holds. Which operands read in place, and in which
-  forms, is the SDK's to say (`Portable2DSdk.md`, Expression arguments); the
+  forms, is the SDK's to say (`Portable2DInternals.md`, "Expression arguments"); the
   language frontend only stores what it is told.
 - The build report (`--build-report-out`) lists, in its `compilerStorage`
   section, on every target, each local the compiler declares to hold a
@@ -1579,7 +1579,7 @@ void Main()
   them no meaning of its own, and they do not outlive parsing; an SDK reads them
   before type checking, as Portable2D's `[tile_name]` has the compiler number
   the tile names a program writes in `Scene.SetTile` calls
-  (docs/Portable2DSdk.md, "Changing tiles"). A parameter attribute nothing reads
+  (docs/Portable2DScenes.md, "Changing tiles"). A parameter attribute nothing reads
   changes nothing.
 
 ### Static interfaces

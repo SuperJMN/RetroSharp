@@ -1049,7 +1049,7 @@ The camera without a scene, and a `Camera.Init` that differs from it, fail
 with a diagnostic.
 
 `Scene.RepeatVertically()` (see the
-[Portable2D reference](Portable2DSdk.md#repeating-scenes)) declares that the
+[Portable2D reference](Portable2DScenes.md#repeating-scenes)) declares that the
 scene repeats vertically: the camera streams its first rows again past its
 last, boot draws all 28 name table rows with the scene's rows in turn even
 before the camera moves, the camera shows the whole height whatever rows a
@@ -1061,7 +1061,7 @@ from the camera's top source row instead of dividing the world pixel row (see
 Collision), so they stay right below camera Y 0 and past a wrap of the camera
 word. Activating scenes and repeating one fail with a diagnostic.
 
-`Scene.Strip` (see the [Portable2D reference](Portable2DSdk.md#scene-strips))
+`Scene.Strip` (see the [Portable2D reference](Portable2DScenes.md#scene-strips))
 composes a scene 32 columns wide from its image and lowers it like a
 `Scene.Load` map that repeats vertically. The camera scrolls, so the VDP blanks
 column 0: the strip lays its borders and fill over the 31 columns from column 1,
@@ -1272,7 +1272,7 @@ shows over the active scene, activates nothing: see "Covering the Scene".
 
 Activation resets no actor state itself. An `ActorSlots` pool filled
 from Tiled is emptied by the document Portable2D's game analyzer generates
-(`Portable2DSdk.md`, "Spawning from Tiled"): the `world-activation` sample
+(`Portable2DActors.md`, "Spawning from Tiled"): the `world-activation` sample
 runs Stage1, Stage2 and Stage1 again with its crawler in such a pool, Stage2
 shows no actor, and Stage1 spawns its crawler afresh.
 
@@ -1598,7 +1598,7 @@ each of its first eight rows up to its first tile with a kind and answers one
 bit a row, and the first column of those tiles (#4773); a
 walk over 16 tiles without a kind costs about 3,700 T-states.
 
-`Scene.Collect` (see the [Portable2D reference](Portable2DSdk.md#collectibles))
+`Scene.Collect` (see the [Portable2D reference](Portable2DScenes.md#collectibles))
 probes its box through `collision_probe_kind` and finds a collectible from the
 column and the origin the probe leaves. A taken collectible's cells the name
 table holds, the columns from the left camera cursor to the right one, or every
@@ -1653,7 +1653,7 @@ above a scene or past its last show the blank tile and take no list, on a step
 and on a restart alike. Every camera that streams rows stages its rows,
 collecting or not, for one row path.
 
-`Scene.SetTile` (see the [Portable2D reference](Portable2DSdk.md#changing-tiles))
+`Scene.SetTile` (see the [Portable2D reference](Portable2DScenes.md#changing-tiles))
 keeps its 25 changes in Portable2D's `tile_changes` block and redraws a changed cell's tiles through
 `Scene.Collect`'s queue; under a camera that streams columns, the queued
 column's fill writes its changed cells into the staged column after its

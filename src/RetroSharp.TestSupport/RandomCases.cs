@@ -140,7 +140,7 @@ internal static class RandomCases
         """;
 
     // Measured cost plus a margin, per operation in CostedOperations order, in each target's own
-    // units. docs/Portable2DSdk.md publishes the same upper bounds.
+    // units. docs/Portable2DInput.md publishes the same upper bounds.
     internal static readonly long[] GameBoyBudget = [90, 120, 880, 560, 900, 1800];
     internal static readonly long[] MasterSystemBudget = [80, 100, 760, 480, 840, 1760];
     internal static readonly long[] NesBudget = [25, 30, 210, 130, 440, 950];

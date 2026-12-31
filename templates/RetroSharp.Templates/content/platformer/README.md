@@ -56,7 +56,7 @@ cheaper form; an error says why and what to write instead.
 
 ## More
 
-`retrosharp guide` lists the documentation's topics (`start`, `language`,
-`sdk`, `examples`, `debug`) and `retrosharp guide <topic>` prints one.
+`retrosharp guide` lists the documentation's topics, such as `start`,
+`language` and `sdk`, and `retrosharp guide <topic>` prints one.
 Use `retrodebug` to play the game, inspect variables and capture frames.
 Run `retrosharp guide debug` for setup and a script you can repeat.

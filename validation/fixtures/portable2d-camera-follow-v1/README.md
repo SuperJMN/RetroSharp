@@ -41,7 +41,7 @@ build placed them on every frame. Replaying `gb-input.json` on the Game Boy,
 they match for the first 676 frames; there one game step of the migrated build
 spans two frames and the rest of the replay runs one frame later, since
 `ActorSlots` spawn calls cost more CPU than the V1 pool's did
-(`docs/Portable2DSdk.md`, "Spawning from Tiled", gives their cost).
+(`docs/Portable2DInternals.md`, "The cost of spawning from Tiled", gives their cost).
 
 ## Evidence recorded on 2026-09-14 (V1 actor pool)
 
