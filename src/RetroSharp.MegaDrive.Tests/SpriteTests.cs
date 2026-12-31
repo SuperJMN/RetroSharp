@@ -1434,21 +1434,39 @@ public sealed class SpriteTests : IDisposable
     [Fact]
     public void The_named_animations_sample_plays_the_drawings_of_its_own_file_at_the_same_pace()
     {
-        var source = File.ReadAllText(TestRepository.File($"{NamedAnimationsScenario.Folder}/animations.rcs"));
-        var screen = new Screen(MegaDriveRomCompiler.Compile(
-            Prepare(source[(source.IndexOf(';') + 1)..], TestRepository.Path(NamedAnimationsScenario.Folder)), new Portable2DMegaDriveLowering()));
+        var screen = new Screen(BuildSample(NamedAnimationsScenario.Folder, "animations.rcs"));
         screen.FirstPicture();
 
         NamedAnimationsScenario.AssertPlays(
-            right =>
-            {
-                var picture = screen.Frame(right ? "right" : "");
-                int At(int x, int y) => BitConverter.ToInt32([.. Pixel(picture, x, y), 0]);
-                return (from y in Enumerable.Range(0, 224) from x in Enumerable.Range(0, 256) where At(x, y) != At(0, 0) select (x, y))
-                    .ToDictionary(at => at, at => At(at.x, at.y));
-            },
+            right => Drawn(screen.Frame(right ? "right" : "")),
             walk: ([3, 3, 3, 3, 3, 3, 3, 3], 8),
             rest: ([54, 3, 6, 3], 3));
+    }
+
+    // Its own file has eight drawings for each walk, and the same parts, point and variants as the other consoles' (#446).
+    [Fact]
+    public void The_character_parts_sample_walks_blinks_and_changes_shield_with_the_drawings_of_its_own_file_in_parts()
+    {
+        var image = BuildSample(CharacterPartsScenario.Folder, "character-parts.rcs");
+        Assert.Equal("in parts", Assert.Single(Forms(image)).Chosen.Form);
+        var screen = new Screen(image);
+        screen.FirstPicture();
+
+        CharacterPartsScenario.AssertPlays(buttons => Drawn(screen.Frame(string.Join(' ', buttons))), side: 8, front: 8);
+    }
+
+    // The pixels that are not of the background, which shows at the corner.
+    private static Dictionary<(int X, int Y), int> Drawn(byte[] picture)
+    {
+        int At(int x, int y) => BitConverter.ToInt32([.. Pixel(picture, x, y), 0]);
+        return (from y in Enumerable.Range(0, 224) from x in Enumerable.Range(0, 256) where At(x, y) != At(0, 0) select (x, y))
+            .ToDictionary(at => at, at => At(at.x, at.y));
+    }
+
+    private MegaDriveImage BuildSample(string directory, string name)
+    {
+        var source = File.ReadAllText(TestRepository.File($"{directory}/{name}"));
+        return MegaDriveRomCompiler.Compile(Prepare(source[(source.IndexOf(';') + 1)..], TestRepository.Path(directory)), new Portable2DMegaDriveLowering());
     }
 
     [Theory]
