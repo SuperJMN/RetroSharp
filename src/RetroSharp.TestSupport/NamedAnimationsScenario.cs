@@ -52,6 +52,103 @@ internal static class NamedAnimationsScenario
 }
 
 /// <summary>
+/// The sample of a character in parts (#446), played alike on every target: Pim walks the four ways without stopping, blinks
+/// on the move and changes shield, whichever drawings each console's file has for the walk.
+/// </summary>
+internal static class CharacterPartsScenario
+{
+    public const string Folder = "samples/character-parts";
+
+    // The ticks of a walk, those of a blink and those from one blink to the next.
+    private const int Walk = 31, Blink = 8, Turn = 107;
+
+    /// <summary>
+    /// <paramref name="frame"/> plays one displayed frame with the buttons held and gives the sprite's pixels;
+    /// <paramref name="side"/> and <paramref name="front"/> are the different drawings of the walk to a side, and down or up.
+    /// </summary>
+    public static void AssertPlays(Func<string[], IReadOnlyDictionary<(int X, int Y), int>> frame, int side, int front)
+    {
+        // A direction is always held, so the tick of the walk is that of the frame, also after a turn or a change of shield.
+        var shown = new List<((int X, int Y) Head, Dictionary<(int X, int Y), int> Picture)>();
+        var right = Walks("right", (1, 0), side);
+        var left = Walks("left", (-1, 0), side);
+        var down = Walks("down", (0, 1), front);
+        var up = Walks("up", (0, -1), front);
+
+        Assert.Equal(right.Select(picture => Text(Seen(picture.ToDictionary(pixel => (-pixel.Key.X, pixel.Key.Y), pixel => pixel.Value)).Picture)), left.Select(Text));
+        Assert.Empty(down.Select(Text).Intersect(up.Select(Text)));
+
+        // Gives each tick of the walk with the small shield and then with the large one.
+        Dictionary<(int X, int Y), int>[] Walks(string way, (int X, int Y) speed, int drawings)
+        {
+            Play(5);
+            var small = Turned();
+            var change = shown.Count;
+            var from = shown[change - Turn].Head;
+            Assert.Equal((from.X + (Walk * speed.X), from.Y + (Walk * speed.Y)), shown[change - Turn + Walk].Head);
+            Play(2, "a");
+            Play(6);
+            var large = Turned();
+            for (var at = change; at < change + 8; at++)
+            {
+                Assert.Contains(Outline(shown[at].Picture), new[] { Outline(small[at % Walk]), Outline(large[at % Walk]) });
+            }
+
+            // Only the shield is another: the legs and the head are those of the same tick, and what changes is as big as the large one.
+            foreach (var (before, after) in small.Zip(large))
+            {
+                Assert.NotEqual(Outline(before), Outline(after));
+                var other = Differences(before, after);
+                Assert.InRange(other.Max(at => at.X) - other.Min(at => at.X), 0, 7);
+                Assert.InRange(other.Max(at => at.Y) - other.Min(at => at.Y), 0, 9);
+            }
+
+            Play(2, "a");
+            return [.. small, .. large];
+
+            void Play(int frames, params string[] buttons)
+            {
+                for (var played = 0; played < frames; played++) shown.Add(Seen(frame([way, .. buttons])));
+            }
+
+            // The walk is the same each time round but for the ticks of one blink, whose head is where the open eyes had it.
+            Dictionary<(int X, int Y), int>[] Turned()
+            {
+                var start = shown.Count;
+                Play(Turn);
+                var rounds = Enumerable.Range(start, Turn).ToLookup(at => at % Walk, at => shown[at].Picture);
+                var open = Enumerable.Range(0, Walk).Select(tick => rounds[tick].GroupBy(Text).MaxBy(same => same.Count())!.First()).ToArray();
+                Assert.Equal(drawings, open.Select(Text).Distinct().Count());
+
+                var blinks = rounds.SelectMany(round => round.Select(picture => (Open: open[round.Key], Picture: picture))).Where(seen => Text(seen.Open) != Text(seen.Picture)).ToArray();
+                Assert.Equal(way == "up" ? 0 : Blink, blinks.Length);
+                Assert.All(blinks, seen =>
+                {
+                    Assert.Equal(Outline(seen.Open), Outline(seen.Picture));
+                    Assert.InRange(Differences(seen.Open, seen.Picture).Length, 1, 6);
+                });
+                return open;
+            }
+        }
+    }
+
+    // The picture from the left end of its top row, the hair, which no shield reaches and a flip leaves in its place.
+    private static ((int X, int Y) Head, Dictionary<(int X, int Y), int> Picture) Seen(IReadOnlyDictionary<(int X, int Y), int> pixels)
+    {
+        Assert.NotEmpty(pixels);
+        var head = pixels.Keys.MinBy(at => (at.Y, at.X));
+        return (head, pixels.ToDictionary(pixel => (pixel.Key.X - head.X, pixel.Key.Y - head.Y), pixel => pixel.Value));
+    }
+
+    private static (int X, int Y)[] Differences(Dictionary<(int X, int Y), int> one, Dictionary<(int X, int Y), int> other) =>
+        [.. one.Keys.Union(other.Keys).Where(at => !one.TryGetValue(at, out var color) || !other.TryGetValue(at, out var second) || color != second)];
+
+    private static string Outline(Dictionary<(int X, int Y), int> picture) => string.Join(' ', picture.Keys.Order());
+
+    private static string Text(Dictionary<(int X, int Y), int> picture) => string.Join(' ', picture.OrderBy(pixel => pixel.Key));
+}
+
+/// <summary>
 /// Drawings of a tag picked by a number (#367), alike on every target. Drawing n of the file is n + 1 lines tall.
 /// </summary>
 internal static class AnimationPosesScenario

@@ -296,7 +296,8 @@ info --only tags` lists the parts of each tag, and `check` hints at these errors
 and at a part that needs a point.
 
 The `character-parts` sample walks in four directions and blinks at its own pace
-on the five targets.
+on the five targets, with a file of its own for Mega Drive, `pim.md.aseprite`, whose
+walks have twice the drawings.
 
 ### Variants of a part
 
@@ -394,7 +395,8 @@ What makes a character expensive where it is drawn whole:
 
 `character-parts`, with 60 frames, takes 164 tiles and 2,888 bytes of lists on Game
 Boy, 61 and 1,856 on NES, and 113 and 3,184 on Master System and Game Gear. On Mega
-Drive it takes 73 tiles and 4,336 bytes in parts, against 720 and 23,040 whole.
+Drive, whose own file makes 116 frames, it takes 129 tiles and 8,672 bytes in parts,
+against 1,392 and 44,544 whole.
 
 ### Drawings picked by a number
 

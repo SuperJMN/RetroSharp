@@ -1541,6 +1541,32 @@ public abstract class SdkSpriteLoweringTests
         run.AssertVideoSafe();
     }
 
+    [Fact]
+    public void The_character_parts_sample_walks_blinks_and_changes_shield_with_the_shared_file_drawn_whole()
+    {
+        var build = Target.Build(
+            File.ReadAllText(TestRepository.File($"{CharacterPartsScenario.Folder}/character-parts.rcs")),
+            TestRepository.Path(CharacterPartsScenario.Folder));
+        Assert.Equal("whole", Assert.Single((BuildReportSpriteForm[])build.ReportSections.Single(section => section.Name == "spriteForms").Content).Chosen.Form);
+        var run = Target.Run(build);
+        var frames = 20;
+        run.RunFrames(frames);
+
+        CharacterPartsScenario.AssertPlays(
+            buttons =>
+            {
+                run.Held.Clear();
+                run.Held.UnionWith(buttons);
+                run.RunFrames(++frames);
+                return Picture(run);
+            },
+            side: 4,
+            front: 3);
+
+        Assert.Equal(0, run.Resets);
+        run.AssertVideoSafe();
+    }
+
     // A number past the tag's drawings shows nothing, whatever frame of the file follows them.
     [Fact]
     public void A_pose_is_the_drawing_of_its_tag_at_a_constant_or_a_run_time_number()

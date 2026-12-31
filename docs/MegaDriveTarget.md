@@ -145,8 +145,8 @@ table in ROM gives each frame number its list of pieces, 12 bytes each, with
 the place of each under both flips of each axis. A draw walks the list of its
 frame and writes one table entry per piece that shows, the piece in front
 first; it reserves as many entries as the frame with the most pieces and hides
-the rest. `samples/character-parts` takes 73 tiles and 4,336 bytes of ROM this
-way, tables included, against 720 tiles and 23,040 bytes whole, and its
+the rest. `samples/character-parts` takes 129 tiles and 8,672 bytes of ROM this
+way, tables included, against 1,392 tiles and 44,544 bytes whole, and its
 heaviest step costs 5,602 cycles against 4,956, of the frame's 128,006. A
 character goes whole when a draw in parts would pass 64 sprites, 16 on a line
 or 256 sprite pixels on a line, when the program's draws in parts pass the 64
