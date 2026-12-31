@@ -275,43 +275,33 @@ public sealed class Z80FamilySpritePieces
             return;
         }
 
-        if (draw.Frame.IsWord(target.IsWordStorage))
-        {
-            var past = Builder.CreateLabel("sprite_frame_past");
-            EmitWideFrameToHl(Builder, target.EmitWordExpressionToA, draw.Frame, FrameCount(sprite), past);
-            if (flips.Length == 0)
-            {
-                Builder.LoadDe(FrameTableLabel(sprite, draw.StaticTransform));
-            }
-            else
-            {
-                Builder.PushHl();
-                EmitFlipBranch(flips, draw.StaticTransform, flip => Builder.LoadDe(FrameTableLabel(sprite, flip)));
-                Builder.PopHl();
-            }
-
-            Builder.Emit(0x29); // ADD HL,HL
-            EmitFrameTableRead(past);
-            return;
-        }
-
-        target.EmitByteExpressionToA(draw.Frame.LowByte);
-        if (flips.Length == 0)
-        {
-            EmitFrameTableLookup(sprite, FrameTableLabel(sprite, draw.StaticTransform));
-            return;
-        }
-
-        // The frame waits in the piece X byte while the flips choose the table.
-        Builder.StoreA(Layout.PieceX);
+        var past = Builder.CreateLabel("sprite_frame_past");
+        EmitFrameToHl(Builder, target.EmitWordExpressionToA, draw.Frame, draw.Frame.IsWord(target.IsWordStorage), FrameCount(sprite), past);
+        if (flips.Length != 0) Builder.PushHl();
         EmitFlipBranch(flips, draw.StaticTransform, flip => Builder.LoadDe(FrameTableLabel(sprite, flip)));
-        Builder.LoadA(Layout.PieceX);
-        EmitFrameTableLookup(sprite, table: null);
+        if (flips.Length != 0) Builder.PopHl();
+        Builder.Emit(0x29); // ADD HL,HL
+        EmitFrameTableRead(past);
     }
 
-    /// <summary>HL = <paramref name="frame"/>, a word, or a jump to <paramref name="past"/> from a sprite's <paramref name="frames"/> on.</summary>
-    public static void EmitWideFrameToHl(IZ80FamilyCodeBuilder builder, Action<SdkWordExpression, bool> emitByteToA, SdkWordExpression frame, int frames, string past)
+    /// <summary>HL = the run-time <paramref name="frame"/>, or a jump to <paramref name="past"/> from a sprite's <paramref name="frames"/> on.</summary>
+    public static void EmitFrameToHl(
+        IZ80FamilyCodeBuilder builder, Action<SdkWordExpression, bool> emitByteToA, SdkWordExpression frame, bool isWord, int frames, string past)
     {
+        if (!isWord)
+        {
+            emitByteToA(frame, false);
+            if (frames < ByteFrames)
+            {
+                builder.CompareImmediate(frames);
+                builder.JumpAbsolute(0xD2, past); // JP NC
+            }
+
+            builder.LoadLFromA();
+            builder.LoadHImmediate(0);
+            return;
+        }
+
         emitByteToA(frame, true);
         builder.PushAf();
         emitByteToA(frame, false);
@@ -366,28 +356,6 @@ public sealed class Z80FamilySpritePieces
         EmitFlipBranch(rest, flip, emitLeaf, chosen, fallsThrough: false);
         Builder.Label(flipped);
         EmitFlipBranch(rest, flip | bit, emitLeaf, chosen, fallsThrough);
-    }
-
-    // A = the frame, and the frame table, one little-endian word per frame, named or already in DE: DE = the frame's
-    // pieces, or the empty frame for a frame past the last.
-    private void EmitFrameTableLookup(Z80FamilySprite sprite, string? table)
-    {
-        var past = Builder.CreateLabel("sprite_frame_past");
-        if (FrameCount(sprite) < ByteFrames)
-        {
-            Builder.CompareImmediate(FrameCount(sprite));
-            Builder.JumpRelative(0x30, past); // JR NC
-        }
-
-        Builder.LoadLFromA();
-        Builder.LoadHImmediate(0);
-        Builder.Emit(0x29); // ADD HL,HL
-        if (table is not null)
-        {
-            Builder.LoadDe(table);
-        }
-
-        EmitFrameTableRead(past);
     }
 
     // HL = the entry's offset, DE = the frame table: DE = the frame's pieces, or, from past, the empty frame.

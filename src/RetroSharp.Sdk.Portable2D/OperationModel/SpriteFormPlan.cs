@@ -14,10 +14,10 @@ public enum SpriteForm
 }
 
 /// <summary>
-/// What a target gives the choice of a character's form as data: the form it starts from and the limits one draw of the
-/// character has to fit, the sprites of its table, those it shows on a line and the sprite pixels it shows on a line.
+/// What a target gives the choice of a character's form as data: the limits one draw of the character has to fit, the
+/// sprites of its table, those it shows on a line and the sprite pixels it shows on a line.
 /// </summary>
-public sealed record SpriteFormTarget(string Name, SpriteForm StartsFrom, int Sprites, int SpritesOnALine, int SpritePixelsOnALine);
+public sealed record SpriteFormTarget(string Name, int Sprites, int SpritesOnALine, int SpritePixelsOnALine);
 
 /// <summary>A hardware sprite of a frame as the limits see it: its first row from the frame's origin and its size in pixels.</summary>
 public readonly record struct SpriteFormPiece(int Y, int Width, int Height);
@@ -65,8 +65,8 @@ public sealed record SpriteFormChoice(string Name, SpriteFormCost Chosen, Sprite
 }
 
 /// <summary>
-/// The choice of each character's form, one rule for every target that has both: the form the target starts from when it fits the
-/// target's limits, the other one when it does not, and an error with what both take when neither fits. The target
+/// The choice of each character's form, one rule for every target that has both: in parts when that fits the target's
+/// limits, whole when it does not, and an error with what both take when neither fits. The target
 /// measures what each form takes and what the program's draws take with the forms it is asked about; it chooses nothing.
 /// </summary>
 public static class SpriteFormPlan
@@ -97,13 +97,12 @@ public static class SpriteFormPlan
     /// </summary>
     private static SpriteFormChoice Choose(SpriteFormTarget target, string name, string sourcePath, SpriteFormCost whole, SpriteFormCost parts)
     {
-        var (first, second) = target.StartsFrom == SpriteForm.Parts ? (parts, whole) : (whole, parts);
-        if (first.Breaks(target) is not { } broken)
+        if (parts.Breaks(target) is not { } broken)
         {
-            return new SpriteFormChoice(name, first, second, $"{target.Name} starts from a character {first.Named}, and it fits");
+            return new SpriteFormChoice(name, parts, whole, $"{target.Name} starts from a character {parts.Named}, and it fits");
         }
 
-        if (second.Breaks(target) is not { } alsoBroken) return new SpriteFormChoice(name, second, first, broken);
+        if (whole.Breaks(target) is not { } alsoBroken) return new SpriteFormChoice(name, whole, parts, broken);
         throw ResourceFiles.Error(sourcePath, DiagnosticCodes.ResourceLimitExceeded,
             $"{target.Name} sprite '{name}' fits in neither form: {broken}; {alsoBroken}. Give its frames fewer or narrower parts, or split it into several sprites.");
     }

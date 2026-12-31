@@ -26,12 +26,9 @@ public sealed record AsepriteFile(
     /// </summary>
     public SpriteSheet Sheet(string symbol, string name, Func<AsepriteLayer, bool>? shown = null)
     {
-        var pictures = Frames.Select(frame => Flatten(frame, shown ?? (layer => layer.Shown))).ToArray();
-        var sheet = SpriteSheet.Of(symbol, name, SourcePath, Width, Height, Frames.Count, (frame, x, y) =>
-        {
-            var pixel = pictures[frame][(y * Width) + x];
-            return (new PaletteRgb(pixel.R, pixel.G, pixel.B), pixel.A);
-        }) with { Tags = [.. Tags.Select(tag => tag.Animation)] };
+        shown ??= layer => layer.Shown;
+        var pictures = Frames.Select(frame => Flatten(frame.Cels.Where(cel => shown(cel.Layer)), Width, Height));
+        var sheet = SpriteSheet.Of(symbol, name, SourcePath, Width, Height, pictures) with { Tags = [.. Tags.Select(tag => tag.Animation)] };
         return Box is { } marked ? sheet with { Box = marked } : sheet;
     }
 
@@ -192,9 +189,6 @@ public sealed record AsepriteFile(
         }).ToArray();
         return new AsepritePoint(layers[0], variant, places, problems);
     }
-
-    private AsepriteColor[] Flatten(AsepriteFrame frame, Func<AsepriteLayer, bool> shown) =>
-        Flatten(frame.Cels.Where(cel => shown(cel.Layer)), Width, Height);
 
     /// <summary>The picture <paramref name="cels"/> make, from the back, on a canvas of the given size.</summary>
     internal static AsepriteColor[] Flatten(IEnumerable<AsepriteCel> cels, int width, int height)

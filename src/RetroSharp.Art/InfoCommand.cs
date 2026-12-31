@@ -6,7 +6,7 @@ using RetroSharp.Sdk.Portable2D;
 /// <summary><c>info</c>: every property the SDK reads or works out from a file.</summary>
 internal static class InfoCommand
 {
-    private static readonly string[] Sections = ["files", "tags", "layers", "frames", "drawings", "colors", "points", "variants"];
+    public static readonly string[] Sections = ["files", "tags", "layers", "frames", "drawings", "colors", "points", "variants"];
 
     public static int Run(Arguments arguments, TextWriter output)
     {

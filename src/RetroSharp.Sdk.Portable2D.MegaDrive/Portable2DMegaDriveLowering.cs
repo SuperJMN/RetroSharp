@@ -19,7 +19,6 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         public IReadOnlyList<IReadOnlyList<VdpPiece>>? Parts { get; init; }
         public int First { get; init; }
         public int Block { get; init; }
-        public int TableBytes { get; init; }
         public IEnumerable<int> FramePieces => Parts?.Select(frame => frame.Count) ?? Enumerable.Repeat(Pieces.Count, Frames);
 
         // Numbered from any one, as each asset is one run of tiles.
@@ -165,8 +164,8 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
                 ?? new SpriteOrientations(plans.Setup.TypedResources.OfType<SdkPluginSpriteAssetResourceDeclaration>()
                     .Single(sprite => sprite.Handle.Symbol == sheet.Symbol).Span);
             var assignment = palette.AssignmentFor(sheet.Symbol);
-            var pattern = chosen.GetValueOrDefault(sheet.Symbol) is { Form: SpriteForm.Parts } form
-                ? PackParts(sheet, form.Chosen, assignment, tiles, orientations) : Pack(sheet, assignment, tiles, orientations);
+            var pattern = chosen.GetValueOrDefault(sheet.Symbol) is { Form: SpriteForm.Parts }
+                ? PackParts(sheet, assignment, tiles, orientations) : Pack(sheet, assignment, tiles, orientations);
             patterns.Add(sheet.Symbol, pattern);
             variants.Add(BuildReportSpriteVariants.Of(sheet, pattern.TilesOf));
             if (useArt) AddCells(pattern.First, pattern.Block);

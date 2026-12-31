@@ -13,6 +13,17 @@ public sealed class ArtToolTests : IDisposable
 
     public void Dispose() => Directory.Delete(directory, recursive: true);
 
+    // help
+
+    [Fact]
+    public void Help_lists_every_section_that_info_can_give_alone()
+    {
+        var (code, help, error) = Run("help");
+
+        Assert.Equal((0, ""), (code, error));
+        Assert.Contains("Sections: files, tags, layers, frames, drawings, colors, points, variants.", help);
+    }
+
     // info
 
     [Fact]

@@ -57,43 +57,14 @@ public sealed record SpriteSheet(
     public static SpriteSheet Read(string symbol, string name, string path)
     {
         var image = PngImage.Read(path);
-        return Of(symbol, name, path, image.Width, image.Height, 1, (_, x, y) =>
-        {
-            var i = image.PixelOffset(x, y);
-            var rgba = image.RgbaPixels;
-            return (new PaletteRgb(rgba[i], rgba[i + 1], rgba[i + 2]), rgba[i + 3]);
-        });
+        return Of(symbol, name, path, image.Width, image.Height, [[.. image.RgbaPixels.Chunk(4).Select(rgba => new AsepriteColor(rgba[0], rgba[1], rgba[2], rgba[3]))]]);
     }
 
-    /// <summary>The sheet of a file's frames, whose pixels <paramref name="pixel"/> gives by frame, column and row, with their alpha.</summary>
-    internal static SpriteSheet Of(
-        string symbol,
-        string name,
-        string path,
-        int frameWidth,
-        int frameHeight,
-        int frameCount,
-        Func<int, int, int, (PaletteRgb Color, byte Alpha)> pixel)
+    /// <summary>The sheet of a file whose frames show <paramref name="pictures"/>, row by row.</summary>
+    internal static SpriteSheet Of(string symbol, string name, string path, int frameWidth, int frameHeight, IEnumerable<AsepriteColor[]> pictures)
     {
-        var frames = new List<PaletteRgb?[,]>();
-        var counts = new Dictionary<PaletteRgb, int>();
-        for (var frame = 0; frame < frameCount; frame++)
-        {
-            var pixels = new PaletteRgb?[frameHeight, frameWidth];
-            for (var y = 0; y < frameHeight; y++)
-            {
-                for (var x = 0; x < frameWidth; x++)
-                {
-                    var (color, alpha) = pixel(frame, x, y);
-                    if (alpha < OpaqueAlpha) continue;
-                    pixels[y, x] = color;
-                    counts[color] = counts.GetValueOrDefault(color) + 1;
-                }
-            }
-
-            frames.Add(pixels);
-        }
-
+        PaletteRgb?[][,] frames = [.. pictures.Select(picture => Opaque(picture, frameWidth, frameHeight))];
+        var counts = frames.SelectMany(frame => frame.Cast<PaletteRgb?>()).OfType<PaletteRgb>().CountBy(color => color).ToDictionary();
         return new SpriteSheet(symbol, name, path, frameWidth, frameHeight, frames, counts);
     }
 

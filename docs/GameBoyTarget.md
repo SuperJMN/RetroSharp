@@ -163,7 +163,7 @@ other family's block, the `sprite_passes` WRAM block, at `$C340`: 296 bytes,
 of which the 216 between its marks and its entries hold nothing, so such a
 program's pool goes on from `$C468`, 128 bytes later than while the target
 held these tables (#4913 shrinks the block). One with paged sprite assets
-reserves the `paged_sprites` WRAM block (4 bytes per asset the tile plan
+reserves the `paged_sprites` WRAM block (8 bytes per asset the tile plan
 double-buffers, at most 6, plus the 8-byte VBlank upload cursor, #4586), and one whose `Flash` or `Glow` shows in
 the free palette the `sprite_effect` HRAM block. A load or store of A at an
 absolute address of `$FF00` or above is emitted as `LDH`, 12 cycles and 2 bytes

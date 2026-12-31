@@ -12,8 +12,6 @@ internal sealed class NesCompiledSpriteAsset
     // The resource file the asset was compiled from, to place a limit its use crosses after placement.
     public required string SourcePath { get; init; }
 
-    public required int FirstTile { get; init; }
-
     public required int LogicalWidth { get; init; }
 
     public required int LogicalHeight { get; init; }
@@ -22,9 +20,6 @@ internal sealed class NesCompiledSpriteAsset
     public const int ByteFrames = byte.MaxValue + 1;
 
     public int FrameCount => Frames.Count;
-
-    /// <summary>How many tiles a frame takes when all of them show the same pieces.</summary>
-    public int TilesPerFrame => Pieces.Count;
 
     public required byte[] TileData { get; init; }
 
@@ -44,19 +39,9 @@ internal sealed class NesCompiledSpriteAsset
     /// <summary>The row <see cref="Pieces"/> are cut from, the same for every frame that shows some of them when all share the list.</summary>
     public int StartRow => Frames.MaxBy(frame => frame.OwnPieces.Count)!.StartRow;
 
-    /// <summary>Whether a draw of <paramref name="frame"/> writes that frame's own pieces: always when each lists its own, and for a constant frame with blank ones.</summary>
-    public bool DrawsOwnPieces(SdkWordExpression frame) =>
-        ListsEachFrame || (frame is SdkWordExpression.Constant { Value: var index } && Frames[index].Pieces.Any(piece => piece.Blank));
-
     public required IReadOnlyList<byte[]?> SuggestedPalettes { get; init; }
 
     public required IReadOnlyList<byte> UsedPaletteToneMasks { get; init; }
-
-    /// <summary>
-    /// Whether this non-frame-local asset's placed tiles remain strictly contiguous (<c>FirstTile + frame * TilesPerFrame + piece</c>)
-    /// with no per-piece hardware flips, allowing the arithmetic draw path with zero lookup tables.
-    /// </summary>
-    public bool UsesContiguousArithmeticTiles { get; init; } = true;
 
     public byte[]? SuggestedPalette => SuggestedPalettes.Count > 0 ? SuggestedPalettes[0] : null;
 
@@ -118,42 +103,19 @@ internal sealed class NesCompiledSpriteAsset
             })
             .ToArray();
 
-        var contiguous = placed.Residency != SpriteResidency.Paged
-            && !ListsEachFrame
-            && IsContiguousUnflipped(remappedFrames, placed.FirstTile, TilesPerFrame);
         return new NesCompiledSpriteAsset
         {
             Name = Name,
             SourcePath = SourcePath,
-            FirstTile = placed.FirstTile,
             LogicalWidth = LogicalWidth,
             LogicalHeight = LogicalHeight,
             TileData = TileData,
             Pieces = Pieces,
             Frames = remappedFrames,
             ListsEachFrame = ListsEachFrame,
-            UsesContiguousArithmeticTiles = contiguous,
             SuggestedPalettes = SuggestedPalettes,
             UsedPaletteToneMasks = UsedPaletteToneMasks,
         };
-    }
-
-    private static bool IsContiguousUnflipped(IReadOnlyList<NesCompiledSpriteFrame> frames, int firstTile, int tilesPerFrame)
-    {
-        for (var f = 0; f < frames.Count; f++)
-        {
-            var pieces = frames[f].Pieces;
-            for (var p = 0; p < pieces.Count; p++)
-            {
-                var piece = pieces[p];
-                if (piece.TileFlip != SpriteTransform.None || piece.TileOffset != firstTile + (f * tilesPerFrame) + p)
-                {
-                    return false;
-                }
-            }
-        }
-
-        return true;
     }
 
     /// <summary>
@@ -287,7 +249,6 @@ internal static class NesSpriteAssetCompiler
         {
             Name = sheet.Name,
             SourcePath = sheet.SourcePath,
-            FirstTile = 0,
             LogicalWidth = sheet.Box.Width,
             LogicalHeight = sheet.Box.Height,
             TileData = tileData.ToArray(),

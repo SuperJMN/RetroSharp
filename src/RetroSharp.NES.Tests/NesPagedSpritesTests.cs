@@ -315,18 +315,20 @@ public sealed class NesPagedSpritesTests
         }
     }
 
-    [Fact]
-    public void Paged_draws_through_a_shared_subroutine_and_of_a_sprite_that_lists_each_frame_switch_r0_same_frame()
+    // The frame both draws ask for, and the one that shows by the next value of f: 0, 35 and 63.
+    [Theory]
+    [InlineData("f", new[] { 63, 0, 35 })]
+    [InlineData("63", new[] { 63, 63, 63 })]
+    public void Paged_draws_through_a_shared_subroutine_switch_r0_same_frame(string frame, int[] shownBefore)
     {
         var directory = CreateTempDirectory();
         try
         {
             WriteSignedHero(Path.Combine(directory, "hero.aseprite"), frameCount: 64);
-            WriteSignedHero(Path.Combine(directory, "shifting.aseprite"), frameCount: 64, oddFrameShift: 8);
             WriteDistinctFrames(Path.Combine(directory, "common.aseprite"), frameCount: 10, seed: 3000, Color2);
 
-            // 1) Shared subroutine path: two mutually exclusive arms calling Sprite.Draw on the same paged HeroArt.
-            const string sharedSource = """
+            // Two mutually exclusive arms calling Sprite.Draw on the same paged HeroArt.
+            var sharedSource = """
                 import RetroSharp.Portable2D;
 
                 SpriteAsset CommonArt = Sprite.Asset("common.aseprite");
@@ -342,18 +344,18 @@ public sealed class NesPagedSpritesTests
                         Sprite.Draw(CommonArt, 16, 48, 0);
                         if (arm == 0)
                         {
-                            Sprite.Draw(HeroArt, 48, 48, f);
+                            Sprite.Draw(HeroArt, 48, 48, FRAME);
                         }
                         else
                         {
-                            Sprite.Draw(HeroArt, 64, 48, f);
+                            Sprite.Draw(HeroArt, 64, 48, FRAME);
                         }
                         Video.WaitVBlank();
                         f = f == 0 ? 35 : (f == 35 ? 63 : 0);
                         arm = arm ^ 1;
                     }
                 }
-                """;
+                """.Replace("FRAME", frame, StringComparison.Ordinal);
 
             var sharedCompiled = ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(sharedSource, directory);
             // Assert setup precondition: the two exclusive draws actually lowered through a shared draw subroutine.
@@ -375,19 +377,33 @@ public sealed class NesPagedSpritesTests
                 var cells = sharedRun.ShownSprites;
                 if (cells.Any(c => (c.X == 48 || c.X == 64) && c.Y == 48))
                 {
-                    // f was incremented after WaitVBlank, so previous frame is the one just rendered.
-                    var nextF = sharedRun.Byte("f");
-                    var renderedF = nextF == 35 ? 0 : (nextF == 63 ? 35 : 63);
+                    // f moved on after WaitVBlank.
+                    var renderedF = shownBefore[Array.IndexOf([0, 35, 63], sharedRun.Byte("f"))];
                     var expectedX = sharedRun.Byte("arm") == 1 ? 48 : 64;
                     AssertSignedHeroFramePixels(sharedRun, cells, expectedX, 48, renderedF);
                     seenShared.Add(renderedF);
                 }
             }
 
-            Assert.Equal(new[] { 0, 35, 63 }, seenShared.Order().ToArray());
+            Assert.Equal(shownBefore.Distinct().Order(), seenShared.Order());
             sharedRun.AssertVideoSafe();
+        }
+        finally
+        {
+            DeleteDirectory(directory);
+        }
+    }
 
-            // 2) A paged asset that lists each frame, as its odd frames lie a cell to the right, switching across R0 banks.
+    [Fact]
+    public void Paged_draws_of_a_sprite_that_lists_each_frame_switch_r0_same_frame()
+    {
+        var directory = CreateTempDirectory();
+        try
+        {
+            WriteSignedHero(Path.Combine(directory, "shifting.aseprite"), frameCount: 64, oddFrameShift: 8);
+            WriteDistinctFrames(Path.Combine(directory, "common.aseprite"), frameCount: 10, seed: 3000, Color2);
+
+            // Its odd frames lie a cell to the right, and it switches across R0 banks.
             const string listedSource = """
                 import RetroSharp.Portable2D;
 

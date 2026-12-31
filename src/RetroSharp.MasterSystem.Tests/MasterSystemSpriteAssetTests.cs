@@ -159,7 +159,7 @@ public sealed class MasterSystemSpriteAssetTests
         var directory = WritePng("wide.png", 72, 64, (_, _) => RedRgb);
 
         var exception = DiagnosticAssert.ThrowsInFile(() => Compile(SpriteProgram("wide.png"), directory), DiagnosticCodes.ResourceLimitExceeded, Path.Combine(directory, "wide.png"));
-        Assert.Contains("needs 72 hardware sprites in one frame, but the VDP has 64", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("Master System sprite asset 'wide.png' frame 0 needs 72 hardware sprites, but the hardware limit is 64.", exception.Message, StringComparison.Ordinal);
         Assert.Contains("declared here", Assert.Single(exception.Diagnostics[0].Notes).Message, StringComparison.Ordinal);
     }
 

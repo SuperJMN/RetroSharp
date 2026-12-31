@@ -312,7 +312,10 @@ public sealed partial class Portable2DMegaDriveLowering
         }
         foreach (var (sprite, pattern) in patterns)
         {
-            if (pattern.Parts != null) PartsData(PartsLabel(sprite), pattern);
+            if (pattern.Parts == null) continue;
+            rom.AlignWord();
+            rom.Label(PartsLabel(sprite));
+            rom.Data(PartsTable(pattern.Parts));
         }
         if (effects.Shows)
         {

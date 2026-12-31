@@ -8,10 +8,10 @@ using RetroSharp.Sdk.CompilerModel;
 public sealed partial class Portable2DMegaDriveLowering
 {
     // Large sprites, 16 on a line, and no sharing of repeated tiles: every combination drawn whole is stored again.
-    private static SpriteFormTarget Forms => new(Target.Name, SpriteForm.Parts, Capabilities.SpriteCount, Capabilities.MaxSpritesPerScanline, SpritePixelsOnALine);
+    private static SpriteFormTarget Forms => new(Target.Name, Capabilities.SpriteCount, Capabilities.MaxSpritesPerScanline, SpritePixelsOnALine);
     private const int SpritePixelsOnALine = 256;
     // A piece of a list: its size byte, the place of its corner for each flip of each axis, and its tile.
-    private const int PieceBytes = 12, ListEndBytes = 2;
+    private const int PieceBytes = 12;
     // What a place adds to the draw's coordinate so that one unsigned compare hides a sprite of any size past an edge.
     private const int PlaceBias = 31, SpriteOrigin = 128;
 
@@ -28,16 +28,21 @@ public sealed partial class Portable2DMegaDriveLowering
         from x in Enumerable.Range(0, (width + 31) / 32)
         select (x * 32, y * 32, Math.Min(4, (width - x * 32 + 7) / 8), Math.Min(4, (height - y * 32 + 7) / 8));
 
+    // The piece whose corner is at x, y in the canvas, placed from the box's.
+    private static VdpPiece Piece(SpriteSheetBox box, int x, int y, int columns, int rows, int tile)
+    {
+        int dx = x - box.OriginX, dy = y - box.OriginY;
+        return new(dx, dy, SpriteDrawPlan.Mirror(box.Width, columns * 8, dx), SpriteDrawPlan.Mirror(box.Height, rows * 8, dy), columns, rows, tile);
+    }
+
     // The rectangles of a whole frame, the same in every frame, each with its tile counted from the frame's first.
     private static IReadOnlyList<VdpPiece> WholePieces(SpriteSheet sheet)
     {
-        var box = sheet.Box;
         var pieces = new List<VdpPiece>();
         int tiles = 0;
         foreach (var (x, y, columns, rows) in Cut(sheet.FrameWidth, sheet.FrameHeight))
         {
-            int dx = x - box.OriginX, dy = y - box.OriginY;
-            pieces.Add(new(dx, dy, SpriteDrawPlan.Mirror(box.Width, columns * 8, dx), SpriteDrawPlan.Mirror(box.Height, rows * 8, dy), columns, rows, tiles));
+            pieces.Add(Piece(sheet.Box, x, y, columns, rows, tiles));
             tiles += columns * rows;
         }
 
@@ -48,7 +53,7 @@ public sealed partial class Portable2DMegaDriveLowering
     // next ones. Each has its tile counted from the character's first, drawing after drawing, Tiles in all.
     private static (IReadOnlyList<IReadOnlyList<VdpPiece>> Frames, int Tiles) PartsPieces(SpriteSheet sheet)
     {
-        var (box, parts) = (sheet.Box, sheet.Parts!);
+        var parts = sheet.Parts!;
         int tiles = 0;
         var drawings = new List<List<((int X, int Y, int Columns, int Rows) Piece, int Tile)>>();
         foreach (var drawing in parts.Drawings)
@@ -64,8 +69,7 @@ public sealed partial class Portable2DMegaDriveLowering
         var frames = parts.Frames.Select(frame => frame.Reverse().SelectMany(place => drawings[place.Drawing].Select(drawn =>
         {
             var (x, y, columns, rows) = drawn.Piece;
-            int dx = place.X + x - box.OriginX, dy = place.Y + y - box.OriginY;
-            return new VdpPiece(dx, dy, SpriteDrawPlan.Mirror(box.Width, columns * 8, dx), SpriteDrawPlan.Mirror(box.Height, rows * 8, dy), columns, rows, drawn.Tile);
+            return Piece(sheet.Box, place.X + x, place.Y + y, columns, rows, drawn.Tile);
         })).ToArray()).ToArray();
         return (frames, tiles);
     }
@@ -87,7 +91,7 @@ public sealed partial class Portable2DMegaDriveLowering
     private static SpriteFormCost PartsCost(SpriteSheet sheet, string? refused)
     {
         var (frames, tiles) = PartsPieces(sheet);
-        int tables = frames.Count * 2 + frames.DistinctBy(frame => string.Join(' ', frame)).Sum(frame => frame.Count * PieceBytes + ListEndBytes);
+        int tables = PartsTable(frames).Length;
         return new(SpriteForm.Parts, tiles, tiles * 32 + tables, [.. frames.Select(Limits)],
             refused ?? (tables > short.MaxValue ? $"in parts its lists of pieces take {tables} bytes, of {short.MaxValue}" : null));
     }
@@ -112,7 +116,7 @@ public sealed partial class Portable2DMegaDriveLowering
     }
 
     // The drawings in one contiguous run of the asset, each in VDP order, and the pieces of each frame.
-    private static Pattern PackParts(SpriteSheet sheet, SpriteFormCost cost, PaletteSetAssignment assignment, List<byte> tiles, SpriteOrientations orientations)
+    private static Pattern PackParts(SpriteSheet sheet, PaletteSetAssignment assignment, List<byte> tiles, SpriteOrientations orientations)
     {
         int bank = assignment.Palettes.SingleOrDefault();
         int first = bank << 13 | (tiles.Count / 32 + 1);
@@ -128,13 +132,12 @@ public sealed partial class Portable2DMegaDriveLowering
             flip.HasFlag(SpriteTransform.FlipX) ? p.MirroredX : p.X,
             flip.HasFlag(SpriteTransform.FlipY) ? p.MirroredY : p.Y,
         }));
-        return new(sheet.Name, sheet.SourcePath, frames.Count, 0, []) { Parts = frames, First = first, Block = layout.Tiles, TableBytes = cost.RomBytes!.Value - cost.Tiles * 32 };
+        return new(sheet.Name, sheet.SourcePath, frames.Count, 0, []) { Parts = frames, First = first, Block = layout.Tiles };
     }
 
     // The table of a character in parts: the place of each frame's list from the table's start, and the lists.
-    private void PartsData(string label, Pattern pattern)
+    private static byte[] PartsTable(IReadOnlyList<IReadOnlyList<VdpPiece>> frames)
     {
-        var frames = pattern.Parts!;
         var lists = new List<byte>();
         var starts = new Dictionary<string, int>();
         void Word(int value) => lists.AddRange([(byte)(value >> 8), (byte)value]);
@@ -152,11 +155,7 @@ public sealed partial class Portable2DMegaDriveLowering
             Word(0xFF00);
             return start;
         }).ToArray();
-        int bytes = frames.Count * 2 + lists.Count;
-        if (bytes != pattern.TableBytes) throw new Core.InternalCompilerError($"The piece lists of '{pattern.Name}' take {bytes} bytes, and the build report says {pattern.TableBytes}.");
-        rom.AlignWord();
-        rom.Label(label);
-        rom.Data([.. table.SelectMany(start => (byte[])[(byte)(start >> 8), (byte)start]), .. lists]);
+        return [.. table.SelectMany(start => (byte[])[(byte)(start >> 8), (byte)start]), .. lists];
     }
 
     // The draw of a character in parts, once A0 is at its sprites, all hidden, and D0 holds a frame it has: a loop over
