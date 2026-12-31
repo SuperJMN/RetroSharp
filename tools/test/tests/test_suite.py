@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import contextlib
 import fcntl
 import io
@@ -632,6 +633,10 @@ class GateTests(unittest.TestCase):
         self.assertTrue(python_modules, "the Python tests of the selection did not run")
         self.assertEqual(set(), args.narrowed)
 
+    def filter_of(self, project: suite.Project, args: argparse.Namespace) -> str:
+        command = suite.test_command(project, self.results, args, 1)
+        return command[command.index("--filter") + 1]
+
     def test_a_focus_filter_also_runs_the_guards_of_the_projects_whose_change_selected_a_narrowed_project(self) -> None:
         cli, game_boy = PROJECTS["RetroSharp.Cli.Tests"], PROJECTS["RetroSharp.GameBoy.Tests"]
         frontend_guards = "SpanInheritanceGuardTests|ValuePositionTests.The_program_writes_every_expression_statement_and_target_the_language_has"
@@ -650,7 +655,7 @@ class GateTests(unittest.TestCase):
 
                 self.assertEqual(0, code, output)
                 args = self.executed.call_args.args[-1]
-                self.assertEqual(cli_filter, suite.test_command(cli, self.results, args)[-1])
+                self.assertEqual(cli_filter, self.filter_of(cli, args))
 
         # A cheap project runs whole, and its guards with it.
         self.durations.write_text(json.dumps({"RetroSharp.Cli.Tests": 20}))
@@ -665,7 +670,7 @@ class GateTests(unittest.TestCase):
             code, output = self.main("focus", "--filter", "Camera", "--no-python")
 
         self.assertEqual(0, code, output)
-        self.assertEqual("Camera", suite.test_command(game_boy, self.results, self.executed.call_args.args[-1])[-1])
+        self.assertEqual("Camera", self.filter_of(game_boy, self.executed.call_args.args[-1]))
 
     def test_a_gate_since_a_passed_tree_runs_what_the_paths_changed_since_it_can_change(self) -> None:
         comment = "src/RetroSharp.GameBoy/Any.cs"
@@ -1336,7 +1341,8 @@ class CoreTests(unittest.TestCase):
 
 
 # A test project that does not run dotnet: it notes when it starts and ends,
-# notes the --filter its command got ("-" for none), sleeps and writes a TRX
+# notes the --filter its command got ("-" for none) and the threads xUnit may
+# run its tests on, sleeps and writes a TRX
 # with one test of the given outcome; with "None" it fails without running a
 # test, with "Empty" it passes without one, and with "Hung" a second test hangs. With "orphan" it
 # leaves a sleeping process behind, started with a cleared environment as some
@@ -1346,12 +1352,13 @@ class CoreTests(unittest.TestCase):
 FAKE_PROJECT = """# fake test project
 import os, subprocess, sys, time
 from pathlib import Path
-name, results, events, seconds, outcome, extra, filter = sys.argv[1:8]
+name, results, events, seconds, outcome, extra, filter, threads = sys.argv[1:9]
 def note(kind, value=None):
     with open(events, "a") as handle:
         handle.write(f"{kind} {name} {time.monotonic() if value is None else value}\\n")
 note("heap", os.environ.get("DOTNET_GCHeapHardLimit", "none"))
 note("heaps", os.environ.get("DOTNET_GCHeapCount", "none"))
+note("threads", threads)
 note("start")
 note("filter", filter)
 if extra in ("orphan", "child"):
@@ -1394,14 +1401,15 @@ suite.POLL_SECONDS = 0.05
 suite.DURATIONS_FILE = Path(config["durations"])
 signal.signal(signal.SIGTERM, suite.interrupt)
 test_command = suite.test_command
-def command(project, results, args):
+def command(project, results, args, share):
     spec = config["projects"][project.name]
-    dotnet = test_command(project, results, args)
+    dotnet = test_command(project, results, args, share)
+    threads = next(setting.partition("=")[2] for setting in dotnet[dotnet.index("--") + 1:] if setting.startswith("xUnit.MaxParallelThreads="))
     filter = dotnet[dotnet.index("--filter") + 1] if "--filter" in dotnet else "-"
-    return [sys.executable, "-c", config["fake"], project.name, str(results), config["events"], str(spec.get("seconds", 1)), spec.get("outcome", "Passed"), spec.get("extra", ""), filter]
+    return [sys.executable, "-c", config["fake"], project.name, str(results), config["events"], str(spec.get("seconds", 1)), spec.get("outcome", "Passed"), spec.get("extra", ""), filter, threads]
 suite.test_command = command
 projects = {name: suite.Project(name, PurePosixPath(name)) for name in config["projects"]}
-args = argparse.Namespace(mode="focus", project=[], private=False, filter=config.get("filter"), narrowed=set(config["narrowed"]), guards={}, gate=config["gate"], no_build=True, memory_gb=6, hang_minutes=10, slowest=0, jobs=config["jobs"], cores=12)
+args = argparse.Namespace(mode="focus", project=[], private=False, filter=config.get("filter"), narrowed=set(config["narrowed"]), guards={}, gate=config["gate"], no_build=True, memory_gb=6, hang_minutes=10, slowest=0, jobs=config["jobs"], cores=config["cores"])
 sys.exit(suite.execute(Path(config["checkout"]), projects, list(config["projects"]), config["python"], Path(config["out"]), args, Path(config["lock_file"])))
 """
 
@@ -1417,14 +1425,14 @@ class RunTests(unittest.TestCase):
 
     def start(
         self, projects: dict[str, dict], jobs: int = 2, filter: str | None = None, python: list[str] | None = None, gate: bool = False,
-        narrowed: list[str] | None = None,
+        narrowed: list[str] | None = None, cores: int = 12,
     ) -> subprocess.Popen:
         """Runs the fake projects; a filter narrows every one of them unless `narrowed` names those it narrows."""
         root = self.directory / "checkout"
         (root / "out").mkdir(parents=True, exist_ok=True)
         config = {
             "fake": FAKE_PROJECT, "events": str(self.events), "lock_file": str(self.directory / "tests.lock"), "checkout": str(root),
-            "out": str(root / "out"), "projects": projects, "jobs": jobs, "filter": filter, "durations": str(self.durations),
+            "out": str(root / "out"), "projects": projects, "jobs": jobs, "cores": cores, "filter": filter, "durations": str(self.durations),
             "python": python or [], "gate": gate, "narrowed": list(projects) if narrowed is None and filter else narrowed or [],
         }
         process = subprocess.Popen(
@@ -1475,18 +1483,26 @@ class RunTests(unittest.TestCase):
         code, output = self.finish(self.start({name: {"seconds": 0.5} for name in ("A.Tests", "B.Tests", "C.Tests")}, jobs=2))
 
         self.assertEqual(0, code, output)
-        self.assertIn("Running 3 test project(s), 2 at a time.", output)
+        self.assertIn("Running 3 test project(s), 2 at a time on 6 core(s) each.", output)
         self.assertEqual(2, self.most_at_once(), "the run did not keep two projects running, or ran more")
-        # The harness gives the run 12 cores: two projects at a time have six each, in the runtime's hexadecimal.
-        self.assertEqual({"6"}, {heaps for _, heaps in self.notes("heaps")}, "the projects at once did not share the run's cores between their collectors")
 
-    def test_a_project_alone_collects_on_every_core_of_its_run_and_more_projects_than_cores_on_one_each(self) -> None:
-        code, output = self.finish(self.start({"A.Tests": {"seconds": 0.1}}, jobs=2))
-        self.assertEqual((0, [("A.Tests", "c")]), (code, self.notes("heaps")), output)
+    def test_the_projects_at_once_share_the_cores_of_the_run_and_never_outnumber_them(self) -> None:
+        for what, count, jobs, cores, at_once, share in (
+            ("a project alone has every core", 1, 5, 12, 1, 12),
+            ("one job has every core, whichever its project", 2, 1, 12, 1, 12),
+            ("several jobs share them evenly, and the remainder stays idle", 6, 5, 32, 5, 6),
+            ("a machine with few cores runs a project on each", 4, 5, 2, 2, 1),
+            ("a machine with one core runs one project at a time", 2, 5, 1, 1, 1),
+        ):
+            with self.subTest(what):
+                self.events.write_text("")
+                code, output = self.finish(self.start({f"{index}.Tests": {"seconds": 0.5} for index in range(count)}, jobs=jobs, cores=cores))
 
-        self.events.write_text("")
-        code, output = self.finish(self.start({f"{index}.Tests": {"seconds": 0.1} for index in range(13)}, jobs=13))
-        self.assertEqual((0, {"1"}), (code, {heaps for _, heaps in self.notes("heaps")}), output)
+                self.assertEqual(0, code, output)
+                self.assertEqual(at_once, self.most_at_once())
+                self.assertEqual({str(share)}, {threads for _, threads in self.notes("threads")}, "xUnit's threads are not the project's share")
+                # The runtime reads the count as hexadecimal.
+                self.assertEqual({format(share, "x")}, {heaps for _, heaps in self.notes("heaps")}, "the collector's heaps are not the project's share")
 
     def test_the_cheapest_projects_run_first_and_the_run_starts_none_after_the_first_failing_one(self) -> None:
         # Near is within CHEAP_SECONDS of its recorded end when Heap fails, so it runs to its end; Slow is far from
@@ -1552,7 +1568,7 @@ class RunTests(unittest.TestCase):
         code, output = self.finish(self.start({"A.Tests": {"seconds": 3}, "B.Tests": {"seconds": 0.1}}, jobs=1, python=python))
 
         self.assertEqual(0, code, output)
-        self.assertIn("Running 2 test project(s), 1 at a time, and the Python tests beside them.", output)
+        self.assertIn("Running 2 test project(s), 1 at a time on 12 core(s) each, and the Python tests beside them.", output)
         self.assertEqual(1, self.most_at_once(), "the projects ran more than --jobs at a time")
         # A result line holds the job's name, then two spaces.
         reported = [line[11:].split("  ")[0] for line in output.splitlines() if line.startswith("PASS ")]

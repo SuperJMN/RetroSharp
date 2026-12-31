@@ -352,8 +352,8 @@ def argument_parser() -> argparse.ArgumentParser:
     parser.add_argument("--no-build", action="store_true", help="reuse the existing Release build")
     parser.add_argument("--no-python", action="store_true", help="skip the Python tests of tools/")
     parser.add_argument("--private", action="store_true", help="also build all games in RETROSHARP_PRIVATE_DIR")
-    parser.add_argument("--jobs", type=int, default=default_jobs(), help="test projects that run at once, beside the Python tests (default: one per 12 GB of memory, here %(default)s)")
-    parser.add_argument("--cores", type=int, default=len(os.sched_getaffinity(0)), help="the machine's cores this run has, which its test projects share between their garbage collectors; mutate.py passes the cores it took for the run (default: every core, here %(default)s)")
+    parser.add_argument("--jobs", type=int, default=default_jobs(), help="test projects that run at once, never more than --cores, beside the Python tests (default: one per 12 GB of memory, here %(default)s)")
+    parser.add_argument("--cores", type=int, default=len(os.sched_getaffinity(0)), help="the machine's cores this run has, which its test projects at once share evenly, as test threads and garbage-collector heaps; mutate.py passes the cores it took for the run (default: every core, here %(default)s)")
     parser.add_argument("--hang-minutes", type=float, default=10, help="time one test of a .NET project may run before it counts as hung; for a Python test of tools/ it only lowers PYTHON_TEST_SECONDS (default: %(default)s)")
     parser.add_argument("--memory-gb", type=float, default=MEMORY_GB, help="managed heap limit of each test process, so a runaway test fails with OutOfMemoryException instead of exhausting the machine (default: %(default)s)")
     parser.add_argument("--slowest", type=int, default=10, help="slowest tests and test classes to list, both lists together (default: %(default)s)")
@@ -595,18 +595,25 @@ def run(
         if errors is not None:
             write_summary(out, [], errors)
             return 2
-    # The run's cores, shared between the test projects it has at once; the Python tests start no collector.
-    heaps = max(1, args.cores // max(1, min(args.jobs, len(selection))))
-    starts = [(name, partial(start_project, root, projects[name], out, args, heaps)) for name in selection]
+    at_once, share = shares(args.cores, args.jobs, len(selection))
+    starts = [(name, partial(start_project, root, projects[name], out, args, share)) for name in selection]
     if python_modules:
         pattern = args.filter if PYTHON_RESULT in args.narrowed else None
         starts.insert(0, (PYTHON_RESULT, partial(start_python_tests, root, python_modules, out, pattern, args.hang_minutes)))
     if selection:
         python = ", and the Python tests beside them" if python_modules else ""
-        print(f"Running {len(selection)} test project(s), {min(args.jobs, len(selection))} at a time{python}.", flush=True)
-    results, not_run = run_jobs(starts, args)
+        print(f"Running {len(selection)} test project(s), {at_once} at a time on {share} core(s) each{python}.", flush=True)
+    results, not_run = run_jobs(starts, at_once)
     write_summary(out, results)
     return print_summary(results, time.monotonic() - started, args.slowest, args.narrowed, not_run, args.filter, args.guards)
+
+
+def shares(cores: int, jobs: int, projects: int) -> tuple[int, int]:
+    """How many test projects run at once, and the cores each has for its test threads and its collector: never more
+    projects than cores, so that the threads of them all fit the run's cores. The Python tests, one at a time beside
+    them, are outside the count."""
+    at_once = max(1, min(cores, jobs, projects))
+    return at_once, cores // at_once
 
 
 def write_summary(out: Path, results: list[ProjectResult], build_errors: list[str] | None = None) -> None:
@@ -637,8 +644,8 @@ def start_order(name: str, durations: dict[str, float]) -> tuple[int, float, str
     return 1, -durations[name], name
 
 
-def run_jobs(starts: list[tuple[str, Callable[[], Running]]], args: argparse.Namespace) -> tuple[list[ProjectResult], list[str]]:
-    """Starts the jobs in order, --jobs test projects at a time and the Python tests beside them, and reports each one
+def run_jobs(starts: list[tuple[str, Callable[[], Running]]], at_once: int) -> tuple[list[ProjectResult], list[str]]:
+    """Starts the jobs in order, at_once test projects at a time and the Python tests beside them, and reports each one
     when it ends. At the first job that fails it starts no other, and kills those still running that their last whole
     run does not put within CHEAP_SECONDS of their end; the others run to their end. It returns the results and the
     jobs it did not run to their end."""
@@ -672,7 +679,7 @@ def run_jobs(starts: list[tuple[str, Callable[[], Running]]], args: argparse.Nam
                 not_run = [job.name for job in stopped] + [name for name, _ in pending]
                 pending = []
             # The Python tests take no place: they start no test host, and their run holds about 2 GB at its peak.
-            while pending and sum(job.name != PYTHON_RESULT for job in running) < args.jobs:
+            while pending and sum(job.name != PYTHON_RESULT for job in running) < at_once:
                 running.append(pending.pop(0)[1]())
             if running:
                 table = parents()
@@ -1251,18 +1258,17 @@ def dotnet_environment() -> dict[str, str]:
     return {**os.environ, "DOTNET_CLI_UI_LANGUAGE": "en", "VSLANG": "1033", "MSBUILDDISABLENODEREUSE": "1"}
 
 
-def test_environment(memory_gb: float, heaps: int) -> dict[str, str]:
+def test_environment(memory_gb: float, share: int) -> dict[str, str]:
     """The environment of a test project: a test that allocates without end fails with an OutOfMemoryException that
-    names it, instead of exhausting the machine's memory. The server collector collects on `heaps` cores, the project's
-    share of its run's (--cores): a project's tests allocate on as many threads as the machine has cores, and the
-    default collector, which stops them all and collects on one, left them 20 to 40 % of a core each. Without the
-    share, each project's collector would take every core and bind its threads to them, so that the collections of
-    one project stop the tests of the others (#3771)."""
+    names it, instead of exhausting the machine's memory. The server collector collects on `share` cores, as many as
+    the threads the project's tests allocate on: the default collector, which stops them all and collects on one, left
+    them 20 to 40 % of a core each. Without the share, each project's collector would take every core and bind its
+    threads to them, so that the collections of one project stop the tests of the others (#3771)."""
     return {
         **dotnet_environment(),
         "DOTNET_GCHeapHardLimit": hex(int(memory_gb * GIB)),
         "DOTNET_gcServer": "1",
-        "DOTNET_GCHeapCount": format(heaps, "x"),
+        "DOTNET_GCHeapCount": format(share, "x"),
         "DOTNET_GCNoAffinitize": "1",
     }
 
@@ -1285,7 +1291,8 @@ class Running:
         return self.read(self)
 
 
-def test_command(project: Project, results: Path, args: argparse.Namespace) -> list[str]:
+def test_command(project: Project, results: Path, args: argparse.Namespace, share: int) -> list[str]:
+    """The command of a test project, whose tests xUnit runs on `share` threads."""
     command = [
         "dotnet", "test", str(project.path), "-c", CONFIGURATION, "--no-build", "--nologo",
         "--logger", f"trx;LogFileName={project.name}.trx", "--results-directory", str(results),
@@ -1294,10 +1301,11 @@ def test_command(project: Project, results: Path, args: argparse.Namespace) -> l
     if project.name in args.narrowed:
         guards = args.guards.get(project.name, [])
         command += ["--filter", "|".join([f"({args.filter})", *guards]) if guards else args.filter]
-    return command
+    # What follows `--` are run settings: xUnit's own default is a thread per core of the machine in every project.
+    return [*command, "--", f"xUnit.MaxParallelThreads={share}"]
 
 
-def start_project(root: Path, project: Project, out: Path, args: argparse.Namespace, heaps: int) -> Running:
+def start_project(root: Path, project: Project, out: Path, args: argparse.Namespace, share: int) -> Running:
     results = out / project.name
     if results.exists():
         for stale in results.rglob("*"):
@@ -1307,7 +1315,7 @@ def start_project(root: Path, project: Project, out: Path, args: argparse.Namesp
     output = open(results / "test.log", "w", encoding="utf-8")
     try:
         process = subprocess.Popen(
-            test_command(project, results, args), cwd=root, stdout=output, stderr=subprocess.STDOUT, env=test_environment(args.memory_gb, heaps)
+            test_command(project, results, args, share), cwd=root, stdout=output, stderr=subprocess.STDOUT, env=test_environment(args.memory_gb, share)
         )
     except BaseException:
         output.close()
