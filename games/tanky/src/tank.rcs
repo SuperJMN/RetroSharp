@@ -1,0 +1,320 @@
+// Speeds are in 1/64 pixel per frame. Three pixels of the Godot game are one here.
+static class Drive
+{
+    const i16 StartX = 72;
+    const i16 StartY = 133;
+    const i16 MinSpeed = 53;
+    const i16 MaxSpeed = 160;
+    const i16 AirSteer = 3;
+    const i16 Gravity = 6;
+    const i16 Takeoff = -186;
+    const i16 DanceTakeoff = -110;
+    const i16 MaxFall = 320;
+    // The wheels' distance from the tank's middle, and its nose's.
+    const i16 Axle = 6;
+    const i16 Nose = 8;
+    const i16 Height = 12;
+    const u8 Health = 4;
+    const u8 Invulnerable = 90;
+    const u8 Stun = 21;
+    const u8 ShotCooldown = 21;
+}
+
+static class Rig
+{
+    // Tilts: nose up 45, nose up 27, level, nose down 27, nose down 45.
+    const u8 Level = 2;
+    const i8 PivotX[] = [-4, 0, 3, 6, 9];
+    const i8 PivotY[] = [-10, -11, -11, -8, -4];
+    const i8 CannonTurn[] = [-5, -3, 0, 3, 5];
+    // A shot's velocity at each cannon frame, in 1/16 pixel per frame: 3.9 pixels from -110 to 60 degrees.
+    const i8 AimX[] = [-21, -11, 0, 11, 21, 31, 40, 47, 54, 58, 61, 62, 61, 58, 54, 47, 40, 31];
+    const i8 AimY[] = [-58, -61, -62, -61, -58, -54, -47, -40, -31, -21, -11, 0, 11, 21, 31, 40, 47, 54];
+    // The cannon frame of its highest aim on a level tank.
+    const u8 HighestAim = 5;
+    // The second level frame, whose body and cannon sit a pixel lower.
+    const u8 LowFrame = 5;
+    // Frames a new tilt must hold before it shows, so a bump does not flip the tank.
+    const u8 TiltDelay = 3;
+}
+
+struct Tank : IHitBox, ICameraTarget
+{
+    // The middle of the tracks' lower edge: footY is the first row below them.
+    i16 x;
+    i16 footY;
+    i16 velocityX;
+    i16 velocityY;
+    i16 remainderX;
+    i16 remainderY;
+    // The top speed grows from MinSpeed while the player keeps pushing.
+    i16 runSpeed;
+    i8 lastAxis;
+    bool grounded;
+    u8 tilt;
+    // The tilt the ground asks for, and how long it has asked.
+    u8 lean;
+    u8 leanTime;
+    // Sixteenths of a cannon frame, 10 degrees each, from the highest aim: 0 to 112.
+    u8 aim;
+    u8 treads;
+    u8 health;
+    u8 invulnerable;
+    u8 stun;
+    u8 cooldown;
+    // The ground under each axle, the tiles before the nose and the one over the head.
+    Sensor rear;
+    Sensor front;
+    Probe brow;
+    Probe chin;
+    Probe wheel;
+    Probe head;
+
+    pure i16 X() => x;
+    pure i16 Y() => footY;
+    pure i16 HitLeft() => x - 7;
+    pure i16 HitTop() => footY - Drive.Height;
+    pure i16 HitWidth() => 14;
+    pure i16 HitHeight() => Drive.Height;
+
+    // A new life.
+    void Reset()
+    {
+        aim = 96;
+        treads = 0;
+        health = Drive.Health;
+        invulnerable = 0;
+        cooldown = 0;
+    }
+
+    // Stands him, at rest, where he enters an area.
+    void Place(i16 startX, i16 startFoot)
+    {
+        x = startX;
+        footY = startFoot;
+        velocityX = 0;
+        velocityY = 0;
+        remainderX = 0;
+        remainderY = 0;
+        runSpeed = Drive.MinSpeed;
+        lastAxis = 0;
+        grounded = false;
+        tilt = Rig.Level;
+        lean = Rig.Level;
+        leanTime = 0;
+        stun = 0;
+        ForgetTiles();
+    }
+
+    // The scene, or a brick of it, has changed.
+    void ForgetTiles()
+    {
+        rear.Forget();
+        front.Forget();
+        brow.Forget();
+        chin.Forget();
+        wheel.Forget();
+        head.Forget();
+    }
+
+    // The nearest of the eight aims.
+    u8 AimStep() => (u8)((aim + 8) >> 4);
+    u8 CannonFrame() => (u8)(AimStep() + Rig.HighestAim + Rig.CannonTurn[tilt]);
+    i16 PivotX() => x + Rig.PivotX[tilt];
+    i16 PivotY() => footY + Rig.PivotY[tilt];
+
+    void Update()
+    {
+        if (invulnerable != 0) { invulnerable -= 1; }
+        if (cooldown != 0) { cooldown -= 1; }
+
+        i8 axis = 0;
+        if (stun != 0)
+        {
+            stun -= 1;
+        }
+        else
+        {
+            if (Input.IsDown(Button.Right)) { axis = 1; }
+            else if (Input.IsDown(Button.Left)) { axis = -1; }
+            if (Input.WasPressed(Button.A) && grounded)
+            {
+                Jump(Drive.Takeoff);
+                Sfx.Play(JumpSfx);
+            }
+        }
+        if (Input.IsDown(Button.Up) && aim != 0) { aim -= 2; }
+        else if (Input.IsDown(Button.Down) && aim < 112) { aim += 2; }
+
+        Move(axis);
+    }
+
+    // The victory dance: cannon up and hopping.
+    void Dance(bool hop)
+    {
+        invulnerable = 0;
+        if (aim != 0) { aim -= 2; }
+        if (hop && grounded) { Jump(Drive.DanceTakeoff); }
+        Move(0);
+    }
+
+    void Jump(i16 speed)
+    {
+        velocityY = speed;
+        remainderY = 0;
+        grounded = false;
+    }
+
+    void Move(i8 axis)
+    {
+        Accelerate(axis);
+        MoveX();
+        MoveY();
+        Lean();
+    }
+
+    void Lean()
+    {
+        if (lean == tilt) { leanTime = 0; return; }
+        leanTime += 1;
+        if (leanTime >= Rig.TiltDelay) { tilt = lean; }
+    }
+
+    void Accelerate(i8 axis)
+    {
+        if (axis != 0 && axis == lastAxis)
+        {
+            // From MinSpeed to MaxSpeed in about two seconds.
+            if (runSpeed < Drive.MaxSpeed) { runSpeed += 1; }
+        }
+        else
+        {
+            // Pushing again resumes from the current speed.
+            i16 speed = axis < 0 ? -velocityX : velocityX;
+            runSpeed = axis != 0 && speed > Drive.MinSpeed ? speed : Drive.MinSpeed;
+        }
+        lastAxis = axis;
+
+        i16 target = 0;
+        if (axis > 0) { target = runSpeed; }
+        else if (axis < 0) { target = -runSpeed; }
+
+        if (grounded)
+        {
+            // Climbing weighs on the tank and rolling down helps it.
+            if (axis != 0)
+            {
+                if (tilt < Rig.Level) { target -= tilt == 0 ? 40 : 20; }
+                else if (tilt > Rig.Level) { target += tilt == 4 ? 40 : 20; }
+            }
+            i16 change = (target - velocityX) >> 3;
+            if (change == 0) { velocityX = target; }
+            else { velocityX += change; }
+        }
+        else if (axis > 0 && velocityX < target) { velocityX += Drive.AirSteer; }
+        else if (axis < 0 && velocityX > target) { velocityX -= Drive.AirSteer; }
+    }
+
+    void MoveX()
+    {
+        remainderX += velocityX;
+        i16 step = remainderX >> 6;
+        remainderX = remainderX & 63;
+        if (step == 0) { return; }
+        treads += (u8)step;
+        i16 nose = step > 0 ? x + step + Drive.Nose : x + step - Drive.Nose;
+        // On the ground the lowest row a wall can reach is a tile up: a slope may rise under the nose.
+        // Two points in the same tile need only one look.
+        i16 chinRow = (footY - Drive.Height) >> 4;
+        bool blocked = brow.Blocked(nose, footY - 16)
+            || (chinRow != (footY - 16) >> 4 && chin.Blocked(nose, footY - Drive.Height))
+            || (!grounded && (footY - 4) >> 4 != chinRow && wheel.Blocked(nose, footY - 4));
+        if (blocked || nose < 0 || nose >= Scene.Width())
+        {
+            velocityX = 0;
+            remainderX = 0;
+            return;
+        }
+        x += step;
+    }
+
+    void MoveY()
+    {
+        i16 previousFoot = footY;
+        if (!grounded)
+        {
+            velocityY += Drive.Gravity;
+            if (velocityY > Drive.MaxFall) { velocityY = Drive.MaxFall; }
+            remainderY += velocityY;
+            footY += remainderY >> 6;
+            remainderY = remainderY & 63;
+            if (velocityY < 0)
+            {
+                lean = Rig.Level;
+                if (head.Blocked(x, footY - Drive.Height - 4)) { velocityY = 0; }
+                return;
+            }
+        }
+
+        i16 rearTop = rear.GroundTop(x - Drive.Axle, footY);
+        i16 frontTop = front.GroundTop(x + Drive.Axle, footY);
+        if (rearTop == Terrain.None && frontTop == Terrain.None)
+        {
+            if (grounded)
+            {
+                grounded = false;
+                velocityY = 0;
+                remainderY = 0;
+            }
+            lean = Rig.Level;
+            return;
+        }
+
+        i16 surface = frontTop;
+        u8 slope = Rig.Level;
+        if (frontTop == Terrain.None) { surface = rearTop; }
+        else if (rearTop != Terrain.None)
+        {
+            surface = (rearTop + frontTop) >> 1;
+            i16 rise = rearTop - frontTop;
+            if (rise > 9) { slope = 0; }
+            else if (rise > 3) { slope = 1; }
+            else if (rise < -9) { slope = 4; }
+            else if (rise < -3) { slope = 3; }
+        }
+        if (grounded || (previousFoot <= surface + 4 && footY >= surface))
+        {
+            footY = surface;
+            velocityY = 0;
+            remainderY = 0;
+            grounded = true;
+            lean = slope;
+        }
+    }
+
+    // Lose one cell and get pushed away from sourceX. Answers whether the hit counted.
+    bool TakeHit(i16 sourceX)
+    {
+        if (invulnerable != 0 || health == 0) { return false; }
+        health -= 1;
+        invulnerable = Drive.Invulnerable;
+        stun = Drive.Stun;
+        velocityX = x < sourceX ? -92 : 92;
+        Jump(-107);
+        return true;
+    }
+
+    void Draw()
+    {
+        if ((invulnerable & 4) != 0) { return; }
+        i16 screenX = x - Camera.X();
+        i16 screenY = footY - Camera.Y();
+        // The tank first, so that it covers the cannon. The Game Boy's cannon art already leaves out the covered part.
+        u8 pose = tilt == Rig.Level && (treads & 8) != 0 ? Rig.LowFrame : tilt;
+        Sprite.Draw(TankArt, screenX - 16, screenY - 24, pose);
+        if (pose == Rig.LowFrame) { screenY += 1; }
+        // The cannon's art is centred half its length ahead of the pivot.
+        u8 cannon = CannonFrame();
+        Sprite.Draw(CannonArt, screenX + Rig.PivotX[tilt] + (Rig.AimX[cannon] >> 4) - 8, screenY + Rig.PivotY[tilt] + (Rig.AimY[cannon] >> 4) - 8, (u8)((tilt << 3) + AimStep()));
+    }
+}
