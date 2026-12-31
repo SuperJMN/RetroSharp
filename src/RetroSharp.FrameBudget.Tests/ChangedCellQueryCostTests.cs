@@ -97,24 +97,6 @@ public sealed partial class ChangedCellQueryCostTests(ITestOutputHelper output)
         }
     }
 
-    // A query whose rows hold a change, beside the box, walks the list for one under it: the change alone, in cell
-    // (1, 16), and with 24 more off its rows, the list full, in columns 1 to 24 of rows 1 to 12 and the one on its rows
-    // in cell (25, 16).
-    [Theory]
-    [MemberData(nameof(Cases))]
-    public void A_full_list_adds_at_most_its_bound_to_a_query_whose_rows_hold_a_change(string target, string query)
-    {
-        const string rows = "made == 24 ? 256 : 16 + (i16)(made % 12) * 16";
-        var (one, _) = Query(target, query, 1, "256", FullList);
-        var (full, _) = Query(target, query, 25, rows, FullList);
-        var added = full - one;
-        output.WriteLine($"{target} {query}: one change on its rows {one:0.#}, the list full {full:0.#}, added {added:0.#}");
-
-        Assert.True(
-            added <= MaxWalked[target],
-            $"{target}: 24 changed cells more add {added:0.#} cycles to its {query} query, whose rows hold one, over the bound of {MaxWalked[target]}.");
-    }
-
     // With just one changed row the SDK can reject a box by column alone.
     private static readonly Dictionary<(string Target, string Query), int> MaxSameRowOutsideColumns = new()
     {
@@ -133,7 +115,7 @@ public sealed partial class ChangedCellQueryCostTests(ITestOutputHelper output)
     public void A_changed_cell_on_the_box_row_outside_its_columns_skips_the_walk(string target, string query)
     {
         var (none, _) = Query(target, query, 0);
-        var (beside, last) = Query(target, query, 1, "256", Idle);
+        var (beside, last) = Query(target, query, 1, "256");
         var made = FrameBudgetBuilds.Program("changed_made_1_row256", Source("none", 1, marksChanges: false, rows: "256"), target, World).Measure(Idle);
         Assert.Equal(made.Steps[^1].Picture, last);
         var added = beside - none;
@@ -165,7 +147,7 @@ public sealed partial class ChangedCellQueryCostTests(ITestOutputHelper output)
         const string rows = "240 + (i16)made * 16";
         var (none, _) = Query(target, "camera", 0);
         var (far, last) = Query(target, "camera", 3, rows, column: "16", tile: "grass");
-        Assert.Equal(Made(target, 3, rows, "16", Idle), last);
+        Assert.Equal(Made(target, 3, rows, "16"), last);
         var added = far - none;
         output.WriteLine($"{target}: none {none:0.#}, with three far changes on its rows {far:0.#}, added {added:0.#}");
 
@@ -174,63 +156,22 @@ public sealed partial class ChangedCellQueryCostTests(ITestOutputHelper output)
             $"{target}: three changes on the camera box's rows, far from its columns, add {added:0.#} cycles to its query, over the bound of {MaxCameraFarColumns[target]}.");
     }
 
-    // The targets whose list is in order of row and column (#4071), each query.
-    public static TheoryData<string, string> PassedCases()
-    {
-        var cases = new TheoryData<string, string>();
-        foreach (var target in FrameBudgetBuilds.TilemapTargets.Where(MaxPassed.ContainsKey))
-        {
-            foreach (var query in new[] { "aabb", "touch" })
-            {
-                cases.Add(target, query);
-            }
-        }
-
-        return cases;
-    }
-
-    // A query whose box holds a change answers from the box's parts (#4127): the change alone, grass in cell (18, 16)
-    // under the box, and with the 24 of the test above off its rows, the list full. The list in order of row and column
-    // (#4071) passes the 24 once a query, not once a part.
-    [Theory]
-    [MemberData(nameof(PassedCases))]
-    public void A_full_list_adds_at_most_its_bound_to_a_query_whose_box_holds_a_change(string target, string query)
-    {
-        const string under = "made == 24 ? 256 : 16 + (i16)(made % 12) * 16";
-        const string column = "made == 24 ? 288 : at";
-        var (one, oneLast) = Query(target, query, 1, "256", FullList, column: "288", tile: "grass");
-        var (full, fullLast) = Query(target, query, 25, under, FullList, column: column, tile: "grass");
-
-        // A cached strip can be cheaper than a map read beside the box.
-        // Prove the query sees a change at this position with a positive hit.
-        Assert.Equal(Made(target, 1, "256", "288"), oneLast);
-        Assert.Equal(Made(target, 25, under, column), fullLast);
-        CheckList(MeasureList(target, query, 18, "probe", null), query, 18, "probe", null, true);
-        var added = full - one;
-        output.WriteLine($"{target} {query}: one change under its box {one:0.#}, the list full {full:0.#}, added {added:0.#}");
-
-        Assert.True(
-            added <= MaxPassed[target],
-            $"{target}: 24 changed cells off its rows add {added:0.#} cycles to its {query} query, whose box holds a change, over the bound of {MaxPassed[target]}.");
-    }
-
     // The last picture of the program that always lights the marker of changes made, with grass at `rows` and `column`.
-    private static ulong Made(string target, int changes, string rows, string column, InputScript? script = null) =>
-        FrameBudgetBuilds.Program($"changed_made_{changes}_under", Source("none", changes, marksChanges: false, rows: rows, column: column, tile: "grass"), target, World).Measure(script ?? FullList).Steps[^1].Picture;
+    private static ulong Made(string target, int changes, string rows, string column) =>
+        FrameBudgetBuilds.Program($"changed_made_{changes}_under", Source("none", changes, marksChanges: false, rows: rows, column: column, tile: "grass"), target, World).Measure(Idle).Steps[^1].Picture;
 
     // What the query costs a step in a scene with `changes` changed cells, the program that asks it less the one
     // that does not, and the last picture they leave. A change's row is `rows`, by default the diagonal's, its column
     // `column`, by default the diagonal's, and its tile `tile`.
-    private (double Cost, ulong LastPicture) Query(string target, string query, int changes, string? rows = null, InputScript? script = null, string column = "at", string tile = "chest-open")
+    private (double Cost, ulong LastPicture) Query(string target, string query, int changes, string? rows = null, string column = "at", string tile = "chest-open")
     {
-        script ??= Idle;
         var name = (rows is null ? $"{changes}" : $"{changes}_rows") + (column == "at" ? "" : "_under");
-        var asked = FrameBudgetBuilds.Program($"changed_{query}_{name}", Source(query, changes, rows: rows, column: column, tile: tile), target, World).Measure(script);
-        var empty = FrameBudgetBuilds.Program($"changed_none_{name}", Source("none", changes, rows: rows, column: column, tile: tile), target, World).Measure(script);
+        var asked = FrameBudgetBuilds.Program($"changed_{query}_{name}", Source(query, changes, rows: rows, column: column, tile: tile), target, World).Measure(Idle);
+        var empty = FrameBudgetBuilds.Program($"changed_none_{name}", Source("none", changes, rows: rows, column: column, tile: tile), target, World).Measure(Idle);
         output.WriteLine($"{target} {query} with {changes}: asked {asked.Summary.MeanCycles:0.#}, empty {empty.Summary.MeanCycles:0.#} {asked.Unit}");
 
-        Assert.Equal(script.MeasuredSteps, asked.Steps.Count);
-        Assert.Equal(script.MeasuredSteps, empty.Steps.Count);
+        Assert.Equal(Idle.MeasuredSteps, asked.Steps.Count);
+        Assert.Equal(Idle.MeasuredSteps, empty.Steps.Count);
         // The query finds nothing, so both programs leave the same picture: a hit would light its marker.
         Assert.Equal(empty.Steps.Select(step => step.Picture), asked.Steps.Select(step => step.Picture));
         return (asked.Summary.MeanCycles - empty.Summary.MeanCycles, empty.Steps[^1].Picture);
@@ -239,7 +180,7 @@ public sealed partial class ChangedCellQueryCostTests(ITestOutputHelper output)
     // Both the hero's box and the walk one pixel around it cover columns 18..19 and rows 16..17.
     // One change lies below it, in cell (1, 25); more lie above it, on the diagonal from cell (1, 1). A
     // marker shows once every one is made.
-    private static string Source(string query, int changes, bool marksChanges = true, string? rows = null, string column = "at", string tile = "chest-open") =>
+    private static string Source(string query, int changes, bool marksChanges = true, string? rows = null, string column = "at", string tile = "chest-open", string when = "") =>
         $$"""
         import RetroSharp.Portable2D;
 
@@ -271,7 +212,7 @@ public sealed partial class ChangedCellQueryCostTests(ITestOutputHelper output)
 
             void Update()
             {
-                if (made < {{changes}})
+                if (made < {{changes}}{{when}})
                 {
                     i16 at = 16 + (i16)made * 16;
                     if (Scene.SetTile({{column}}, {{rows ?? (changes == 1 ? "400" : "at")}}, "{{tile}}")) { made = made + 1; }

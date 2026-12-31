@@ -15,12 +15,15 @@ covers one target (nes, gb, sms, gg), query (aabb, touch) and location
 (beside, inside). `positions` contains 25 rows. `position` and the slot
 observed in RAM, `actualPosition`, both run from 1 through 25.
 
-Each pair plays the same Emberwick scene with idle input, 40 warm-up steps
-and 30 measured steps. The box at (291, 259) measures 16 by 16 pixels and
-the walk adds one pixel on each side. The last write is always on row 16,
-column 25 beside the box or 18 inside. Of the 24 other writes in columns
-1 through 24, the first `position - 1` go on rows 1 through 12 and the rest
-on rows 18 through 28. Both programs report their successful writes in
+Each pair plays the same Emberwick scene, 40 warm-up steps and 30 measured
+steps. The 25 positions of a group share one ROM per program, which the pad
+fills during the warm-up: the program writes on the steps that hold A, from
+step 10 on, when the camera has settled, and above the box on those that also
+hold B. The pad is idle in the measured steps. The box at (291, 259)
+measures 16 by 16 pixels and the walk adds one pixel on each side. The last
+write is always on row 16, column 25 beside the box or 18 inside. Of the 24
+other writes in columns 1 through 24, the first `position - 1` go on rows 1
+through 12 and the rest on rows 18 through 28. Both programs report their successful writes in
 `made`. The emulator reads `counts` and sorted `entries` from the linked
 change list. Each program names just one tile, so its tile index is zero.
 The test checks the list throughout measurement and records the stable
@@ -40,12 +43,13 @@ files, and compare the totals before dividing by 30.
 
 ## Controls outside the 400
 
-The original 32 tests keep their empty, distant, same-row and full-list
-guards. The new `controls-*.json` files cover 56 full lists. At positions
+The other tests of `ChangedCellQueryCostTests.cs` guard the empty, distant and
+same-row lists. The `controls-*.json` files cover 56 full lists, and 8 of one
+change inside the box, whose `position` is null. In those and at positions
 1, 13 and 25 the test gives the existing solid Chest tile the name `probe`
 in a temporary tileset. Only a change inside the box produces a hit.
 At position 13 inside, an extra solid open chest without a kind must
-produce a hit for AabbTiles and a miss for TouchTiles. Expect 28 hits and
+produce a hit for AabbTiles and a miss for TouchTiles. Expect 36 hits and
 28 misses.
 
 The 32 `geometry_*.json` files check all four combinations of 8- and
