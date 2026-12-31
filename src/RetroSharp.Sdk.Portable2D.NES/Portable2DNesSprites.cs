@@ -610,7 +610,7 @@ internal sealed partial class Portable2DNesSprites : ISdkSpriteEmitter
     {
         var asset = patterns.Assets[shape.SpriteId];
         // The frames it may show: a constant one is the only one, with its own pieces.
-        var constant = shape.Frame.Kind is SharedByteOperandKind.Constant ? asset.Frames[shape.Frame.Constant] : null;
+        var constant = shape.ConstantFrameOf(asset);
         var (pieces, startRow) = constant is null ? (asset.Pieces, asset.StartRow) : (constant.OwnPieces, constant.StartRow);
         IReadOnlyList<IReadOnlyList<NesMetaspritePiece>> frames = constant is null ? PiecesOfEachFrame(asset) : [pieces];
         var bankPages = patterns.BankPages(shape.SpriteId);
@@ -1510,16 +1510,20 @@ internal sealed partial class Portable2DNesSprites : ISdkSpriteEmitter
         int PhysicalPaletteSlot,
         SpriteTransform StaticTransform,
         SharedByteOperandShape Frame,
-        SharedByteOperandShape FlipX);
+        SharedByteOperandShape FlipX)
+    {
+        public NesCompiledSpriteFrame? ConstantFrameOf(NesCompiledSpriteAsset asset) =>
+            Frame.Kind is SharedByteOperandKind.Constant ? asset.Frames[Frame.Constant] : null;
+    }
 
     private IReadOnlyDictionary<SharedDrawLogicalSpriteShape, string> CreateSharedDrawLogicalSpriteSubroutines()
     {
         var shapes = draws
             .Where(operation => operation.FlipY is null
                 && patterns.Assets.TryGetValue(operation.SpriteId, out var asset)
-                && !asset.ListsEachFrame
-                && asset.Pieces.Count > 1)
+                && !asset.ListsEachFrame)
             .Select(SharedDrawLogicalSpriteShapeFor)
+            .Where(shape => patterns.Assets[shape.SpriteId] is var asset && (shape.ConstantFrameOf(asset)?.OwnPieces ?? asset.Pieces).Count > 1)
             .ToArray();
         var repeated = shapes
             .GroupBy(shape => shape)

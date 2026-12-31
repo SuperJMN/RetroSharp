@@ -53,8 +53,6 @@ internal sealed class Portable2DGameBoyPagedSprites(GameBoyLoweringContext conte
 
     private Portable2DGameBoyRam.PagedSpritesBlock State => ram.PagedSprites.Required();
 
-    private Portable2DGameBoyRam.SpriteDrawBlock Draw => ram.SpriteDraw.Required();
-
     private Portable2DGameBoyRam.SpriteTableBlock Table => ram.SpriteTable.Required();
 
     /// <summary>The program has paged sprites, whose tiles the last vertical-blank job copies.</summary>
