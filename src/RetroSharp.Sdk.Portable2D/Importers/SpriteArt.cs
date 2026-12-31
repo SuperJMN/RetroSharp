@@ -126,14 +126,13 @@ public sealed class SpriteArt
         var files = ReadCharacter(path);
         var loaded = files.Single(file => file.SourcePath == path);
         var named = files.SelectMany(file => file.Points).Select(point => (point.Name, Part: point.Variant?.Part)).Distinct().ToArray();
-        var points = named.Select(point => point.Name).Distinct().ToArray();
-        var shown = SpriteWearing.Of(files, loaded, points);
+        var shown = SpriteWearing.Of(files, loaded, named);
         var problems = Variants(files).ToDictionary(variant => variant.Name, variant => variant.Problems.Count > 0 ? variant.Problems[0].Message : null, StringComparer.Ordinal);
         // The file's own come first, in its order, by which the program names them.
         var variants = loaded.Variants.Select(variant => variant.Path).Union(problems.Keys)
             .Select(variant => (Name: variant, Group: loaded.Variants.FirstOrDefault(each => each.Path == variant), Problem: problems[variant])).ToArray();
         var worn = variants.Select(variant => variant is { Problem: null, Group: { } group }
-            ? group.Visible ? shown : SpriteWearing.Of([.. files.Select(file => file.Wearing(variant.Name))], loaded.Wearing(variant.Name), points)
+            ? group.Visible ? shown : SpriteWearing.Of([.. files.Select(file => file.Wearing(variant.Name))], loaded.Wearing(variant.Name), named)
             : null).ToArray();
         return new SpriteReading(
             name, loaded.Box?.Width ?? loaded.Width, loaded.Box?.Height ?? loaded.Height, loaded.Frames.Count,
@@ -152,61 +151,70 @@ public sealed class SpriteArt
             var (frames, problem) = of(wearing);
             var alike = Enumerable.Range(0, variant + 1).Where(each => worn[each] is not null && variants[each].Group!.Part == part).Select(each => (Index: each, of(worn[each]!).Frames)).ToArray();
             return new SpriteVariantLook(
-                [.. Enumerable.Range(0, frames.Frames.Count).Select(frame => alike.First(each => frames.SameAs(each.Frames, frame, part, names)).Index)],
+                [.. Enumerable.Range(0, frames.Frames.Count).Select(frame => alike.First(each => frames.SameAs(each.Frames, frame, part)).Index)],
                 [.. frames.Points.Where(point => names.Contains(point.Name))], problem);
         }
     }
 
     /// <summary>
-    /// The variants of a character's <paramref name="files"/>, each with what keeps a game from choosing it on some console: a
-    /// file without it, a part that does not show exactly one, or a drawing a build cannot show.
+    /// The variants of a character's <paramref name="files"/>, each with what keeps a game from choosing it on some console:
+    /// what is wrong with its part, which goes for them all, or a drawing of its own that a build cannot show.
     /// </summary>
-    public static IEnumerable<(string Name, IReadOnlyList<SpriteArtProblem> Problems)> Variants(IReadOnlyList<AsepriteFile> files)
-    {
-        return files.SelectMany(file => Groups(file)).Select(group => group.Path).Distinct().Select(name => (name, (IReadOnlyList<SpriteArtProblem>)[.. files.SelectMany(file => Problems(file, name))]));
-
-        static IEnumerable<AsepriteLayer> Groups(AsepriteFile file) => file.Layers.Where(layer => layer.IsVariant);
-
-        IEnumerable<SpriteArtProblem> Problems(AsepriteFile file, string name)
+    public static IEnumerable<(string Name, IReadOnlyList<SpriteArtProblem> Problems)> Variants(IReadOnlyList<AsepriteFile> files) =>
+        files.SelectMany(file => file.PartGroups).Select(part => part.Key).Distinct().SelectMany(part =>
         {
-            var source = Path.GetFileName(file.SourcePath);
-            SpriteArtProblem Problem(string rule, string layer, string message, params (string Name, object Value)[] values) => new(rule, file.SourcePath, message, values) { Layer = layer };
-            var named = Groups(file).Where(group => group.Path == name).ToArray();
-            if (named.Length == 0)
+            var groups = files.Select(file => (File: file, Groups: file.Layers.Where(layer => layer.IsPartGroup && layer.Part == part).ToArray())).ToArray();
+            var names = groups.SelectMany(file => file.Groups).Select(group => group.Path).Distinct().ToArray();
+            SpriteArtProblem[] wrong = [.. groups.SelectMany(file => PartProblems(file.File, file.Groups))];
+            return names.Select(name => (name, (IReadOnlyList<SpriteArtProblem>)(wrong.Length > 0 ? wrong
+                : [.. files.SelectMany(file => Undrawable(file, file.Variants.Single(variant => variant.Path == name)))])));
+
+            IEnumerable<SpriteArtProblem> PartProblems(AsepriteFile file, AsepriteLayer[] own)
             {
-                var other = Path.GetFileName(files.First(each => Groups(each).Any(group => group.Path == name)).SourcePath);
-                yield return Problem("variant-only-in-other", name, $"'{source}' and '{other}' are files of one character, and variant '{name}' is only in '{other}': add group '{name}' to '{source}'.", ("other", other));
-                yield break;
+                var source = Path.GetFileName(file.SourcePath);
+                SpriteArtProblem Problem(string rule, string layer, string message, params (string Name, object Value)[] values) => new(rule, file.SourcePath, message, values) { Layer = layer };
+                foreach (var missing in names.Except(own.Select(group => group.Path)))
+                {
+                    var other = Path.GetFileName(groups.First(each => each.Groups.Any(group => group.Path == missing)).File.SourcePath);
+                    yield return Problem("variant-only-in-other", missing, $"'{source}' and '{other}' are files of one character, and variant '{missing}' is only in '{other}': add group '{missing}' to '{source}'.", ("other", other));
+                }
+
+                if (own.Length == 0) yield break;
+                if (own.DistinctBy(group => group.Parent!.Index).Count() is > 1 and var holders)
+                {
+                    yield return Problem("variant-part-repeated", part, $"'{source}': {holders} top-level groups are '{part}'; put its variants inside one.", ("count", holders));
+                    yield break;
+                }
+
+                foreach (var repeated in own.GroupBy(group => group.Path).Where(named => named.Count() > 1))
+                {
+                    yield return Problem("variant-repeated", repeated.Key, $"'{source}': {repeated.Count()} groups are '{repeated.Key}'; give each variant a name of its own.", ("count", repeated.Count()));
+                }
+
+                if (!own[0].Parent!.Visible) yield return Problem("variant-hidden", part, $"'{source}': part '{part}' is hidden, so none of its variants shows; make it visible.");
+                string[] visible = [.. own.Where(group => group.Visible).Select(group => group.Path)];
+                if (visible.Length != 1)
+                {
+                    yield return Problem(
+                        "variant-initial", part,
+                        $"'{source}': part '{part}' shows {(visible.Length == 0 ? "none of its variants" : $"{visible.Length} of its variants, {string.Join(", ", visible.Select(each => $"'{each}'"))}")}; "
+                            + $"leave visible only the one the character starts with{(visible.Length == 0 ? $", or an empty group such as '{part}/none'" : "")}.",
+                        ("visible", visible));
+                    yield break;
+                }
+
+                if (groups[0].Groups.Where(group => group.Visible).Select(group => group.Path).ToArray() is [var first] && first != visible[0])
+                {
+                    yield return Problem(
+                        "variant-initial-differs", part,
+                        $"'{source}' and '{Path.GetFileName(files[0].SourcePath)}' are files of one character, and part '{part}' starts with '{visible[0]}' in the first and '{first}' in the second: leave the same one visible in both.",
+                        ("visible", visible[0]), ("otherVisible", first));
+                }
             }
 
-            if (named.Length > 1) yield return Problem("variant-repeated", name, $"'{source}': {named.Length} groups are '{name}'; give each variant a name of its own.", ("count", named.Length));
-            var part = named[0].Part!;
-            if (!named[0].Parent!.Visible) yield return Problem("variant-hidden", part, $"'{source}': part '{part}' is hidden, so none of its variants shows; make it visible.");
-            var visible = Visible(file, part);
-            if (visible.Length != 1)
-            {
-                yield return Problem(
-                    "variant-initial", part,
-                    $"'{source}': part '{part}' shows {(visible.Length == 0 ? "none of its variants" : $"{visible.Length} of its variants, {string.Join(", ", visible.Select(each => $"'{each}'"))}")}; "
-                        + $"leave visible only the one the character starts with{(visible.Length == 0 ? $", or an empty group such as '{part}/none'" : "")}.",
-                    ("visible", visible));
-                yield break;
-            }
-
-            if (Visible(files[0], part) is [var first] && first != visible[0])
-            {
-                yield return Problem(
-                    "variant-initial-differs", part,
-                    $"'{source}' and '{Path.GetFileName(files[0].SourcePath)}' are files of one character, and part '{part}' starts with '{visible[0]}' in the first and '{first}' in the second: leave the same one visible in both.",
-                    ("visible", visible[0]), ("otherVisible", first));
-            }
-
-            var worn = file.Wearing(name);
-            foreach (var problem in worn.PictureProblems(layer => layer.Shown && layer.IsInside(named[0]), Enumerable.Range(0, file.Frames.Count))) yield return problem;
-        }
-
-        static string[] Visible(AsepriteFile file, string part) => [.. Groups(file).Where(group => group.Part == part && group.Visible).Select(group => group.Path)];
-    }
+            static IEnumerable<SpriteArtProblem> Undrawable(AsepriteFile file, AsepriteLayer variant) =>
+                file.Wearing(variant.Path).PictureProblems(layer => layer.Shown && layer.IsInside(variant), Enumerable.Range(0, file.Frames.Count));
+        });
 
     /// <summary>
     /// The files of the character <paramref name="path"/> belongs to, the one every console may read first. The path is one of

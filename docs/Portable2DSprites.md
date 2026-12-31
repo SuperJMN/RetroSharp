@@ -303,7 +303,8 @@ In Aseprite:
   as `short`, `long` and `none` inside `sword`. Its name is its path,
   `sword/long`. What is inside the group is free.
 - **The visible one is what the character starts with.** Hide the others. The
-  build draws them when the game asks for them.
+  build draws them when the game asks for them. A part whose only group is
+  visible has no variants.
 - **An empty group is a variant too**, such as `sword/none` for a hand with
   nothing in it. A variant with no drawing in some frame shows nothing there.
 - **Layers that are not variants always show**: those of the other parts, and

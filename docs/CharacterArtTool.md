@@ -112,7 +112,7 @@ jumps:
 | `layer-repeated` | Several layers have one path, so nothing here tells them apart, and `--layer` refuses it |
 | `part-split`, `part-cut`, `tag-parts-differ` | A game that plays this animation over another stops there: a part has another between its layers, the canvas would cut a part, or the files of the character draw other parts in the tag. The message names the animations. They are hints because most games combine few of them |
 | `part-unplaced` | An animation moves a part that has no point with its name, and another could play over it, leaving the part still |
-| `variant-only-in-other`, `variant-repeated`, `variant-hidden`, `variant-initial`, `variant-initial-differs` | A game that puts this variant on stops there: a file of the character lacks it, two groups have its name, its part is hidden, or shows none or several of its groups, or the files start with different ones. A drawing of a hidden variant that no build can show is a hint too, with the rule it breaks |
+| `variant-only-in-other`, `variant-part-repeated`, `variant-repeated`, `variant-hidden`, `variant-initial`, `variant-initial-differs` | A game that puts this variant on stops there: a file of the character lacks one of its part, two parts or two groups have one name, its part is hidden, or shows none or several of its groups, or the files start with different ones. A drawing of a hidden variant that no build can show is a hint too, with the rule it breaks |
 | `variant-missing` | A variant has no drawing in some frames where another of its part has one. One that never draws, such as `sword/none`, is no hint |
 | `no-box` | No slice named `box`: the whole canvas is the box |
 

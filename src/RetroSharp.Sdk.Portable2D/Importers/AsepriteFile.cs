@@ -55,11 +55,19 @@ public sealed record AsepriteFile(
             .Distinct();
 
     /// <summary>
+    /// The groups directly inside each part, which are its variants when one of several shows; a part whose only group shows
+    /// has nothing to change, and is left out.
+    /// </summary>
+    internal IEnumerable<IGrouping<string, AsepriteLayer>> PartGroups =>
+        Layers.Where(layer => layer.IsPartGroup).GroupBy(layer => layer.Part!).Where(part => part.Any(group => !group.Visible) || part.Count() > 1);
+
+    /// <summary>
     /// The variants a game may choose: the groups of each part that shows exactly one of its own, the one the character
-    /// starts with. The groups of a part that shows several, or none, are layers as any other.
+    /// starts with. The groups of a part that shows several, or none, are layers as any other, as are those of a part whose
+    /// names do not tell one from another.
     /// </summary>
     public IReadOnlyList<AsepriteLayer> Variants =>
-        [.. Layers.Where(layer => layer.IsVariant).GroupBy(layer => layer.Parent!.Index).Where(part => part.Count(variant => variant.Visible) == 1).SelectMany(part => part).DistinctBy(variant => variant.Path)];
+        [.. PartGroups.Where(part => part.Count(variant => variant.Visible) == 1 && part.DistinctBy(variant => variant.Parent!.Index).Count() == 1 && part.DistinctBy(variant => variant.Name).Count() == part.Count()).SelectMany(part => part)];
 
     /// <summary>
     /// The file as if the artist had left visible the variant at the path <paramref name="variant"/> instead of the other one
@@ -67,14 +75,16 @@ public sealed record AsepriteFile(
     /// </summary>
     public AsepriteFile Wearing(string variant)
     {
-        if (Variants.FirstOrDefault(each => each.Path == variant) is not { Visible: false } worn) return this;
+        var variants = Variants;
+        if (variants.FirstOrDefault(each => each.Path == variant) is not { Visible: false } worn) return this;
+        var part = variants.Where(each => each.Part == worn.Part).Select(each => each.Index).ToHashSet();
         var layers = new List<AsepriteLayer>();
         foreach (var layer in Layers)
         {
             layers.Add(layer with
             {
                 Parent = layer.Parent is { } parent ? layers[parent.Index] : null,
-                Visible = layer.IsVariant && layer.Parent!.Index == worn.Parent!.Index ? layer.Index == worn.Index : layer.Visible,
+                Visible = part.Contains(layer.Index) ? layer.Index == worn.Index : layer.Visible,
             });
         }
 
@@ -85,11 +95,14 @@ public sealed record AsepriteFile(
         };
     }
 
-    /// <summary>Whether a build draws <paramref name="layer"/>, or would with some variant of its part.</summary>
-    public bool ShowsWithSomeVariant(AsepriteLayer layer)
+    /// <summary>The layers, by their index, that a build draws, or would with some variant of their part.</summary>
+    public IReadOnlySet<int> ShownWithSomeVariant
     {
-        var variants = Variants.Select(variant => variant.Index).ToHashSet();
-        return layer.ShownBy(each => each.Visible || variants.Contains(each.Index));
+        get
+        {
+            var variants = Variants.Select(variant => variant.Index).ToHashSet();
+            return Layers.Where(layer => layer.ShownBy(each => each.Visible || variants.Contains(each.Index))).Select(layer => layer.Index).ToHashSet();
+        }
     }
 
     /// <summary>
@@ -101,7 +114,7 @@ public sealed record AsepriteFile(
         {
             var variants = Variants;
             return [.. Layers.Where(layer => layer is { IsPoint: true, Kind: not AsepriteLayerKind.Group }).GroupBy(layer => layer.Path)
-                .Select(named => Point([.. named], variants.FirstOrDefault(variant => named.First().PointName.StartsWith(variant.Path + "/", StringComparison.Ordinal))))];
+                .Select(named => Point([.. named], variants.FirstOrDefault(named.First().IsPointOf)))];
         }
     }
 
@@ -231,10 +244,15 @@ public sealed record AsepriteLayer(
     /// </summary>
     public string? Part => Parent is null ? (IsPoint ? null : Name) : Parent.Part ?? Name;
 
-    /// <summary>Whether it is a variant of a part: a group directly inside it, such as <c>sword/long</c>.</summary>
-    internal bool IsVariant => Kind == AsepriteLayerKind.Group && !IsPoint && Parent is { Parent: null };
+    /// <summary>Whether it is a group directly inside a part, such as <c>sword/long</c>.</summary>
+    internal bool IsPartGroup => Kind == AsepriteLayerKind.Group && !IsPoint && Parent is { Parent: null };
 
-    internal bool IsInside(AsepriteLayer group) => Parent is { } parent && (parent.Index == group.Index || parent.IsInside(group));
+    /// <summary>Whether it is a point inside the groups of <paramref name="variant"/>'s names, as <c>points/sword/long/tip</c> is of <c>sword/long</c>.</summary>
+    internal bool IsPointOf(AsepriteLayer variant) =>
+        Parent is { } group && (group.IsPointOf(variant) || (group.Name == variant.Name && group.Parent is { Parent.Parent: null } part && part.Name == variant.Part));
+
+    /// <summary>Whether <paramref name="group"/>, of the same file, holds it, at any depth.</summary>
+    public bool IsInside(AsepriteLayer group) => Parent is { } parent && (parent.Index == group.Index || parent.IsInside(group));
 
     /// <summary>Whether a build draws it: visible, inside visible groups, not a point and not a reference to draw over.</summary>
     public bool Shown => ShownBy(layer => layer.Visible);

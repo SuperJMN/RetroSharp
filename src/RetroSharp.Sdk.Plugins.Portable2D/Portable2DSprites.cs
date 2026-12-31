@@ -53,12 +53,12 @@ internal sealed class Portable2DSprites(SdkPluginProgramAnalysis analysis)
     }
 
     /// <summary>Refuses, at the call that adds them, frames that with those of the sprite's file are more than a sprite may have.</summary>
-    public static void RequireFrames(SdkPluginSourceSpan at, SdkPluginSymbol sprite, Portable2DSprite art, IReadOnlyList<(string Of, int Count)> added, string hint = "")
+    public static void RequireFrames(SdkPluginSourceSpan at, SdkPluginSymbol sprite, Portable2DSprite art, IReadOnlyList<(string Of, int Count)> added, string advice)
     {
         var total = art.Frames + added.Sum(each => each.Count);
         if (total <= MostFrames) return;
         throw new Portable2DError(at, $"{sprite.Name} would have {total} frames, and a sprite has at most {MostFrames}: {art.Frames} of '{art.File}' and "
-            + $"{string.Join(", ", added.Select(each => $"{each.Count} of {each.Of}"))}. Give the animations fewer drawings.{hint}");
+            + $"{string.Join(", ", added.Select(each => $"{each.Count} of {each.Of}"))}. {advice}");
     }
 
     /// <summary>

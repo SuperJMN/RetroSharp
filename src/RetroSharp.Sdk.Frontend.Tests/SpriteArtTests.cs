@@ -452,18 +452,52 @@ public sealed class SpriteArtTests : IDisposable
     [InlineData("repeated", "'hero.aseprite': 2 groups are 'sword/b'; give each variant a name of its own.")]
     [InlineData("hidden", "'hero.aseprite': part 'sword' is hidden, so none of its variants shows; make it visible.")]
     [InlineData("none", "'hero.aseprite': part 'sword' shows none of its variants; leave visible only the one the character starts with, or an empty group such as 'sword/none'.")]
+    [InlineData("initial repeated", "'hero.aseprite': 2 groups are 'sword/a'; give each variant a name of its own.")]
+    [InlineData("two parts", "'hero.aseprite': 2 top-level groups are 'sword'; put its variants inside one.")]
     [InlineData("blend", "'hero.aseprite': layer 'blade' has a blend mode other than Normal; set it to Normal, or merge the layer down.")]
     public void What_keeps_a_variant_from_being_put_on_says_what_to_do_in_the_file(string wrong, string message)
     {
         new TestAseprite(4, 2).Layer("sword", layerFlags: wrong == "hidden" ? 0 : 1, type: 1)
             .Layer("a", layerFlags: wrong == "none" ? 0 : 1, type: 1, level: 1).Layer("blade", level: 2)
             .Layer("b", layerFlags: 0, type: 1, level: 1).Layer("blade", level: 2, blend: wrong == "blend" ? 1 : 0)
-            .Layer(wrong == "repeated" ? "b" : "c", layerFlags: 0, type: 1, level: 1)
+            .Layer(wrong == "two parts" ? "sword" : "notes", type: wrong == "two parts" ? 1 : 0, level: wrong == "two parts" ? 0 : 1)
+            .Layer(wrong switch { "repeated" => "b", "initial repeated" => "a", _ => "c" }, layerFlags: 0, type: 1, level: 1)
             .Frame(100, Cel.Of(2, 0, 0, "1"), Cel.Of(4, 0, 0, "2")).Write(directory, "hero.aseprite");
 
         var read = SpriteArt.ReadForGame(Path.Combine(directory, "hero.aseprite"), "gb")!;
 
         Assert.Equal(message, read.Variants.First(variant => variant.Name == "sword/b").Look.Problem);
+    }
+
+    // The only group of a part is no variant, as nothing can take its place, and its points keep their name.
+    [Fact]
+    public void A_part_whose_only_group_shows_has_no_variants()
+    {
+        new TestAseprite(4, 2).Layer("body", type: 1).Layer("arm", type: 1, level: 1).Layer("only", level: 2)
+            .Layer("points", type: 1).Layer("body", type: 1, level: 1).Layer("arm", type: 1, level: 2).Layer("hand", level: 3)
+            .Frame(100, Cel.Of(2, 0, 0, "1"), Cel.Of(6, 1, 1, "4")).Write(directory, "hero.aseprite");
+
+        var read = SpriteArt.ReadForGame(Path.Combine(directory, "hero.aseprite"), "gb")!;
+
+        Assert.Empty(read.Variants);
+        Assert.Equal("body/arm/hand", Assert.Single(read.Points).Name);
+    }
+
+    // In the frame of the hit the sword b, which the file hides, is drawn between the two layers of the cape b, hidden too:
+    // the game may put both on.
+    [Fact]
+    public void A_part_that_another_variant_would_split_does_not_move_alone()
+    {
+        TestAseprite Dressed(int swordOrder) => new TestAseprite(4, 2).Layer("legs")
+            .Layer("cape", type: 1).Layer("a", type: 1, level: 1).Layer("b", layerFlags: 0, type: 1, level: 1).Layer("back", level: 2).Layer("front", level: 2)
+            .Layer("sword", type: 1).Layer("a", type: 1, level: 1).Layer("b", layerFlags: 0, type: 1, level: 1).Layer("blade", level: 2)
+            .Frame(100, Cel.Of(0, 0, 0, "1")).Frame(100, Cel.Of(4, 0, 0, "1"), Cel.Of(5, 1, 0, "1"), Cel.Of(9, 2, 0, "1") with { Order = swordOrder })
+            .Tag("walk", 0, 0).Tag("hit", 1, 1);
+        IReadOnlyList<string> WithCape(int swordOrder) =>
+            [.. SpriteArt.Overs([AsepriteFile.Read(Dressed(swordOrder).Write(directory, "hero.aseprite")).Wearing("cape/b")]).SelectMany(pair => pair.Problems).Select(problem => problem.Message)];
+
+        Assert.Equal(["'hero.aseprite': part 'cape' has 'sword' between its layers in frame 2, so no animation moves it alone; keep its layers together, or make them two parts."], WithCape(-4));
+        Assert.Empty(WithCape(0));
     }
 
     private IReadOnlyList<string> Problems(TestAseprite art)

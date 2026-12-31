@@ -296,7 +296,7 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
               """;
 
         // What is wrong with a variant stops only a game that puts it on.
-        Target.Compile(Source("Tip(Sprite.Variant(Hero, \"sword/long\", Sprite.Variant(Hero, \"hat/plain\", at)))"), directory);
+        Target.Compile(Source("Tip(Sprite.Variant(Hero, \"sword/long\", Sprite.Variant(Hero, \"sword/short\", at)))"), directory);
         Assert.Equal(message, DiagnosticAssert.ThrowsAt(() => Target.Compile(Source(worn), directory), DiagnosticCodes.PluginSourceError, at).Message);
 
         static TestAseprite Hero(bool feathered, bool gold)
@@ -351,7 +351,7 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
 
         Target.Compile(Source(Swords), directory);
         Assert.Equal(
-            "Sprite.Variant: Hero would have 300 frames, and a sprite has at most 256: 60 of 'hero.aseprite' and 40 of 'sword/b', 40 of 'sword/c', 40 of 'shield/b', 40 of 'shield/c', 80 of several variants at once. Give the animations fewer drawings.",
+            "Sprite.Variant: Hero would have 300 frames, and a sprite has at most 256: 60 of 'hero.aseprite' and 40 of 'sword/b', 40 of 'sword/c', 40 of 'shield/b', 40 of 'shield/c', 80 of several variants at once. Put on fewer variants, or give the animations fewer drawings.",
             DiagnosticAssert.ThrowsAt(() => Target.Compile(Source(Swords + " frame = Sprite.Variant(Hero, \"shield/c\", frame);"), directory), DiagnosticCodes.PluginSourceError, "\"shield/c\"").Message);
     }
 

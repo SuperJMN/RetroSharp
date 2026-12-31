@@ -319,7 +319,9 @@ public sealed class ArtToolTests : IDisposable
         // Two that show at once are layers as any other, until a game asks for one.
         Write("hero", Knight(1));
         Assert.Equal("[]", Text(Answer(0, "info hero.aseprite")["variants"]));
-        Assert.Contains("part 'sword' shows 2 of its variants, 'sword/short', 'sword/long'; leave visible only the one", string.Concat(Listed(Answer(1, "check hero.aseprite")["hints"]!)));
+        Assert.Equal(
+            ["""{"rule":"variant-initial","file":"hero.aseprite","layer":"sword","values":{"visible":["sword/short","sword/long"]}} 'hero.aseprite': part 'sword' shows 2 of its variants, 'sword/short', 'sword/long'; leave visible only the one the character starts with."""],
+            Listed(Answer(1, "check hero.aseprite")["hints"]!));
     }
 
     // Only the long sword draws in the hit, and over the walk it hangs lower than the canvas, which only a game that puts it on meets.
@@ -332,6 +334,7 @@ public sealed class ArtToolTests : IDisposable
             .Frame(100, Cel.Of(5, 0, 0, "2", "2", "2", "2"), Cel.Of(7, 0, 0, "1"))
             .Tag("walk", 0, 0).Tag("hit", 1, 1));
 
+        Assert.Equal(["sword"], Answer(0, "info hero.aseprite --tag hit --only tags")["tags"]![0]!["parts"]!.AsArray().Select(part => (string)part!));
         Assert.Equal(
             ["""{"rule":"part-cut","file":"hero.aseprite","tag":"hit","frame":2,"layer":"sword"} 'hero.aseprite': tag 'hit' over 'walk' puts part 'sword' past the canvas, frame 2 over frame 1; make the canvas larger."""],
             Listed(Answer(0, "check hero.aseprite")["hints"]!).Where(hint => hint.Contains("\"part-", StringComparison.Ordinal)));

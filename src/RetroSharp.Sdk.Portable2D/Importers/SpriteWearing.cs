@@ -7,10 +7,11 @@ namespace RetroSharp.Sdk.Portable2D;
 internal sealed record SpriteWearing(SpriteWearingFrames Own, IReadOnlyList<(string Over, string Under, SpriteWearingFrames Frames, string? Problem)> Overs)
 {
     /// <summary>
-    /// That of <paramref name="files"/>, of which <paramref name="loaded"/> is the one read, with the points named
-    /// <paramref name="names"/>. A point that some game cannot read has no places.
+    /// That of <paramref name="files"/>, of which <paramref name="loaded"/> is the one read, with the points
+    /// <paramref name="named"/>, each with the part whose variant it is of, or null. A point that some game cannot read has no
+    /// places.
     /// </summary>
-    public static SpriteWearing Of(IReadOnlyList<AsepriteFile> files, AsepriteFile loaded, IReadOnlyList<string> names)
+    public static SpriteWearing Of(IReadOnlyList<AsepriteFile> files, AsepriteFile loaded, IReadOnlyList<(string Name, string? Part)> named)
     {
         var problems = SpriteArt.Points(files).ToDictionary(point => point.Name, point => point.Problems.Count > 0 ? point.Problems[0].Message : null, StringComparer.Ordinal);
         return new SpriteWearing(Read(loaded.Frames),
@@ -19,7 +20,7 @@ internal sealed record SpriteWearing(SpriteWearingFrames Own, IReadOnlyList<(str
         SpriteWearingFrames Read(IReadOnlyList<AsepriteFrame> frames)
         {
             var known = (loaded with { Frames = frames }).ShownPoints.ToDictionary(point => point.Name, point => point.Places, StringComparer.Ordinal);
-            return new SpriteWearingFrames(frames, [.. names.Select(name => (problems.TryGetValue(name, out var problem) ? problem : NotWorn(name)) is { } unread
+            return new SpriteWearingFrames(frames, [.. named.Select(point => point.Name).Distinct().Select(name => (problems.TryGetValue(name, out var problem) ? problem : NotWorn(name)) is { } unread
                 ? new SpritePoint(name, [], [], unread)
                 : new SpritePoint(name, [.. known[name].Select(place => place!.Value.X)], [.. known[name].Select(place => place!.Value.Y)], null))]);
         }
@@ -27,8 +28,9 @@ internal sealed record SpriteWearing(SpriteWearingFrames Own, IReadOnlyList<(str
         // Only other variants of the part have the point.
         string NotWorn(string name)
         {
-            var worn = files.SelectMany(file => file.Variants).First(variant => variant.Visible && name.StartsWith(variant.Part + "/", StringComparison.Ordinal));
-            var place = name[(worn.Part!.Length + 1)..];
+            var part = named.First(point => point.Name == name && point.Part is not null).Part;
+            var worn = files.SelectMany(file => file.Variants).First(variant => variant.Visible && variant.Part == part);
+            var place = name[(part!.Length + 1)..];
             return $"'{Path.GetFileName(loaded.SourcePath)}': point '{name}' is not marked with variant '{worn.Path}'; add layer 'points/{worn.Path}/{place}', or 'points/{name}' for every variant without one of its own.";
         }
     }
@@ -39,14 +41,14 @@ internal sealed record SpriteWearingFrames(IReadOnlyList<AsepriteFrame> Frames, 
 {
     /// <summary>
     /// Whether <paramref name="other"/>, the same frames with another variant of <paramref name="part"/>, draws the part alike
-    /// in <paramref name="frame"/>, between the same layers of the rest, and has the points <paramref name="names"/> in the
-    /// same places. Neither depends on the variants of the other parts, hidden layers being counted too.
+    /// in <paramref name="frame"/>, between the same layers of the rest, and has the points in the same places. Neither depends
+    /// on the variants of the other parts, hidden layers being counted too.
     /// </summary>
-    public bool SameAs(SpriteWearingFrames other, int frame, string part, IReadOnlySet<string> names)
+    public bool SameAs(SpriteWearingFrames other, int frame, string part)
     {
         if (ReferenceEquals(this, other)) return true;
         return Drawn(this).SequenceEqual(Drawn(other), Drawing.Same)
-            && Points.Zip(other.Points).Where(point => names.Contains(point.First.Name)).All(point => Place(point.First) == Place(point.Second));
+            && Points.Zip(other.Points).All(point => Place(point.First) == Place(point.Second));
 
         (int, int)? Place(SpritePoint point) => point.Problem is null ? (point.X[frame], point.Y[frame]) : null;
 

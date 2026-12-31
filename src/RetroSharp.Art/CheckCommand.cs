@@ -41,7 +41,7 @@ internal static class CheckCommand
             Ok = problems.Count == 0,
             Files = paths.Select(Path.GetFileName),
             Problems = problems.Select(Json.Of),
-            Hints = SpriteArt.Variants(files).SelectMany(variant => variant.Problems).Except(problems)
+            Hints = SpriteArt.Variants(files).SelectMany(variant => variant.Problems).DistinctBy(problem => problem.Message).ExceptBy(problems.Select(problem => problem.Message), problem => problem.Message)
                 .Concat(files.SelectMany(Hints))
                 .Concat(problems.Count == 0 ? worn.SelectMany(Over).DistinctBy(hint => (hint.Rule, hint.SourcePath, hint.Tag, hint.Layer)) : []).Select(Json.Of),
         });
@@ -75,8 +75,8 @@ internal static class CheckCommand
     private static IEnumerable<SpriteArtProblem> Hints(AsepriteFile file)
     {
         var drawings = new Drawings(file).Frames;
-        var variants = file.Variants;
-        var layers = file.Layers.Where(layer => layer.Kind == AsepriteLayerKind.Image && file.ShowsWithSomeVariant(layer)).ToArray();
+        var (variants, shown) = (file.Variants, file.ShownWithSomeVariant);
+        var layers = file.Layers.Where(layer => layer.Kind == AsepriteLayerKind.Image && shown.Contains(layer.Index)).ToArray();
         var name = Path.GetFileName(file.SourcePath);
         SpriteArtProblem Hint(string rule, string what, params (string Name, object Value)[] values) => new(rule, file.SourcePath, $"'{name}': {what}.", values);
 
@@ -104,7 +104,7 @@ internal static class CheckCommand
         foreach (var hint in file.Tags.SelectMany(tag => layers.SelectMany(layer => InTag(tag.Animation, layer)))) yield return hint;
 
         HashSet<int> Drawn(AsepriteLayer variant) =>
-            [.. Enumerable.Range(0, drawings.Count).Where(frame => drawings[frame].Any(cel => layers.Contains(cel.Cel.Layer) && cel.Cel.Layer.Path.StartsWith(variant.Path + "/", StringComparison.Ordinal))).Select(frame => frame + 1)];
+            [.. Enumerable.Range(0, drawings.Count).Where(frame => drawings[frame].Any(cel => layers.Contains(cel.Cel.Layer) && cel.Cel.Layer.IsInside(variant))).Select(frame => frame + 1)];
 
         Drawings.Placed? At(int frame, AsepriteLayer layer) => drawings[frame].FirstOrDefault(cel => cel.Cel.Layer == layer);
 

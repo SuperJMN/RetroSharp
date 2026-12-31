@@ -112,7 +112,7 @@ internal static class InfoCommand
 
     private static IEnumerable<object> Layers(Selection selection, AsepriteLayer? parent) =>
         selection.File.Layers
-            .Where(layer => layer.Parent == parent && (selection.Takes(layer) || selection.File.Layers.Any(inside => selection.Takes(inside) && IsInside(inside, layer))))
+            .Where(layer => layer.Parent == parent && (selection.Takes(layer) || selection.File.Layers.Any(inside => selection.Takes(inside) && inside.IsInside(layer))))
             .Select(layer => new
             {
                 layer.Name,
@@ -128,8 +128,6 @@ internal static class InfoCommand
                 },
                 Layers = layer.Kind == AsepriteLayerKind.Group ? Layers(selection, layer) : null,
             });
-
-    private static bool IsInside(AsepriteLayer layer, AsepriteLayer group) => layer.Parent is { } parent && (parent == group || IsInside(parent, group));
 
     private static IEnumerable<object> Colors(SpriteSheet sheet, IReadOnlyList<int> frames) =>
         frames.SelectMany(frame => sheet.Frames[frame].Cast<PaletteRgb?>()).OfType<PaletteRgb>().CountBy(color => color)

@@ -29,7 +29,7 @@ internal sealed class Portable2DSpriteLooks
         var frames = Enumerable.Range(0, art.Frames + pairs.Sum(pair => pair.Count)).ToArray();
         var added = parts.SelectMany(part => part.Skip(1)).Select(variant => (Of: $"'{variants[variant].Name}'", Count: frames.Count(frame => alike[variant][frame] == variant))).ToArray();
         var together = frames.Sum(frame => parts.Aggregate(1, (looks, part) => looks * part.Count(variant => alike[variant][frame] == variant)) - 1) - added.Sum(variant => variant.Count);
-        Portable2DSprites.RequireFrames(at, sprite, art, [.. pairs, .. added, .. together == 0 ? Array.Empty<(string, int)>() : [("several variants at once", together)]]);
+        Portable2DSprites.RequireFrames(at, sprite, art, [.. pairs, .. added, .. together == 0 ? Array.Empty<(string, int)>() : [("several variants at once", together)]], "Put on fewer variants, or give the animations fewer drawings.");
 
         var choices = parts.Aggregate((IEnumerable<int[]>)[[]], (chosen, part) => chosen.SelectMany(each => part.Select(variant => (int[])[.. each, variant])));
         all = [.. choices.SelectMany(worn => frames.Where(frame => worn.All(variant => alike[variant][frame] == variant)).Select(frame => (frame, worn)))];

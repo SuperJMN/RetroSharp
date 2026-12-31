@@ -14,7 +14,7 @@ public sealed record AsepriteOver(IReadOnlyList<string> Parts, IReadOnlyList<Ase
     /// <summary>The parts any frame of <paramref name="tag"/> draws, with whichever of their variants, from the back.</summary>
     public static IReadOnlyList<string> PartsOf(AsepriteFile file, SpriteTag tag)
     {
-        var shown = file.Layers.Where(file.ShowsWithSomeVariant).Select(layer => layer.Index).ToHashSet();
+        var shown = file.ShownWithSomeVariant;
         return [.. tag.Poses.SelectMany(frame => file.Frames[frame].Cels).Where(cel => shown.Contains(cel.Layer.Index) && HasPixels(cel))
             .OrderBy(cel => cel.Layer.Index).Select(cel => cel.Layer.Part!).Distinct()];
     }
@@ -25,13 +25,15 @@ public sealed record AsepriteOver(IReadOnlyList<string> Parts, IReadOnlyList<Ase
         var parts = PartsOf(file, over);
         if (!PartsOf(file, under).Except(parts).Any()) return new AsepriteOver(parts, [], []);
         var name = Path.GetFileName(file.SourcePath);
+        var shown = file.ShownWithSomeVariant;
         var problems = new List<SpriteArtProblem>();
         var places = parts.ToDictionary(part => part, part => points.FirstOrDefault(point => point.Name == part)?.Places);
         foreach (var (tag, frame) in new[] { over, under }.SelectMany(tag => tag.Poses.Order().Select(frame => (tag, frame))))
         {
-            var drawn = file.Frames[frame].Cels.Where(Draws).Select(cel => cel.Layer.Part!).ToArray();
             foreach (var part in parts)
             {
+                // Whichever variants the others wear, as each is put on by itself.
+                var drawn = file.Frames[frame].Cels.Where(cel => HasPixels(cel) && (cel.Layer.Part == part ? cel.Layer.Shown : shown.Contains(cel.Layer.Index))).Select(cel => cel.Layer.Part!).ToArray();
                 if (drawn.SkipWhile(each => each != part).Reverse().SkipWhile(each => each != part).FirstOrDefault(each => each != part) is not { } between) continue;
                 Problem("part-split", part, tag, frame, $"part '{part}' has '{between}' between its layers in frame {frame + 1}, so no animation moves it alone; keep its layers together, or make them two parts");
             }

@@ -101,7 +101,7 @@ internal static class Portable2DAnimationsOver
             if (pair.Problem is { } problem) throw new Portable2DError(at, problem + hint);
             if (firsts.ContainsKey(pair)) return;
             var played = sprites.PlayedOf(over.Sprite).Select(each => Portable2DSprites.FramesOf(over.File, each)).ToArray();
-            Portable2DSprites.RequireFrames(at, over.Sprite, over.File, [.. played, Portable2DSprites.FramesOf(over.File, pair)], hint);
+            Portable2DSprites.RequireFrames(at, over.Sprite, over.File, [.. played, Portable2DSprites.FramesOf(over.File, pair)], "Give the animations fewer drawings." + hint);
             firsts[pair] = over.File.Frames + played.Sum(each => each.Count);
             sprites.Played.Add((over.Sprite, pair));
             analysis.DeclareFact(Portable2DPlugin.AnimationOverFactId, firsts[pair], at, [over.Symbol, under.Symbol]);
