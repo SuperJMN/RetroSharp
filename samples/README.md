@@ -103,6 +103,7 @@ Full playable games live under `games/`:
 - `games/push-box`: Sokoban puzzle game with 20 levels.
 - `games/falling-blocks`: Tetris-style falling blocks game.
 - `games/ship`: vertical shooter ported from a TI-84 Plus CE game.
+- `games/tanky`: platformer with a tank for the five consoles.
 
 See [`games/README.md`](../games/README.md) for game documentation and instructions for building game ROMs.
 
