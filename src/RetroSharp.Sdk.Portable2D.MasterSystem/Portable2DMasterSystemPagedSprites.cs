@@ -215,57 +215,19 @@ internal sealed class Portable2DMasterSystemPagedSprites
                 return true;
             }
 
-            if (flips.Length == 0)
-            {
-                var orientationIndex = OrientationIndexOf(info, draw.StaticTransform);
-                builder.LoadDe(checked((ushort)((orientationIndex * frameCount) + constant.Value + 1)));
-            }
-            else
-            {
-                emitFlipBranch(flips, draw.StaticTransform, flip => builder.LoadDe(checked((ushort)((OrientationIndexOf(info, flip) * frameCount) + constant.Value + 1))));
-            }
-        }
-        else if (draw.Frame.IsWord(context.Expressions.IsWordStorage))
-        {
-            emptyLabel = builder.CreateLabel("paged_sprite_empty");
-            doneLabel = builder.CreateLabel("paged_sprite_done");
-            Z80FamilySpritePieces.EmitWideFrameToHl(builder, context.Expressions.EmitWordExpressionToA, draw.Frame, frameCount, emptyLabel);
-            builder.PushHl();
-            emitFlipBranch(flips, draw.StaticTransform, flip => builder.LoadDe(checked((ushort)((OrientationIndexOf(info, flip) * frameCount) + 1))));
-            builder.PopHl();
-            builder.AddHlDe();
-            builder.Emit(0xEB); // EX DE,HL
+            emitFlipBranch(flips, draw.StaticTransform, flip => builder.LoadDe(checked((ushort)((OrientationIndexOf(info, flip) * frameCount) + constant.Value + 1))));
         }
         else
         {
-            context.Expressions.EmitByteExpressionToA(draw.Frame.LowByte);
-            if (frameCount <= byte.MaxValue)
-            {
-                emptyLabel = builder.CreateLabel("paged_sprite_empty");
-                doneLabel = builder.CreateLabel("paged_sprite_done");
-                builder.CompareImmediate(frameCount);
-                builder.JumpAbsolute(0xD2, emptyLabel); // JP NC, empty
-            }
-
-            if (flips.Length == 0)
-            {
-                var orientationIndex = OrientationIndexOf(info, draw.StaticTransform);
-                builder.LoadLFromA();
-                builder.LoadHImmediate(0);
-                builder.LoadDe(checked((ushort)((orientationIndex * frameCount) + 1)));
-                builder.AddHlDe();
-                builder.Emit(0xEB); // EX DE,HL
-            }
-            else
-            {
-                builder.StoreA(State.SelectScratch);
-                emitFlipBranch(flips, draw.StaticTransform, flip => builder.LoadDe(checked((ushort)((OrientationIndexOf(info, flip) * frameCount) + 1))));
-                builder.LoadA(State.SelectScratch);
-                builder.LoadLFromA();
-                builder.LoadHImmediate(0);
-                builder.AddHlDe();
-                builder.Emit(0xEB); // EX DE,HL
-            }
+            emptyLabel = builder.CreateLabel("paged_sprite_empty");
+            doneLabel = builder.CreateLabel("paged_sprite_done");
+            Z80FamilySpritePieces.EmitFrameToHl(
+                builder, context.Expressions.EmitWordExpressionToA, draw.Frame, draw.Frame.IsWord(context.Expressions.IsWordStorage), frameCount, emptyLabel);
+            if (flips.Length != 0) builder.PushHl();
+            emitFlipBranch(flips, draw.StaticTransform, flip => builder.LoadDe(checked((ushort)((OrientationIndexOf(info, flip) * frameCount) + 1))));
+            if (flips.Length != 0) builder.PopHl();
+            builder.AddHlDe();
+            builder.Emit(0xEB); // EX DE,HL
         }
 
         // DE = requested 1-based frameId (1..O*F). Choose runtime slot index in A.

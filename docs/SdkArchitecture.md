@@ -688,9 +688,9 @@ are layer 1 of ADR 0016, with the static setup's (`SdkStaticSetupPlan`).
   and as tall as the target's sprites (16 on the Game Boy, 8 on the NES and the
   Master System), only those that hold a pixel, with their offsets from the
   corner of the sprite's box and the target's sprite limit as a diagnostic.
-  `SpriteFrameCells` applies it and `SpriteFrameCuts` to each frame of a sheet for
-  the Game Boy and the NES; the draw plan checks the pieces' offsets
-  (`SpriteOrientations.PieceOffsetsAreSigned`).
+  `SpriteFrameCells` applies it and `SpriteFrameCuts` to each frame of a sheet,
+  and on the Master System to the mirrored copies it stores; the draw plan checks
+  the pieces' offsets (`SpriteOrientations.PieceOffsetsAreSigned`).
   `SpriteDrawPlan.DrawnOrientations` keeps the first draw that needs each
   orientation so an offset that first falls outside the signed range after
   a flip points to the draw that introduces that flip. A target keeps how a cell's pixels

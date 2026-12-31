@@ -102,7 +102,8 @@ internal sealed class Portable2DGameBoyPagedSprites(GameBoyLoweringContext conte
         var empty = builder.CreateLabel("paged_sprite_empty");
         var done = builder.CreateLabel("paged_sprite_done");
 
-        EmitFrameToHl(draw.Frame, compiled.FrameCount, empty);
+        Z80FamilySpritePieces.EmitFrameToHl(
+            builder, context.Expressions.EmitWordExpressionToA, draw.Frame, draw.Frame.IsWord(context.Expressions.IsWordStorage), compiled.FrameCount, empty);
         builder.Emit(0x44, 0x4D); // LD B,H; LD C,L
         builder.LoadAImmediate(checked((byte)assetIndex));
         builder.LoadHl(State.SlotAddress(assetIndex));
@@ -116,17 +117,9 @@ internal sealed class Portable2DGameBoyPagedSprites(GameBoyLoweringContext conte
             builder.LoadHImmediate(0);
         }
 
-        if (flips.Length == 0)
-        {
-            builder.LoadDe(frameTableLabel(sprite, draw.StaticTransform));
-        }
-        else
-        {
-            builder.PushHl();
-            emitFlipBranch(flips, draw.StaticTransform, flip => builder.LoadDe(frameTableLabel(sprite, flip)));
-            builder.PopHl();
-        }
-
+        if (flips.Length != 0) builder.PushHl();
+        emitFlipBranch(flips, draw.StaticTransform, flip => builder.LoadDe(frameTableLabel(sprite, flip)));
+        if (flips.Length != 0) builder.PopHl();
         builder.Emit(0x29); // ADD HL, HL
         builder.AddHlDe();
         if (!compiled.SharesPlaces)
@@ -185,27 +178,6 @@ internal sealed class Portable2DGameBoyPagedSprites(GameBoyLoweringContext conte
     // A chunk the ROM layout places in a switchable bank; the others sit in the fixed bank under their own labels.
     private bool IsBanked(string chunkLabel, out int bank, out ushort address) =>
         context.RomData.TryGetPlacement(chunkLabel, out bank, out address) && bank != 0;
-
-    // HL = the frame a draw asks for, or a jump to past from the sprite's frames on.
-    private void EmitFrameToHl(SdkWordExpression frame, int frames, string past)
-    {
-        var builder = Builder;
-        if (frame.IsWord(context.Expressions.IsWordStorage))
-        {
-            Z80FamilySpritePieces.EmitWideFrameToHl(builder, context.Expressions.EmitWordExpressionToA, frame, frames, past);
-            return;
-        }
-
-        context.Expressions.EmitByteExpressionToA(frame.LowByte);
-        if (frames <= byte.MaxValue)
-        {
-            builder.CompareImmediate(checked((byte)frames));
-            builder.JumpAbsolute(0xD2, past); // JP NC
-        }
-
-        builder.LoadLFromA();
-        builder.LoadHImmediate(0);
-    }
 
     // A slot (Portable2DGameBoyRam.PagedSpritesBlock) keeps its frames by buffer, so the frame it shows changes with the
     // buffer alone.

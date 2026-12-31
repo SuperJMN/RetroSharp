@@ -12,12 +12,12 @@ public static class Program
     public const int Found = 1;
     public const int Refused = 2;
 
-    private const string Usage = """
+    private static readonly string Usage = $"""
         retrosharp-art: inspect, check, compare and draw a character's Aseprite file. Answers are JSON.
 
           retrosharp-art info <file> [filters] [--only <section>,...]
               Canvas, box, tags, layers, frames, drawings, colors, points, and the file of each console.
-              Sections: files, tags, layers, frames, drawings, colors, points, variants.
+              Sections: {string.Join(", ", InfoCommand.Sections)}.
           retrosharp-art check <file>
               Problems a build stops at, and hints of what deserves a look, in every file of the character.
           retrosharp-art compare <file> <other> [filters]

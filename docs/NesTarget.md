@@ -903,11 +903,11 @@ the frame (see `samples/platformer-landing`).
 
 Each metasprite piece carries its placed CHR tile index and piece-level flip
 bits, which sprite draws XOR with any draw-level `flipX`/`flipY` into OAM
-attributes; un-deduplicated contiguous assets keep direct arithmetic indexing,
-while deduplicated runtime-frame assets read compact fixed-PRG lookup tables
-accounted under `nes_sprite_tile_tables` in the build report. Exceeding the 250
-available tiles in the 256-tile sprite pattern table from tile 6 produces a
-`ResourceLimitExceeded` compiler diagnostic naming the limit and assets.
+attributes. A runtime frame of a shared list reads what changes between frames
+from compact fixed-PRG lookup tables accounted under `nes_sprite_tile_tables` in
+the build report. Exceeding the 250 available tiles in the 256-tile sprite
+pattern table from tile 6 produces a `ResourceLimitExceeded` compiler diagnostic
+naming the limit and assets.
 
 In programs without a tileset scene (`SceneAsset`, `Scene.Load`, or
 `Scene.Strip`), sprite art is mirrored into the background pattern table
