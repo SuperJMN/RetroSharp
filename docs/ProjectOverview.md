@@ -91,14 +91,16 @@ RetroSharp builds cartridges for five machines.
   Game Boy, emits 32 KiB or Sega mapper cartridges, and also builds the Game
   Gear.
 - [Mega Drive](MegaDriveTarget.md) emits flat 68000 cartridges with sprites,
-  input, vertically scrolling strips and a fixed window for the HUD.
+  input, Tiled scenes that scroll on both axes, a fixed window for the HUD,
+  saves, FM or PSG music and PSG effects.
 
 The retired Z80 compiler path and its external fork recovery points remain
 documented in [LegacyZ80Compiler.md](history/LegacyZ80Compiler.md), but they are not part
 of the active solution or CLI.
 
-See [GameBoyTarget.md](GameBoyTarget.md), [NesTarget.md](NesTarget.md) and
-[MasterSystemTarget.md](MasterSystemTarget.md) for the current supported subsets.
+See [GameBoyTarget.md](GameBoyTarget.md), [NesTarget.md](NesTarget.md),
+[MasterSystemTarget.md](MasterSystemTarget.md) and
+[MegaDriveTarget.md](MegaDriveTarget.md) for the current supported subsets.
 
 ## Objectives
 

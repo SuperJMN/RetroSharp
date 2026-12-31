@@ -809,8 +809,8 @@ assigned different derived palette slots; NES hardware displays one slot for
 the whole quadrant. Arrange the source art or target variant around that
 constraint when those colors matter.
 
-Raw calls such as direct palette writes, `Tilemap.Set`, and other low-level
-helpers remain target-intrinsic compatibility paths, not portable API.
+`Palette.Set`, which writes a raw palette entry, and the hardware intrinsics are
+escape hatches, not portable API.
 
 In a scene with a tileset, `Tilemap.Set` and `Tilemap.Fill` take the number of a
 tile of the scene's tilesets (#2368). Each scene loads the tiles the program's

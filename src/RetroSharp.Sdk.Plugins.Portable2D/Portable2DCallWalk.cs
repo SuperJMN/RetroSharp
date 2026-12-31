@@ -53,11 +53,6 @@ internal sealed class Portable2DViewSymbols(SdkPluginProgramView view)
 
 internal static class Portable2DTypes
 {
-    /// <summary>Whether two type references are one type: the same symbol, or the same built-in or literal type, with the same arguments.</summary>
-    public static bool Same(SdkPluginTypeReference first, SdkPluginTypeReference second) =>
-        first.Symbol == second.Symbol && (first.Symbol is not null || first.Name == second.Name)
-        && first.Arguments.Count == second.Arguments.Count && first.Arguments.Zip(second.Arguments).All(pair => Same(pair.First, pair.Second));
-
     /// <summary>
     /// Whether a type conforms to one of the interfaces, as written or through the interfaces those compose; a type is
     /// not counted as conforming to itself. Each interface is read once, so a composition cycle, which the language

@@ -31,9 +31,6 @@ internal sealed record Portable2DStartRequests(IReadOnlySet<Portable2DSceneReque
 /// </summary>
 internal sealed class Portable2DScenes
 {
-    // The type of a scene, as of every resource: the language's, which no declaration of the program names.
-    private static readonly SdkPluginTypeReference SceneAsset = new("SceneAsset", null, []);
-
     // A world coordinate is an i16.
     private const int MaxPixels = short.MaxValue;
 
@@ -47,7 +44,7 @@ internal sealed class Portable2DScenes
     {
         this.analysis = analysis;
         Globals = analysis.View.Declarations.Where(declaration => declaration.Kind == SdkPluginSymbolKind.Global).ToArray();
-        Worlds = Globals.Where(IsScene).ToArray();
+        Worlds = Globals.Where(global => global.Type is { Symbol: null, Name: "SceneAsset", Arguments.Count: 0 }).ToArray();
     }
 
     /// <summary>The program's top-level resources.</summary>
@@ -59,8 +56,6 @@ internal sealed class Portable2DScenes
     /// the program declares none.
     /// </summary>
     public IReadOnlyList<SdkPluginSymbol> Worlds { get; }
-
-    private static bool IsScene(SdkPluginSymbol global) => global.Type is { } type && Portable2DTypes.Same(type, SceneAsset);
 
     /// <summary>The Tiled map a scene loads, read the first time it is asked.</summary>
     public Portable2DTiledMap Map(SdkPluginSymbol scene)

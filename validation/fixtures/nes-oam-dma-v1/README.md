@@ -2,7 +2,7 @@
 
 This fixture freezes a packed MMC3 NES scene with a static WorldPack commit and
 retained sprite publication. It exists to prove that OAM publication cost is
-independent of retained sprite count without depending on the editable runner.
+independent of retained sprite count.
 
 `one-sprite.retrosharp.json` and `sixty-sprites.retrosharp.json` differ only in
 how many visible retained hardware sprites they draw. Both use the versioned

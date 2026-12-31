@@ -54,7 +54,7 @@ target-specific VGM/VGZ variants behind one portable source:
   Circuit*, as its in-level BGM. Its per-frame chip envelopes intentionally
   make it a real banked-sequence acceptance case. `assets/sfx/clear.nes.vgz`
   provides the matching one-shot puzzle-clear fanfare.
-- For Master System and Game Gear, the compiler transcodes the NES
+- For Master System, Game Gear and Mega Drive, the compiler transcodes the NES
   traces of the theme, the step effect and the fanfare to the PSG, and reports
   what the PSG approximates as compile warnings.
 - `assets/sfx/move.gb.vgm` and `move.nes.vgm` provide one-shot feedback for
@@ -93,7 +93,7 @@ Exterior cells are explicitly `#`; playable geometry is unchanged.
 
 The normal build above reads those rows directly through generic project
 `immutableData`. The 28 declarative selectors in the same artifact produce
-560 immutable ROM bytes on either target. [`src/level-data.rcs`](src/level-data.rcs)
+560 immutable ROM bytes on every target. [`src/level-data.rcs`](src/level-data.rcs)
 is ordinary maintained game code that interprets them. No plugin, generated
 payload, generated source adapter, or separate freshness command is required.
 

@@ -80,7 +80,7 @@ internal sealed record Portable2DLayerDispatch(
             return [];
         var scene = Portable2DCalls.Argument(call, target.Parameters[1])?.Symbol;
         var layer = Portable2DCalls.Argument(call, target.Parameters[2])?.Constant as string;
-        var functions = Keys.FirstOrDefault(key => key.Scene == scene && key.Layer == layer && Portable2DTypes.Same(key.Type, type))?.Functions ?? [];
+        var functions = Keys.FirstOrDefault(key => key.Scene == scene && key.Layer == layer && ReferenceEquals(key.Type, type))?.Functions ?? [];
         return functions.Select(function => new Portable2DDispatched(function, new Dictionary<SdkPluginSymbol, SdkPluginArgument>()));
     }
 }

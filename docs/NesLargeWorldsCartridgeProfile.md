@@ -6,6 +6,12 @@ and the production fixed-bank reader implemented by LW-3.3 on 2026-07-12. The
 later executable-banking extension is owned separately by
 [`NesCodeBankingV1.md`](NesCodeBankingV1.md).**
 
+Three statements below have changed since. The HUD's scroll split uses the MMC3
+scanline IRQ ([`NesTarget.md`](NesTarget.md), "HUD"). A program whose CHR does
+not fit mapper 0 moves to MMC3. Routines that neither an interrupt nor the boot
+runs may live in the pinned R7 bank
+([`NesCodeBankingV1.md`](NesCodeBankingV1.md)).
+
 This ADR selects the cartridge architecture for the NES Large Scenes
 linker/runtime. LW-3.1 implements its target-private forced linker and fixed
 runtime foundation; LW-3.2 implements mapper-0-first selection plus physical

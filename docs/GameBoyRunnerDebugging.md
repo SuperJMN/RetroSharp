@@ -133,7 +133,7 @@ Prefer the smallest layer that explains the failure:
   was removed and is no longer part of the repository.
 - Tiled import: `src/RetroSharp.Sdk.Portable2D.GameBoy/GameBoyTiledMapImporter.cs`.
 - Game Boy ROM lowering/runtime: `src/RetroSharp.GameBoy/GameBoyRomCompiler.cs` and nearby target code.
-- CLI/sample tooling: `src/RetroSharp.Cli/Program.cs`.
+- CLI/sample tooling: `src/RetroSharp.Cli/CliRunner.cs`.
 - Tests: `src/RetroSharp.GameBoy.Tests/GameBoyRomCompilerTests.cs` and `src/RetroSharp.Cli.Tests/CrossTargetCliAcceptanceTests.cs`.
 - Architecture docs: `docs/GameBoyTarget.md`, `docs/Portable2DSdk.md`, and `docs/ArchitectureOverview.md`.
 

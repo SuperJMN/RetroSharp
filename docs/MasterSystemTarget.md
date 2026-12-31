@@ -375,9 +375,6 @@ arbitrary tones, so every program starts silent.
 boot. `Video.WaitVBlank()` clears the frame-pending flag and waits for the next
 frame interrupt with `EI; HALT`, so an interrupt that arrives just before the
 `HALT` is not lost; a frame whose work overruns still waits for the next one.
-Operations beyond the video lifecycle, the frame wait, static drawing, sprites,
-animation clips, actors, portable input, the camera, and audio still fail with a
-capability diagnostic.
 
 The `vblank_scroll_set(x, y)` hardware intrinsic (exposed to Portable2D games
 as `Tilemap.SetScroll(x, y)`), as on Game Boy, shows the background from pixel
@@ -814,9 +811,7 @@ The upload copies the tiles, the name table rows that hold drawn cells (boot
 already cleared the rest), and the 32 CRAM entries with one shared VDP copy
 routine. A `Scene.Load` scene's background patterns follow the built-in tiles
 in the same copy (see Scene.Load Scenes), after the glyphs of a setup
-`Text.Print`, which take tiles 6 on in a program with such scenes. Assets other than sprites, music and
-sound effects, and `Tilemap.Fill` with runtime arguments still fail
-with a capability diagnostic. The `static-drawing`
+`Text.Print`, which take tiles 6 on in a program with such scenes. The `static-drawing`
 sample builds for the target; its functional scenario `static-drawing.sms.json`
 compares the visible name table with the authored scene and checks that no VRAM
 write happens with the display on.
@@ -1085,8 +1080,7 @@ frame. Over a scene taller than the playfield a follow frame publishes a
 variable camera Y, so the camera streams rows and the followed scene must start
 at row 0, as every vertical camera needs; over scenes no taller it streams none
 (#3654).
-`managed-world` builds for the target (tracked as
-`bin/managed-world.sms`); its emulator test walks the hero right and down and
+`managed-world` builds for the target; its emulator test walks the hero right and down and
 checks every frame that the camera moves at most two pixels per axis inside the
 room, the screen shows the room, no VRAM write lands on a visible line, and the
 hero stays on screen. `deadzone-follow`, whose dead zone is written in its own
@@ -1879,11 +1873,9 @@ close to the frame interrupt; no frame is dropped, but the margin is thin. The g
 outside NES's 240 lines it takes the Game Boy one, so on the 256-pixel-wide
 screen Pilot follows from the left part of it.
 
-`games/push-box` builds for the target from the same source (tracked as
-`bin/push-box.sms`); its board origin and camera follow from `Viewport` and the
+`games/push-box` builds for the target from the same source; its board origin and camera follow from `Viewport` and the
 board size, so the 12x10 board sits centered at tile 4,2 with a fixed camera,
-and only its stage-art cell offsets and the empty NES backdrop setup keep
-`[target("sms")]` functions. It draws `hero.aseprite` and `stage.aseprite`, which have no
+and only the empty NES backdrop setup keeps a `[target("sms")]` function. It draws `hero.aseprite` and `stage.aseprite`, which have no
 `.sms` variant (ADR 0010). The board's runtime `Tilemap.Set` writes name the
 stage art's tiles from 6, which show as background in the sprite palette
 (ADR 0012), and its theme, step effect and clear fanfare play from their NES

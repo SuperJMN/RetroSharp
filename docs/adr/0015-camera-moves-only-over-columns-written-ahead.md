@@ -1,6 +1,6 @@
 # ADR 0015: The camera moves only over columns written ahead of it
 
-- Status: Proposed
+- Status: Accepted; implemented, except NES rows across the window (step 10)
 - Date: 2026-10-13
 
 ## Context
