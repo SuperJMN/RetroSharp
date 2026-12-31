@@ -82,8 +82,8 @@ internal sealed class Portable2DSprites(SdkPluginProgramAnalysis analysis, Porta
             if (Portable2DCalls.Argument(call, 0).Symbol is null && Portable2DCalls.Argument(call, 3) is { Constant: { } constant } frame
                 && Convert.ToInt64(constant, System.Globalization.CultureInfo.InvariantCulture) is >= ByteFrames and var number)
             {
-                analysis.Report(frame.Span, $"Sprite.{call.Target!.Name}: frame {number} needs a sprite of more than {ByteFrames} frames, which is declared at top level: "
-                    + "move SpriteAsset Name = Sprite.Asset(...); out of the function.");
+                analysis.Report(frame.Span, $"Sprite.{call.Target!.Name}: no sprite declared at top level has a frame {number}: they have {ByteFrames} at most. "
+                    + "Declare a larger one there, as SpriteAsset Name = Sprite.Asset(...);, since one declared in a function does not count.");
             }
         }
     }

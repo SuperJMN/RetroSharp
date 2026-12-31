@@ -305,18 +305,21 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
             DiagnosticAssert.ThrowsAt(() => Target.Compile(Source, directory), DiagnosticCodes.PluginSourceError, "\"shield/b\"").Message);
     }
 
-    // What a sprite declared in Main has does not reach the width of a frame.
-    [Fact]
-    public void A_frame_past_255_of_a_sprite_declared_in_a_function_asks_for_it_at_top_level() =>
+    // What a sprite declared in Main has does not reach the width of a frame, and one chosen as the game runs is none of those the program declares.
+    [Theory]
+    [InlineData("", "SpriteAsset Hero = Sprite.Asset(\"hero.aseprite\");", "Hero", 300)]
+    [InlineData("SpriteAsset Hero = Sprite.Asset(\"hero.aseprite\"); SpriteAsset Foe = Sprite.Asset(\"hero.aseprite\");", "u8 n = 0;", "n > 4 ? Hero : Foe", 2)]
+    public void A_frame_past_255_that_no_sprite_declared_at_top_level_has_asks_for_one_there(string declared, string local, string sprite, int frames) =>
         Assert.Equal(
-            "Sprite.Draw: frame 299 needs a sprite of more than 256 frames, which is declared at top level: move SpriteAsset Name = Sprite.Asset(...); out of the function.",
+            "Sprite.Draw: no sprite declared at top level has a frame 299: they have 256 at most. Declare a larger one there, as SpriteAsset Name = Sprite.Asset(...);, since one declared in a function does not count.",
             DiagnosticAssert.ThrowsAt(
                 () => Target.Compile(
-                    """
+                    $$"""
                     import RetroSharp.Portable2D;
-                    void Main() { SpriteAsset Hero = Sprite.Asset("hero.aseprite"); Video.Init(); while (true) { Sprite.Draw(Hero, 40, 40, 299); Video.WaitVBlank(); } }
+                    {{declared}}
+                    void Main() { {{local}} Video.Init(); while (true) { Sprite.Draw({{sprite}}, 40, 40, 299); Video.WaitVBlank(); } }
                     """,
-                    DirectoryWith("hero.aseprite", Enumerable.Range(0, 300).Aggregate(new TestAseprite(8, 8).Layer("only"), (file, _) => file.Frame(100, TestAseprite.Cel.Of(0, 0, 0, "1"))).Encode())),
+                    DirectoryWith("hero.aseprite", Enumerable.Range(0, frames).Aggregate(new TestAseprite(8, 8).Layer("only"), (file, _) => file.Frame(100, TestAseprite.Cel.Of(0, 0, 0, "1"))).Encode())),
                 DiagnosticCodes.PluginSourceError, "299").Message);
 
     // A walk of 130 drawings of the body, and a blink of 130 of the head.
