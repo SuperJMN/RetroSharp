@@ -77,6 +77,6 @@ dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target 
 Until #1440 this sample used the V1 actor framework (`Actors.Pool`,
 `Enemies.Def`, `TouchTiles`, `LandOnTiles`). The pool's `Draw` now rotates
 which band of sprites shows which slot, so the two enemies swap places in the
-sprite table on every frame. See `../../docs/Portable2DSdk.md`, "Game-owned
+sprite table on every frame. See `../../docs/Portable2DActors.md`, "Game-owned
 actors (`ActorSlots`)", for the pool and its Tiled spawns, and ADR 0014 for the
 removal of V1.

@@ -58,6 +58,6 @@ steps to settle the camera and fill the list, then 30 steps. The scene
 queries clip to the authored world at both borders, including when
 the camera shows another copy of the map. Only the camera query
 (`wrapped`) follows horizontal repetition past the left and right edges.
-[Portable2D](../../docs/Portable2DSdk.md#changing-tiles) disallows
+[Portable2D](../../docs/Portable2DScenes.md#changing-tiles) disallows
 `Scene.SetTile` with vertical repetition, so neither the native nor the
 candidate changed-cell run can exercise vertical wrap.

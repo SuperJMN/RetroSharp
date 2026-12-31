@@ -69,7 +69,7 @@ For automatic scrolling, implement `ICameraTarget` with pure `i16 X()` and
 `Camera.Follow(target)` in the `Start` of the game `Game.Run` runs, which follows
 it each frame. The SDK follows both axes, reads Tiled bounds, and supplies `Camera.ScreenX/Y` projection. Manual
 `Camera.SetPosition` pauses following; `Camera.ResumeFollow()` resumes it.
-The [public SDK reference](../../docs/Portable2DSdk.md) documents registration
+The [public SDK reference](../../docs/Portable2DCamera.md) documents registration
 and lifecycle restrictions.
 
 See [SDK architecture](../../docs/SdkArchitecture.md) for the broader ownership

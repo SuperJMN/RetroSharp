@@ -15,7 +15,14 @@ internal static partial class GuideCommand
     [
         ("start", "GettingStarted.md", "install, create a game, build it, the work cycle"),
         ("language", "LanguageReference.md", "the language, and what differs from C#"),
-        ("sdk", "Portable2DSdk.md", "the Portable2D SDK: every game-facing call"),
+        ("sdk", "Portable2DSdk.md", "the Portable2D SDK: every call by area, and the rules they share"),
+        ("scenes", "Portable2DScenes.md", "SDK: scenes, tiles, collision, collectibles"),
+        ("camera", "Portable2DCamera.md", "SDK: camera, palettes, background color"),
+        ("sprites", "Portable2DSprites.md", "SDK: sprites, animation, sprite and screen effects"),
+        ("actors", "Portable2DActors.md", "SDK: enemies, shots, spawns and triggers from Tiled"),
+        ("text", "Portable2DText.md", "SDK: text, numbers, HUD, pause pages, dialogue boxes"),
+        ("input", "Portable2DInput.md", "SDK: input, audio, random numbers, saved progress"),
+        ("limits", "Portable2DLimits.md", "SDK: what each console supports, and its limits"),
         ("examples", "GuideExamples.md", "complete programs without art, to copy and build"),
         ("debug", "RuntimeDebugging.md", "play and inspect a ROM with retrodebug"),
     ];

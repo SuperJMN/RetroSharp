@@ -536,7 +536,7 @@ AnimationClip Animation.Clip(Resource sprite, Text tag)
 The declaration holds the sprite's handle and the tag's name
 (`SdkPluginAnimationClipResourceDeclaration`). `SpriteArt.Read` finds the tag in the
 file the target loads and makes its `SpriteAnimationClip`: the frames in the order
-the tag plays them, each for its ticks. `docs/Portable2DSdk.md`, "Sprites from
+the tag plays them, each for its ticks. `docs/Portable2DSprites.md`, "Sprites from
 Aseprite files", says how its milliseconds become ticks. The order of the two declarations does not matter.
 
 The consumer contract is also typed honestly:

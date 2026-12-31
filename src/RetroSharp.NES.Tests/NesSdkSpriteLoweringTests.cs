@@ -523,7 +523,7 @@ public sealed class NesSdkSpriteLoweringTests : SdkSpriteLoweringTests
         Assert.Contains("NES sprite asset 'wide.nes.png' frame 0 needs 65 hardware sprites, but the hardware limit is 64.", exception.Message);
     }
 
-    // On NES, OAM keeps hardware sprites in call-site order (docs/Portable2DSdk.md, docs/NesTarget.md): inside a
+    // On NES, OAM keeps hardware sprites in call-site order (docs/Portable2DSprites.md, docs/NesTarget.md): inside a
     // counted loop, a smaller draw written before a larger one stays earlier in OAM so it appears in front (#4563).
     [Fact]
     public void Counted_loop_draws_of_different_sizes_keep_call_site_order_in_nes_oam()

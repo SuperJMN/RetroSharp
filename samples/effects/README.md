@@ -15,8 +15,8 @@ dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target 
 A game run by `Game.Run` over a blue backdrop (`backdrop.tmj`, an empty map
 with a `backgroundcolor`) shows the screen effects of `Screen.Play` and the
 sprite effects of `Sprite.Draw`; see
-[Screen effects](../../docs/Portable2DSdk.md#screen-effects) and
-[Sprite effects](../../docs/Portable2DSdk.md#sprite-effects).
+[Screen effects](../../docs/Portable2DSprites.md#screen-effects) and
+[Sprite effects](../../docs/Portable2DSprites.md#sprite-effects).
 
 Screen: `Start` plays `Effect.FadeIn` for 60 frames, so the game begins black
 and its colors come back by levels. Button `A` plays `Effect.Flash` (white for

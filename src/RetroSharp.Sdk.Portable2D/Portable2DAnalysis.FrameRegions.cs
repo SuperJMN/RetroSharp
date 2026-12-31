@@ -139,7 +139,7 @@ public sealed class Sdk2DFrameRegionSummary
         }
 
         // Uncounted loop repetition (LoopRepeatRegion) reuses the hardware sprite reservations of any draw site
-        // that runs again across passes (Portable2DSdk.md), while distinct draw sites reached on a non-waiting
+        // that runs again across passes (Portable2DSprites.md), while distinct draw sites reached on a non-waiting
         // pass and on the following pass of the same loop both show in the same displayed frame and add.
         var result = expr switch
         {
