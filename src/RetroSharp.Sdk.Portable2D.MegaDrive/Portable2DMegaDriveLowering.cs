@@ -22,6 +22,10 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         public int TableBytes { get; init; }
         public IEnumerable<int> FramePieces => Parts?.Select(frame => frame.Count) ?? Enumerable.Repeat(Pieces.Count, Frames);
 
+        // Numbered from any one, as each asset is one run of tiles.
+        public IEnumerable<int> TilesOf(int frame) =>
+            Parts?[frame].SelectMany(piece => Enumerable.Range(piece.Tile, piece.Columns * piece.Rows)) ?? Enumerable.Range(frame * Tiles, Tiles);
+
         public IReadOnlyList<SdkSpriteBudgetFrame> Budget(SpriteTransform flip) => Portable2DMegaDriveLowering.Budget(Parts ?? [Pieces], flip);
     }
 
@@ -151,6 +155,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
             Portable2DAnalysis.SpritesOnALine(draw => SdkSpriteBudget.Draw(budget, draw, SpriteDrawPlan.Flips(draw).Select(flip => Budget(pieces(draw.SpriteId), flip))),
                 options, plans.Program.FrameRegions)));
         forms.Clear();
+        variants.Clear();
         forms.AddRange(chosen.Values);
         var window = kept.Cells.Count == 0 ? null : PackWindow(palette.AssignmentFor("$window"), tiles);
         if (Board) PackBoard(palette.AssignmentFor("$board"), tiles);
@@ -163,6 +168,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
             var pattern = chosen.GetValueOrDefault(sheet.Symbol) is { Form: SpriteForm.Parts } form
                 ? PackParts(sheet, form.Chosen, assignment, tiles, orientations) : Pack(sheet, assignment, tiles, orientations);
             patterns.Add(sheet.Symbol, pattern);
+            variants.Add(BuildReportSpriteVariants.Of(sheet, pattern.TilesOf));
             if (useArt) AddCells(pattern.First, pattern.Block);
         }
         if (useArt) SdkStaticSetupPlan.RequireSpriteBackgroundTilesFit(Target.Name, BuiltinTilePatterns.Count,

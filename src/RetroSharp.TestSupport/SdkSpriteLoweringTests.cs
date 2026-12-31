@@ -1443,6 +1443,42 @@ public abstract class SdkSpriteLoweringTests
         AnimationsOverScenario.AssertShown((x, y) => shown.TryGetValue((x, y), out var color) ? color : null);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_variant_put_on_a_character_is_all_it_shows_of_its_part_in_every_frame(bool ownFile)
+    {
+        var directory = Directory.CreateTempSubdirectory("retrosharp-variants").FullName;
+        SpriteVariantsScenario.WriteArt(directory, ownFile ? Target.Id : null);
+        var run = Target.Run(Target.Build(SpriteVariantsScenario.Source, directory));
+        var frames = 10;
+        run.RunFrames(frames);
+
+        SpriteVariantsScenario.AssertPlays(() =>
+        {
+            run.RunFrames(++frames);
+            var shown = Picture(run);
+            return (x, y) => shown.TryGetValue((x, y), out var color) ? color : null;
+        });
+
+        Assert.Equal(0, run.Resets);
+        run.AssertVideoSafe();
+    }
+
+    // Without a variant the report says nothing of them.
+    [Fact]
+    public void The_report_gives_the_frames_and_the_tiles_that_each_variant_the_program_uses_adds()
+    {
+        var directory = Directory.CreateTempSubdirectory("retrosharp-variants").FullName;
+        SpriteVariantsScenario.WriteKnight(directory);
+
+        // Game Boy stores the two cells of the frame together, so the head comes again with the sword.
+        SpriteVariantsScenario.AssertReported(Target.Build(SpriteVariantsScenario.ReportSource, directory).ReportSections, tiles: Target.Id == "gb" ? 2 : 1);
+        Assert.DoesNotContain(
+            Target.Build("import RetroSharp.Portable2D; SpriteAsset Knight = Sprite.Asset(\"knight.aseprite\"); void Main() { Video.Init(); Sprite.Draw(Knight, 40, 40, 1); }", directory).ReportSections,
+            section => section.Name == "spriteVariants");
+    }
+
     protected static string[] Lowered(string[] rows) => [new string('0', rows[0].Length), .. rows[..^1]];
 
     // A 16x16 drawing over 15 rows, for a number below 512, none of whose 8x8 tiles is one of another number's, nor of its own other cells.

@@ -110,4 +110,10 @@ public static class Portable2DIds
 
     // A clip the program plays over another, both the fact's symbols, by the number of the first frame the two make.
     public const string AnimationOverFactId = "RetroSharp.Portable2D.AnimationOver";
+
+    // A frame of a sprite, the fact's symbol, with variants its file does not show, by the number of the frame that is the
+    // same but for them. They follow every other frame of the sprite, numbered in the order of the facts. Each SpriteWorn
+    // after one is a variant it wears, by its place among the file's (AsepriteFile.Variants).
+    public const string SpriteLookFactId = "RetroSharp.Portable2D.SpriteLook";
+    public const string SpriteWornFactId = "RetroSharp.Portable2D.SpriteWorn";
 }

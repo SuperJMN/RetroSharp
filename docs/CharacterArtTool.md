@@ -81,7 +81,11 @@ the layers chosen, break a rule that `check` lists. The sections of `--only` are
   they are placed.
 - `points`: the place of each point in each frame, which has none where the file
   does not give one ([Points of the
-  art](Portable2DSprites.md#points-of-the-art)). Their layers are no drawings.
+  art](Portable2DSprites.md#points-of-the-art)), and the `variant` it is of, if
+  any. Their layers are no drawings.
+- `variants`: the variants a game may put on the character, each with its part
+  and whether it is the `initial` one ([Variants of a
+  part](Portable2DSprites.md#variants-of-a-part)).
 - `colors`: the colors of what the filters choose, with their pixels.
 
 ## Checking
@@ -93,7 +97,8 @@ retrosharp-art check hero.aseprite
 `problems` are rules of the SDK that the art breaks, in any file of the
 character. Each has its `rule`, `file`, `tag`, `frame`, `layer`, `values` and a
 `message` that says what to do. A build stops at the first one of the art it
-uses: a point that a frame or a file lacks stops only a game that reads it.
+uses: a point that a frame or a file lacks stops only a game that reads it. The
+points of a hidden variant are checked too.
 
 `hints` never fail. They point at what deserves a look, since a sword swing also
 jumps:
@@ -107,6 +112,8 @@ jumps:
 | `layer-repeated` | Several layers have one path, so nothing here tells them apart, and `--layer` refuses it |
 | `part-split`, `part-cut`, `tag-parts-differ` | A game that plays this animation over another stops there: a part has another between its layers, the canvas would cut a part, or the files of the character draw other parts in the tag. The message names the animations. They are hints because most games combine few of them |
 | `part-unplaced` | An animation moves a part that has no point with its name, and another could play over it, leaving the part still |
+| `variant-only-in-other`, `variant-part-repeated`, `variant-repeated`, `variant-hidden`, `variant-initial`, `variant-initial-differs` | A game that puts this variant on stops there: a file of the character lacks one of its part, two parts or two groups have one name, its part is hidden, or shows none or several of its groups, or the files start with different ones. A drawing of a hidden variant that no build can show is a hint too, with the rule it breaks |
+| `variant-missing` | A variant has no drawing in some frames where another of its part has one. One that never draws, such as `sword/none`, is no hint |
 | `no-box` | No slice named `box`: the whole canvas is the box |
 
 ## Comparing
@@ -138,7 +145,7 @@ retrosharp-art draw hero.aseprite --tag walk --from-tick 20 --ticks 120 --out la
 | `--scale <n>` | Pixels for each pixel of the art, 1 to 32. 4 without it |
 | `--background <color>` | `#rrggbb`, `checker` (the default) or `none` |
 | `--box` | Outlines the box |
-| `--points` | Fills the pixel of each point, in the color that `points` of the answer gives beside its name |
+| `--points` | Fills the pixel of each point, those of the hidden variants left out, in the color that `points` of the answer gives beside its name |
 | `--from-tick <n>`, `--ticks <n>` | Plays the tag from a tick, for as many as asked, up to 36000 each, ten minutes. A sheet then shows a cell for each change of frame |
 
 **An agent that places points from a script** checks them with three commands:

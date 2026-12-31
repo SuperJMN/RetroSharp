@@ -147,7 +147,7 @@ public sealed record SpriteAnimationClip
             if (sheet.Frames.Count > NoFrame)
             {
                 throw Diagnostics.Error(position.Span, DiagnosticCodes.SdkArgumentOutOfRange,
-                    $"{position} is computed at run time, and '{Path.GetFileName(sheet.SourcePath)}' has {sheet.Frames.Count} frames, any of Animation.Over included: with more than {NoFrame}, no number is left for a position the tag does not have. Move some frames to another sprite, or use a constant.");
+                    $"{position} is computed at run time, and '{Path.GetFileName(sheet.SourcePath)}' has {sheet.Frames.Count} frames, any of Animation.Over and Sprite.Variant included: with more than {NoFrame}, no number is left for a position the tag does not have. Move some frames to another sprite, or use a constant.");
             }
         }
         else if (index < 0 || index >= tag.Poses.Count)

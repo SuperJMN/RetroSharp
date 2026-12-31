@@ -34,16 +34,24 @@ internal static class CheckCommand
         }
 
         problems.AddRange(SpriteArt.Disagreements(files));
-        problems.AddRange(SpriteArt.Points(files).SelectMany(point => point.Problems));
+        var worn = Worn(files);
+        problems.AddRange(worn.SelectMany(SpriteArt.Points).SelectMany(point => point.Problems).DistinctBy(problem => problem.Message));
         Json.Write(output, new
         {
             Ok = problems.Count == 0,
             Files = paths.Select(Path.GetFileName),
             Problems = problems.Select(Json.Of),
-            Hints = files.SelectMany(Hints).Concat(problems.Count == 0 ? Over(files) : []).Select(Json.Of),
+            Hints = SpriteArt.Variants(files).SelectMany(variant => variant.Problems).DistinctBy(problem => problem.Message).ExceptBy(problems.Select(problem => problem.Message), problem => problem.Message)
+                .Concat(files.SelectMany(Hints))
+                .Concat(problems.Count == 0 ? worn.SelectMany(Over).DistinctBy(hint => (hint.Rule, hint.SourcePath, hint.Tag, hint.Layer)) : []).Select(Json.Of),
         });
         return problems.Count == 0 ? Program.Done : Program.Found;
     }
+
+    // The files as they are, and with each variant that they hide.
+    private static IReadOnlyList<IReadOnlyList<AsepriteFile>> Worn(IReadOnlyList<AsepriteFile> files) =>
+        [files, .. files.SelectMany(file => file.Variants).Where(variant => !variant.Visible).Select(variant => variant.Path).Distinct()
+            .Select(variant => (IReadOnlyList<AsepriteFile>)[.. files.Select(file => file.Wearing(variant))])];
 
     // What a game finds if it plays one of these animations over another, which most do with a few pairs only. The files
     // have no problem of their own, so they have the same tags and every point is in all its frames.
@@ -51,14 +59,13 @@ internal static class CheckCommand
     {
         var pairs = SpriteArt.Overs(files).ToArray();
         return pairs.SelectMany(pair => pair.Problems)
-            .Concat(pairs.SelectMany(pair => pair.Files.Where(file => file.Over.Frames.Count > 0).SelectMany(file => file.Over.Parts.SelectMany(part => Unplaced(file.File, part, pair.Over, pair.Under)))))
-            .DistinctBy(hint => (hint.Rule, hint.SourcePath, hint.Tag, hint.Layer));
+            .Concat(pairs.SelectMany(pair => pair.Files.Where(file => file.Over.Frames.Count > 0).SelectMany(file => file.Over.Parts.SelectMany(part => Unplaced(file.File, part, pair.Over, pair.Under)))));
 
         static IEnumerable<SpriteArtProblem> Unplaced(AsepriteFile file, string part, string over, string under)
         {
             var places = file.Tags.Single(tag => tag.Animation.Name == under).Animation.Poses.SelectMany(frame => file.Frames[frame].Cels)
                 .Where(cel => cel.Layer.Shown && cel.Layer.Part == part).Select(cel => (cel.Layer, cel.X, cel.Y)).Distinct();
-            if (file.Points.Any(point => point.Name == part) || !places.CountBy(cel => cel.Layer).Any(layer => layer.Value > 1)) yield break;
+            if (file.ShownPoints.Any(point => point.Name == part) || !places.CountBy(cel => cel.Layer).Any(layer => layer.Value > 1)) yield break;
             yield return new SpriteArtProblem(
                 "part-unplaced", file.SourcePath,
                 $"'{Path.GetFileName(file.SourcePath)}': '{under}' moves part '{part}', which stays still when '{over}' plays over it; to keep it in place, mark it in each frame with a pixel in layer 'points/{part}'.") { Tag = over, Layer = part };
@@ -68,7 +75,8 @@ internal static class CheckCommand
     private static IEnumerable<SpriteArtProblem> Hints(AsepriteFile file)
     {
         var drawings = new Drawings(file).Frames;
-        var layers = file.Layers.Where(layer => layer is { Shown: true, Kind: AsepriteLayerKind.Image }).ToArray();
+        var (variants, shown) = (file.Variants, file.ShownWithSomeVariant);
+        var layers = file.Layers.Where(layer => layer.Kind == AsepriteLayerKind.Image && shown.Contains(layer.Index)).ToArray();
         var name = Path.GetFileName(file.SourcePath);
         SpriteArtProblem Hint(string rule, string what, params (string Name, object Value)[] values) => new(rule, file.SourcePath, $"'{name}': {what}.", values);
 
@@ -82,8 +90,21 @@ internal static class CheckCommand
             yield return Hint("layer-repeated", $"{repeated.Count()} layers are '{repeated.Key}', which nothing here tells apart; give each a name of its own", ("count", repeated.Count())) with { Layer = repeated.Key };
         }
 
+        // One that never draws is a choice: a part the character does without.
+        foreach (var variant in variants.Where(variant => Drawn(variant).Count > 0))
+        {
+            var empty = variants.Where(other => other.Part == variant.Part).SelectMany(Drawn).Except(Drawn(variant)).Order().ToArray();
+            if (empty.Length > 0)
+            {
+                yield return Hint("variant-missing", $"variant '{variant.Path}' has no drawing in {empty.Length} of {drawings.Count} frames, where another of '{variant.Part}' has one", ("frames", empty)) with { Layer = variant.Path };
+            }
+        }
+
         foreach (var hint in layers.SelectMany(Outside)) yield return hint;
         foreach (var hint in file.Tags.SelectMany(tag => layers.SelectMany(layer => InTag(tag.Animation, layer)))) yield return hint;
+
+        HashSet<int> Drawn(AsepriteLayer variant) =>
+            [.. Enumerable.Range(0, drawings.Count).Where(frame => drawings[frame].Any(cel => layers.Contains(cel.Cel.Layer) && cel.Cel.Layer.IsInside(variant))).Select(frame => frame + 1)];
 
         Drawings.Placed? At(int frame, AsepriteLayer layer) => drawings[frame].FirstOrDefault(cel => cel.Cel.Layer == layer);
 

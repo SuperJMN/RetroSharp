@@ -16,7 +16,7 @@ using RetroSharp.Sdk.Portable2D;
 /// </summary>
 internal sealed class Portable2DNesSpritePatterns : INesObjectPatterns
 {
-    private sealed record MaterializedAsset(string Symbol, NesCompiledSpriteAsset Asset);
+    private sealed record MaterializedAsset(string Symbol, SpriteSheet Sheet, NesCompiledSpriteAsset Asset);
 
     private readonly NesObjectPatternSetup setup;
     private readonly List<MaterializedAsset> entriesInLoadOrder = [];
@@ -179,7 +179,8 @@ internal sealed class Portable2DNesSpritePatterns : INesObjectPatterns
                     perScene,
                     entry.Asset.FrameTileSlices(),
                     info?.MaxConcurrentInstances ?? 1,
-                    info?.MultiInstanceDraws);
+                    info?.MultiInstanceDraws,
+                    entry.Sheet);
             })
             .ToArray();
         tilePlan = SpriteTilePlan.Create(
@@ -447,7 +448,7 @@ internal sealed class Portable2DNesSpritePatterns : INesObjectPatterns
             assets,
             assetsByDisplayName,
             ambiguousAssetNames);
-        entriesInLoadOrder.Add(new MaterializedAsset(symbol, asset));
+        entriesInLoadOrder.Add(new MaterializedAsset(symbol, sheet, asset));
     }
 }
 

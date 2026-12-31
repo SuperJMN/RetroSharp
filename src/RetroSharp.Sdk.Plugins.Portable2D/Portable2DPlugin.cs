@@ -87,6 +87,8 @@ public static partial class Portable2DPlugin
 
     // A clip the program plays over another, both the fact's symbols, by the number of the first frame the two make.
     public const string AnimationOverFactId = "RetroSharp.Portable2D.AnimationOver";
+    public const string SpriteLookFactId = "RetroSharp.Portable2D.SpriteLook";
+    public const string SpriteWornFactId = "RetroSharp.Portable2D.SpriteWorn";
 
     public const string SfxStopOperationId = "RetroSharp.Portable2D.SfxStop";
     public const string SfxPlayOperationId = "RetroSharp.Portable2D.SfxPlay";
@@ -260,14 +262,18 @@ public static partial class Portable2DPlugin
                     i16 y;
                 }
 
-                // A frame of a sprite: what Animation.Frame, Animation.Over and Animation.Pose return and a draw shows. A game
-                // keeps it, passes it, compares it with == and chooses between two. A number names a frame of the file,
-                // counted from 0, as in frame = hurt ? 2 : Animation.Frame(Walk, tick), but a frame is no number: only a cast,
-                // such as (u8)frame, gives one, and what it gives for a frame of Animation.Over is the build's own.
+                // A frame of a sprite: what Animation.Frame, Animation.Over, Animation.Pose and Sprite.Variant return and a
+                // draw shows. A game keeps it, passes it, compares it with == and chooses between two. A number names a frame
+                // of the file, counted from 0, as in frame = hurt ? 2 : Animation.Frame(Walk, tick), but a frame is no number:
+                // only a cast, such as (u8)frame, gives one, and what it gives for a frame of Animation.Over or Sprite.Variant
+                // is the build's own.
                 [opaque] enum SpriteFrame { }
 
                 // The frame of two animations played together, from the document that the game analyzer adds.
                 [extension] SpriteFrame __rs_animation_Over(AnimationClip over, i16 overTick, AnimationClip under, i16 tick) { return 0; }
+
+                // The frame with a variant of a part, from the document that the game analyzer adds.
+                [extension] SpriteFrame __rs_sprite_Variant(SpriteAsset sprite, string name, SpriteFrame frame) { return frame; }
 
                 // Reads the points the game asks for from the tables of the document that the game analyzer adds.
                 [extension] void __rs_sprite_Point(ref SpritePoint point, SpriteAsset sprite, string name, SpriteFrame frame, bool flipX, bool flipY) { }
@@ -302,6 +308,16 @@ public static partial class Portable2DPlugin
                         SpritePoint point;
                         __rs_sprite_Point(ref point, sprite, name, frame, flipX, flipY);
                         return point;
+                    }
+                    // The frame with another variant of a part of the character, such as what it holds:
+                    // if (hasLongSword) { frame = Sprite.Variant(Hero, "sword/long", frame); } A variant is a group
+                    // inside a top-level group of the Aseprite file, sword/long, and the one the file shows is what the
+                    // character wears without this call. Each part keeps its own, and of two calls for one part the last
+                    // wins. The game keeps what is worn in its own data. The name is a constant, and the build stores the
+                    // frames that look different with each variant the program names.
+                    static SpriteFrame Variant(SpriteAsset sprite, string name, SpriteFrame frame)
+                    {
+                        return __rs_sprite_Variant(sprite, name, frame);
                     }
                     // Draws one frame of the sprite at screen position x, y for the next frame boundary. flipX mirrors it
                     // horizontally; paletteSlot selects a logical sprite palette; effect, last and None by default, is one

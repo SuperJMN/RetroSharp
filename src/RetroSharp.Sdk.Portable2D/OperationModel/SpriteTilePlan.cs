@@ -121,7 +121,9 @@ public sealed record SpriteTileAssetInput(
     IReadOnlyDictionary<string, byte[]>? TileDataByScene = null,
     IReadOnlyList<SpriteTileFrameSlice>? FrameSlices = null,
     int MaxConcurrentInstances = 1,
-    IReadOnlyList<SpriteResidentDraw>? MultiInstanceDraws = null);
+    IReadOnlyList<SpriteResidentDraw>? MultiInstanceDraws = null,
+    SpriteSheet? Sheet = null,
+    bool Pageable = true);
 
 /// <summary>Final placement of one authored tile: its pattern-table index and the hardware flip needed to recover it.</summary>
 public readonly record struct PlacedSpriteTile(int TileIndex, SpriteTransform Flip);
@@ -204,6 +206,7 @@ public sealed class SpriteTilePlan
     private readonly IReadOnlyDictionary<string, string>? sceneDisplayNames;
     private readonly int residentSpillCount;
     private readonly bool hasMultipleScenes;
+    private IReadOnlyList<SpriteTileAssetInput> inputs = [];
 
     private SpriteTilePlan(
         SpriteTileTarget target,
@@ -349,6 +352,7 @@ public sealed class SpriteTilePlan
                 out var lastOverflow,
                 out var pagingHint) is { } plan)
         {
+            plan.inputs = assets;
             return plan;
         }
 
@@ -367,8 +371,9 @@ public sealed class SpriteTilePlan
         bool hasMultipleScenes = false,
         IReadOnlyList<string>? declaredScenes = null,
         IReadOnlyDictionary<string, string>? sceneDisplayNames = null,
-        bool allowSceneSets = true) =>
-        CreateCore(
+        bool allowSceneSets = true)
+    {
+        var plan = CreateCore(
             target,
             assets,
             overflowSuffix,
@@ -378,6 +383,9 @@ public sealed class SpriteTilePlan
             allowSceneSets,
             out _,
             out _);
+        if (plan is not null) plan.inputs = assets;
+        return plan;
+    }
 
     private static SpriteTilePlan? CreateCore(
         SpriteTileTarget target,
@@ -671,6 +679,7 @@ public sealed class SpriteTilePlan
             hasMultipleScenes);
         if (plan is not null)
         {
+            plan.inputs = inputs;
             return plan;
         }
 
@@ -765,6 +774,26 @@ public sealed class SpriteTilePlan
             TotalStoredTiles,
             reportAssets,
             reportScenes);
+    }
+
+    /// <summary>The build report's <c>spriteVariants</c> section, if any: the tiles this plan stores for each sprite's variants.</summary>
+    public IEnumerable<BuildReportSection> VariantReport()
+    {
+        return BuildReportSpriteVariants.Section(inputs.Where(input => input is { Sheet.Variants.Count: > 0, FrameSlices: not null })
+            .Select(input => BuildReportSpriteVariants.Of(input.Sheet!, frame => TilesOf(input, frame))));
+
+        // Those of the frame in each orientation the asset stores. A bank and a double buffer number the tiles of each on their own.
+        IEnumerable<(int Store, int Tile)> TilesOf(SpriteTileAssetInput input, int frame)
+        {
+            for (var at = frame; at < input.FrameSlices!.Count; at += input.Sheet!.Frames.Count)
+            {
+                var slice = input.FrameSlices[at];
+                IEnumerable<PlacedSpriteTile> placed = pagedAssetsBySymbol.TryGetValue(input.Symbol, out var paged)
+                    ? paged.Frames[at].Tiles : assetsBySymbol[input.Symbol].Tiles.Skip(slice.FirstTile).Take(slice.TileCount);
+                var store = paged is null ? 0 : Target.PagingMode == SpritePagingMode.DoubleBufferedSlot ? at : paged.Frames[at].BankIndex;
+                foreach (var tile in placed) yield return (store, tile.TileIndex);
+            }
+        }
     }
 
     private static (SpriteTilePlan? Plan, OverflowFailure? Overflow) TryPlace(
@@ -1327,7 +1356,7 @@ public sealed class SpriteTilePlan
         for (var index = 0; index < assets.Count; index++)
         {
             var asset = assets[index];
-            if (asset.FrameSlices is not { Count: > 1 } slices)
+            if (!asset.Pageable || asset.FrameSlices is not { Count: > 1 } slices)
             {
                 continue;
             }
@@ -1396,7 +1425,7 @@ public sealed class SpriteTilePlan
             .Where(asset =>
                 poolSymbols.Contains(asset.Symbol)
                 && !pagedSet.Contains(asset.Symbol)
-                && asset.FrameSlices is { Count: > 1 }
+                && asset is { Pageable: true, FrameSlices.Count: > 1 }
                 && (asset.MaxConcurrentInstances == int.MaxValue || asset.MaxConcurrentInstances > maxInstances))
             .OrderByDescending(asset => staticUniqueTilesBySymbol.GetValueOrDefault(asset.Symbol, asset.TileData.Length / target.TileBytes))
             .FirstOrDefault();

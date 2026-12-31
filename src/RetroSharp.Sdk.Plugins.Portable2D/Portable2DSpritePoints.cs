@@ -31,9 +31,8 @@ internal static class Portable2DSpritePoints
         foreach (var (index, (sprite, art, point)) in read.Index())
         {
             body.AppendLine($"    if (sprite == {sprite.GlobalName} && name == {Portable2DRomColumns.Literal(point.Name)}) {{");
-            var after = sprites.PointsAfter(sprite, point.Name).ToArray();
-            Axis("x", [.. point.X, .. after.SelectMany(pair => pair.X)], "flipX", art.Width);
-            Axis("y", [.. point.Y, .. after.SelectMany(pair => pair.Y)], "flipY", art.Height);
+            Axis("x", point.X, "flipX", art.Width);
+            Axis("y", point.Y, "flipY", art.Height);
             body.AppendLine("        return;").AppendLine("    }");
 
             void Axis(string axis, int[] places, string flip, int size)
@@ -59,8 +58,7 @@ internal static class Portable2DSpritePoints
                         : $"'{art.File}' has no point '{name}'; it has {string.Join(", ", art.Points.Select(each => $"'{each.Name}'"))}.");
                 }
 
-                if (frame.Constant is { } constant && Convert.ToInt64(constant, System.Globalization.CultureInfo.InvariantCulture) is var at && (at < 0 || at >= art.Frames))
-                    throw new Portable2DError(frame.Span, $"'{art.File}' has no frame {at}; {(art.Frames == 1 ? "it has only frame 0." : $"its frames are 0 to {art.Frames - 1}.")}");
+                Portable2DSprites.RequireFrame(art, frame);
                 Take(declared, art, point);
                 return;
             }
@@ -75,8 +73,10 @@ internal static class Portable2DSpritePoints
 
             void Take(SdkPluginSymbol symbol, Portable2DSprite art, Portable2DSpritePoint point)
             {
-                if (point.Problem is { } problem) throw new Portable2DError(named.Span, problem);
-                if (!read.Any(each => each.Sprite == symbol && each.Point == point)) read.Add((symbol, art, point));
+                if (read.Any(each => each.Sprite == symbol && each.Point.Name == point.Name)) return;
+                var places = sprites.Places(symbol, art, point.Name);
+                if (places.Problem is { } problem) throw new Portable2DError(named.Span, problem);
+                read.Add((symbol, art, places));
             }
         }
     }

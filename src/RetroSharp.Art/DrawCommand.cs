@@ -47,7 +47,7 @@ internal static class DrawCommand
             ? Play(selection, arguments.Number("--from-tick", 0, MostTicks) ?? 0, arguments.Number("--ticks", 1, MostTicks))
             : [.. selection.Frames.Select(frame => new Step(frame, null, null))];
         var box = arguments.Has("--box") ? selection.Sheet.Box : (SpriteSheetBox?)null;
-        var points = arguments.Has("--points") ? selection.File.Points : [];
+        var points = arguments.Has("--points") ? selection.File.ShownPoints : [];
         var (width, height) = (selection.Sheet.FrameWidth * scale, selection.Sheet.FrameHeight * scale);
         var alone = arguments.Has("--frame");
         var cellWidth = Math.Max(width, DigitWidth * steps.Max(step => step.Frame + 1).ToString(CultureInfo.InvariantCulture).Length);

@@ -322,9 +322,13 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
     public override IEnumerable<BuildReportSection> ReportSections(IGameBoyObjectPatterns objectPatterns)
     {
         var patterns = Portable2DGameBoySpritePatterns.Of(objectPatterns);
-        return BuildReportSections.Of(
-            patterns.StaticSetup.Hud.Report("the window, at screen rows", "the window stays still over the background whether or not the camera scrolls it, with no interrupt"),
-            patterns.Report());
+        return
+        [
+            .. BuildReportSections.Of(
+                patterns.StaticSetup.Hud.Report("the window, at screen rows", "the window stays still over the background whether or not the camera scrolls it, with no interrupt"),
+                patterns.Report()),
+            .. patterns.TilePlan.VariantReport(),
+        ];
     }
 
     public override GameBoyBackgroundImage? CreateBackgroundImage(GameBoyBackgroundSetup setup)

@@ -55,18 +55,99 @@ public sealed record AsepriteFile(
             .Distinct();
 
     /// <summary>
-    /// The points the file names, in its order: each layer of the group 'points', whose one pixel in each frame is the point.
+    /// The groups directly inside each part, which are its variants when one of several shows; a part whose only group shows
+    /// has nothing to change, and is left out.
     /// </summary>
-    public IReadOnlyList<AsepritePoint> Points =>
-        [.. Layers.Where(layer => layer is { IsPoint: true, Kind: not AsepriteLayerKind.Group }).GroupBy(layer => layer.Path).Select(named => Point([.. named]))];
+    internal IEnumerable<IGrouping<string, AsepriteLayer>> PartGroups =>
+        Layers.Where(layer => layer.IsPartGroup).GroupBy(layer => layer.Part!).Where(part => part.Any(group => !group.Visible) || part.Count() > 1);
 
     /// <summary>
-    /// The file with the frames of each pair of its animations that plays one over the other (<see cref="AsepriteOver"/>)
-    /// after its own, where the program numbers them.
+    /// The variants a game may choose: the groups of each part that shows exactly one of its own, the one the character
+    /// starts with. The groups of a part that shows several, or none, are layers as any other, as are those of a part whose
+    /// names do not tell one from another.
     /// </summary>
-    public AsepriteFile With(IEnumerable<SpriteOver> pairs)
+    public IReadOnlyList<AsepriteLayer> Variants =>
+        [.. PartGroups.Where(part => part.Count(variant => variant.Visible) == 1 && part.DistinctBy(variant => variant.Parent!.Index).Count() == 1 && !part.Any(variant => GroupsNamed(variant.Path) > 1)).SelectMany(part => part)];
+
+    /// <summary>How many groups of any part have a path, which names with a slash of their own may give to those of two parts.</summary>
+    internal int GroupsNamed(string path) => Layers.Count(layer => layer.IsPartGroup && layer.Path == path);
+
+    /// <summary>
+    /// The file as if the artist had left visible the variant at the path <paramref name="variant"/> instead of the other one
+    /// of its part: itself for the one that shows, or without such a variant.
+    /// </summary>
+    public AsepriteFile Wearing(string variant)
     {
-        var (points, frames) = (Points, Frames.ToList());
+        var variants = Variants;
+        if (variants.FirstOrDefault(each => each.Path == variant) is not { Visible: false } worn) return this;
+        var part = variants.Where(each => each.Part == worn.Part).Select(each => each.Index).ToHashSet();
+        var layers = new List<AsepriteLayer>();
+        foreach (var layer in Layers)
+        {
+            layers.Add(layer with
+            {
+                Parent = layer.Parent is { } parent ? layers[parent.Index] : null,
+                Visible = part.Contains(layer.Index) ? layer.Index == worn.Index : layer.Visible,
+            });
+        }
+
+        return this with
+        {
+            Layers = layers,
+            Frames = [.. Frames.Select(frame => frame with { Cels = [.. frame.Cels.Select(cel => cel with { Layer = layers[cel.Layer.Index] })] })],
+        };
+    }
+
+    /// <summary>The layers, by their index, that a build draws, or would with some variant of their part.</summary>
+    public IReadOnlySet<int> ShownWithSomeVariant
+    {
+        get
+        {
+            var variants = Variants.Select(variant => variant.Index).ToHashSet();
+            return Layers.Where(layer => layer.ShownBy(each => each.Visible || variants.Contains(each.Index))).Select(layer => layer.Index).ToHashSet();
+        }
+    }
+
+    /// <summary>
+    /// The points the file names, in its order: each layer of the group 'points', whose one pixel in each frame is the point.
+    /// </summary>
+    public IReadOnlyList<AsepritePoint> Points
+    {
+        get
+        {
+            var variants = Variants;
+            return [.. Layers.Where(layer => layer is { IsPoint: true, Kind: not AsepriteLayerKind.Group }).GroupBy(layer => layer.Path)
+                .Select(named => Point([.. named], variants.FirstOrDefault(named.First().IsPointOf)))];
+        }
+    }
+
+    /// <summary>
+    /// The points as a game reads them with the variants the file shows: of two of one name, the one of a variant.
+    /// </summary>
+    public IReadOnlyList<AsepritePoint> ShownPoints =>
+        [.. Points.Where(point => point.Variant is not { Visible: false }).GroupBy(point => point.Name).Select(named => named.FirstOrDefault(point => point.Variant is not null) ?? named.First())];
+
+    /// <summary>
+    /// The file with more frames after its own, where the program numbers them: those of each pair of its animations that
+    /// plays one over the other (<see cref="AsepriteOver"/>), and then <paramref name="looks"/>, some of all those with other
+    /// variants than the ones it shows.
+    /// </summary>
+    public AsepriteFile With(IReadOnlyList<SpriteOver> pairs, IReadOnlyList<SpriteLook> looks)
+    {
+        var (played, variants) = (With(pairs), Variants);
+        var worn = new Dictionary<string, AsepriteFile>(StringComparer.Ordinal);
+        return played with { Frames = [.. played.Frames, .. looks.Select(look => Worn(look.Variants).Frames[look.Frame])] };
+
+        AsepriteFile Worn(IReadOnlyList<int> chosen)
+        {
+            var key = string.Join(' ', chosen);
+            return worn.TryGetValue(key, out var file) ? file : worn[key] = chosen.Aggregate(this, (each, variant) => each.Wearing(variants[variant].Path)).With(pairs);
+        }
+    }
+
+    private AsepriteFile With(IReadOnlyList<SpriteOver> pairs)
+    {
+        var (points, frames) = (ShownPoints, Frames.ToList());
         foreach (var pair in pairs)
         {
             if (frames.Count != pair.First) throw new InternalCompilerError($"The frames of '{pair.Over}' over '{pair.Under}' start at {frames.Count}, and the program numbers them from {pair.First}.");
@@ -78,9 +159,9 @@ public sealed record AsepriteFile(
         SpriteTag Named(string name) => Tags.Single(tag => tag.Animation.Name == name).Animation;
     }
 
-    private AsepritePoint Point(AsepriteLayer[] layers)
+    private AsepritePoint Point(AsepriteLayer[] layers, AsepriteLayer? variant)
     {
-        var (file, name, path) = (Path.GetFileName(SourcePath), layers[0].PointName, layers[0].Path);
+        var (file, name, path) = (Path.GetFileName(SourcePath), AsepritePoint.NameOf(layers[0], variant), layers[0].Path);
         var problems = new List<SpriteArtProblem>();
         void Problem(string rule, string what, int? frame, params (string Name, object Value)[] values) =>
             problems.Add(new SpriteArtProblem(rule, SourcePath, $"'{file}': {what}.", values) { Layer = path, Frame = frame });
@@ -109,7 +190,7 @@ public sealed record AsepriteFile(
 
             return ((int X, int Y)?)null;
         }).ToArray();
-        return new AsepritePoint(layers[0], places, problems);
+        return new AsepritePoint(layers[0], variant, places, problems);
     }
 
     private AsepriteColor[] Flatten(AsepriteFrame frame, Func<AsepriteLayer, bool> shown) =>
@@ -166,8 +247,21 @@ public sealed record AsepriteLayer(
     /// </summary>
     public string? Part => Parent is null ? (IsPoint ? null : Name) : Parent.Part ?? Name;
 
+    /// <summary>Whether it is a group directly inside a part, such as <c>sword/long</c>.</summary>
+    internal bool IsPartGroup => Kind == AsepriteLayerKind.Group && !IsPoint && Parent is { Parent: null };
+
+    /// <summary>Whether it is a point inside the groups of <paramref name="variant"/>'s names, as <c>points/sword/long/tip</c> is of <c>sword/long</c>.</summary>
+    internal bool IsPointOf(AsepriteLayer variant) =>
+        Parent is { } group && (group.IsPointOf(variant) || (group.Name == variant.Name && group.Parent is { Parent.Parent: null } part && part.Name == variant.Part));
+
+    /// <summary>Whether <paramref name="group"/>, of the same file, holds it, at any depth.</summary>
+    public bool IsInside(AsepriteLayer group) => Parent is { } parent && (parent.Index == group.Index || parent.IsInside(group));
+
     /// <summary>Whether a build draws it: visible, inside visible groups, not a point and not a reference to draw over.</summary>
-    public bool Shown => Visible && !IsReference && !IsPoint && Parent is not { Shown: false };
+    public bool Shown => ShownBy(layer => layer.Visible);
+
+    /// <summary>Whether a build would draw it if <paramref name="visible"/> said which layers are.</summary>
+    internal bool ShownBy(Func<AsepriteLayer, bool> visible) => visible(this) && !IsReference && !IsPoint && Parent?.ShownBy(visible) != false;
 
     /// <summary>Its name after those of the groups that hold it, such as <c>body/arm</c>.</summary>
     public string Path => Parent is null ? Name : $"{Parent.Path}/{Name}";
@@ -175,11 +269,16 @@ public sealed record AsepriteLayer(
 
 /// <summary>
 /// A point: its place in each frame, from the corner of the box, or null where the file does not give one, and every
-/// problem that keeps a game from reading it, which stops only a build whose game does.
+/// problem that keeps a game from reading it, which stops only a build whose game does. <paramref name="Variant"/> is the
+/// one it is of, as <c>points/sword/long/tip</c> is of <c>sword/long</c>, or null for a point of any.
 /// </summary>
-public sealed record AsepritePoint(AsepriteLayer Layer, IReadOnlyList<(int X, int Y)?> Places, IReadOnlyList<SpriteArtProblem> Problems)
+public sealed record AsepritePoint(AsepriteLayer Layer, AsepriteLayer? Variant, IReadOnlyList<(int X, int Y)?> Places, IReadOnlyList<SpriteArtProblem> Problems)
 {
-    public string Name => Layer.PointName;
+    /// <summary>The name a game reads it by, the same whichever variant it is of: <c>sword/tip</c>.</summary>
+    public string Name => NameOf(Layer, Variant);
+
+    internal static string NameOf(AsepriteLayer layer, AsepriteLayer? variant) =>
+        variant is null ? layer.PointName : $"{variant.Part}{layer.PointName[variant.Path.Length..]}";
 }
 
 /// <summary>A frame: how long it shows and its drawings from back to front, those of hidden layers included.</summary>

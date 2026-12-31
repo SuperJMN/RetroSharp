@@ -17,7 +17,10 @@ public sealed partial class Portable2DMegaDriveLowering
 
     private readonly List<SpriteFormChoice> forms = [];
 
-    public override IEnumerable<BuildReportSection> ReportSections => forms.Count == 0 ? [] : [SpriteFormPlan.Report(forms)];
+    private readonly List<BuildReportSpriteVariants> variants = [];
+
+    public override IEnumerable<BuildReportSection> ReportSections =>
+        [.. forms.Count == 0 ? Array.Empty<BuildReportSection>() : [SpriteFormPlan.Report(forms)], .. BuildReportSpriteVariants.Section(variants)];
 
     // The hardware sprites a picture of the given size is cut into, as its corner and its columns and rows of tiles.
     private static IEnumerable<(int X, int Y, int Columns, int Rows)> Cut(int width, int height) =>

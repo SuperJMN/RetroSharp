@@ -1,7 +1,8 @@
 import RetroSharp.Portable2D;
 
 // Pim walks in four directions and blinks now and then, whatever the step. The blink draws only the head, so it plays over
-// the walk: the legs, the arms and the shield go on, and the point head of the art keeps the head on the shoulders.
+// the walk: the legs, the arms and the shield go on, and the point head of the art keeps the head on the shoulders. Button A
+// changes the shield, also in the middle of a step: its two drawings are variants in the art.
 SpriteAsset Pim = Sprite.Asset("assets/sprites/pim.aseprite");
 AnimationClip WalkDown = Animation.Clip(Pim, "walk-down");
 AnimationClip WalkUp = Animation.Clip(Pim, "walk-up");
@@ -24,6 +25,7 @@ void Main()
     u8 blink = 0;
     Facing facing = Facing.Down;
     bool left = false;
+    bool large = false;
     while (true)
     {
         Video.WaitVBlank();
@@ -55,6 +57,8 @@ void Main()
         }
         else { walks = false; }
 
+        if (Input.WasPressed(Button.A)) { large = !large; }
+
         // The three walks last the same, as the two blinks do.
         if (walks) { step = Animation.Advance(WalkDown, step); } else { step = 0; }
         blink += 1;
@@ -70,6 +74,7 @@ void Main()
             case Facing.Side { frame = blinks ? Animation.Over(BlinkSide, eyes, WalkSide, step) : Animation.Frame(WalkSide, step); }
         }
 
+        if (large) { frame = Sprite.Variant(Pim, "shield/large", frame); }
         Sprite.Draw(Pim, x, y, frame, left);
     }
 }
