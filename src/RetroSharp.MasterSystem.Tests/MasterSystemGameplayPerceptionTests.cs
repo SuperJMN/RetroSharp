@@ -1,6 +1,5 @@
 namespace RetroSharp.MasterSystem.Tests;
 
-using System.Collections.Concurrent;
 using RetroSharp.FrameBudget;
 using RetroSharp.MasterSystem.Testing;
 using RetroSharp.TestFixtures;
@@ -73,7 +72,7 @@ public sealed class MasterSystemGameplayPerceptionTests(ITestOutputHelper output
     // the caller checks.
     private static (PerceptionMachine Machine, List<ManagedFrame> UnsafeSteps) Machine(PerceptionGame game, MasterSystemProfile profile)
     {
-        var compiled = Builds.GetOrAdd((game.Id, profile.Id), _ => new(() => CompileProject(game.Project, profile: profile))).Value;
+        var compiled = CompileProject(game.Project, profile: profile);
         var machine = NewMachine(compiled, profile.IsGameGear);
         var state = FinishedSteps(machine);
         var variables = new GameVariables(
@@ -154,8 +153,6 @@ public sealed class MasterSystemGameplayPerceptionTests(ITestOutputHelper output
 
         Assert.Equal(value, machine.Peek(address));
     }
-
-    private static readonly ConcurrentDictionary<(string Id, string Profile), Lazy<MasterSystemCompileResult>> Builds = new();
 
     // The sprites the screen shows, in the program's screen pixels: on the Game Gear, those that
     // reach the LCD window, moved by its offset in the VDP's image.

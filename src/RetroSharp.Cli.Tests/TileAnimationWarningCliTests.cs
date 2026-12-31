@@ -115,24 +115,8 @@ public sealed class TileAnimationWarningCliTests
     [InlineData("runner-lift")]
     public void The_benchmark_games_build_without_the_warning(string sample)
     {
-        var project = TestRepository.File($"benchmarks/{sample}/{sample}.retrosharp.json");
-        var rom = Path.Combine(TestTemp.NewDirectory("benchmark-game").FullName, $"{sample}.gb");
-        try
-        {
-            using var stdout = new StringWriter();
-            using var stderr = new StringWriter();
+        var build = ManifestBuilds.Build(ManifestBuilds.Benchmarks().Single(entry => entry.Id == sample), "gb");
 
-            var exitCode = RetroSharp.Cli.CliRunner.Run(["--target", "gb", "--out", rom, project], stdout, stderr);
-
-            Assert.True(exitCode == 0, stdout.ToString() + stderr);
-            Assert.DoesNotContain("tiles per frame", stdout.ToString() + stderr, StringComparison.Ordinal);
-        }
-        finally
-        {
-            if (File.Exists(rom))
-            {
-                File.Delete(rom);
-            }
-        }
+        Assert.DoesNotContain("tiles per frame", build.Output + build.Errors, StringComparison.Ordinal);
     }
 }

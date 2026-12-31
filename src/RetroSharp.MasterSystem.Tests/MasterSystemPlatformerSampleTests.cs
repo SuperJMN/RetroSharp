@@ -1,6 +1,5 @@
 namespace RetroSharp.MasterSystem.Tests;
 
-using System.Collections.Concurrent;
 using RetroSharp.FunctionalAcceptance;
 using RetroSharp.MasterSystem.Testing;
 using RetroSharp.Sdk.CompilerModel;
@@ -392,18 +391,14 @@ public sealed class MasterSystemPlatformerSampleTests(ITestOutputHelper output)
     private static IReadOnlyDictionary<string, ushort> Variables(MasterSystemCompileResult compiled) =>
         compiled.UserVariables.ToDictionary(variable => variable.Name, variable => variable.Address, StringComparer.Ordinal);
 
-    // Several tests play or compare the same sample, so each compiles once.
-    private static readonly ConcurrentDictionary<string, Lazy<MasterSystemCompileResult>> CompiledSamples = new(StringComparer.Ordinal);
-
-    private static MasterSystemCompileResult Compile(string sampleId) =>
-        CompiledSamples.GetOrAdd(sampleId, _ => new(() =>
-        {
-            // The project resolves its assets from its own directory, as the CLI does.
-            var directory = TestRepository.Path($"samples/{sampleId}");
-            return MasterSystemRomCompiler.CompileSourceWithReport(
-                File.ReadAllText(Path.Combine(directory, "src", "main.rcs")),
-                directory,
-                sdkLibraryRegistry: Portable2DTestLibrary.Registry,
-                sdkPluginRegistry: SdkPluginRegistry.Empty.Register(Portable2DPlugin.Create()));
-        })).Value;
+    private static MasterSystemCompileResult Compile(string sampleId)
+    {
+        // The project resolves its assets from its own directory, as the CLI does.
+        var directory = TestRepository.Path($"samples/{sampleId}");
+        return MasterSystemRomCompiler.CompileSourceWithReport(
+            File.ReadAllText(Path.Combine(directory, "src", "main.rcs")),
+            directory,
+            sdkLibraryRegistry: Portable2DTestLibrary.Registry,
+            sdkPluginRegistry: SdkPluginRegistry.Empty.Register(Portable2DPlugin.Create()));
+    }
 }

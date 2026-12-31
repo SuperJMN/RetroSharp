@@ -1,6 +1,5 @@
 namespace RetroSharp.Cli.Tests;
 
-using System.Text.Json;
 using RetroSharp.TestFixtures;
 using Xunit;
 
@@ -11,8 +10,8 @@ using Xunit;
 /// grew a compile from 171 MB peak working set to 3.6 GB) or expands a chain exponentially, then
 /// fails here in seconds instead of exhausting the machine's memory during the test suite.
 /// <para>
-/// Each compile runs in-process through <see cref="CliRunner.Run(string[], TextWriter, TextWriter, bool)"/>
-/// and is measured with <see cref="GC.GetAllocatedBytesForCurrentThread"/>. The compiler pipeline runs
+/// Each compile runs in-process, once for every test that reads its build (<see cref="ManifestBuilds.Build"/>), sidecars
+/// included, and is measured with <see cref="GC.GetAllocatedBytesForCurrentThread"/>. The compiler pipeline runs
 /// on the calling thread, so that counter measures only what the compile itself allocates, independent
 /// of GC collection timing, the server collector <c>suite.py</c> gives test hosts (#3771), other xUnit
 /// threads, or other load on the machine. Peak working set (<c>Process.PeakWorkingSet64</c>) of a child
@@ -78,69 +77,16 @@ public sealed class CompileCostBudgetTests
 
     [Theory]
     [MemberData(nameof(Programs))]
-    public void Compiling_stays_within_its_memory_budget(string id, string target) => AssertWithinBudget(id, target);
-
-    private static void AssertWithinBudget(string id, string target)
+    public void Compiling_stays_within_its_memory_budget(string id, string target)
     {
-        var program = BudgetedPrograms().Single(candidate => candidate.Id == id);
-        var output = TestTemp.NewDirectory("compile-budget");
-        try
-        {
-            var arguments = new List<string> { "--target", target, "--out", Path.Combine(output.FullName, "program" + SupportedTargets.Find(target)!.RomExtension) };
-            foreach (var libraryPath in program.LibraryPaths)
-            {
-                arguments.AddRange(["--lib-path", Path.Combine(TestRepository.Root(), libraryPath)]);
-            }
+        var allocated = ManifestBuilds.Build(BudgetedPrograms().Single(candidate => candidate.Id == id), target).Allocated;
 
-            arguments.Add(Path.Combine(TestRepository.Root(), program.Path));
-
-            using var stdout = new StringWriter();
-            using var stderr = new StringWriter();
-            var before = GC.GetAllocatedBytesForCurrentThread();
-            var exitCode = CliRunner.Run([.. arguments], stdout, stderr, stderrIsTerminal: false);
-            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-
-            var cost = $"Compiling {id} for {target} allocated {allocated >> 20} MB";
-            var printed = stdout.ToString() + stderr.ToString();
-            var detail = string.IsNullOrWhiteSpace(printed) ? ", and printed nothing." : $":\n{printed}";
-            Assert.True(exitCode == 0, $"{cost}, and failed with exit code {exitCode}{detail}");
-            Assert.True(allocated > 0, $"{cost}: no managed allocation was recorded, so the budget measured nothing.");
-            var budget = BudgetFor(id, target);
-            Assert.True(allocated <= budget, $"{cost}, over its allocation budget of {budget >> 20} MB.");
-        }
-        finally
-        {
-            output.Delete(recursive: true);
-        }
+        var cost = $"Compiling {id} for {target} allocated {allocated >> 20} MB";
+        Assert.True(allocated > 0, $"{cost}: no managed allocation was recorded, so the budget measured nothing.");
+        var budget = BudgetFor(id, target);
+        Assert.True(allocated <= budget, $"{cost}, over its allocation budget of {budget >> 20} MB.");
     }
 
-    private static IReadOnlyList<BudgetedProgram> BudgetedPrograms() => [.. Benchmarks(), .. Fixtures()];
-
-    private static IEnumerable<BudgetedProgram> Benchmarks()
-    {
-        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(TestRepository.Root(), "benchmarks", "manifest.json")));
-        return manifest.RootElement.GetProperty("benchmarks").EnumerateArray()
-            .Select(entry => new BudgetedProgram(
-                entry.GetProperty("id").GetString()!,
-                entry.GetProperty("path").GetString()!,
-                entry.GetProperty("targets").EnumerateArray().Select(target => target.GetString()!).ToArray(),
-                entry.TryGetProperty("libraryPaths", out var libraryPaths)
-                    ? libraryPaths.EnumerateArray().Select(path => path.GetString()!).ToArray()
-                    : []))
-            .ToArray();
-    }
-
-    private static IEnumerable<BudgetedProgram> Fixtures()
-    {
-        foreach (var fixture in CoveredFixtures)
-        {
-            var directory = Path.Combine("validation", "fixtures", fixture);
-            var project = Directory.GetFiles(Path.Combine(TestRepository.Root(), directory), "*.retrosharp.json").Single();
-            using var json = JsonDocument.Parse(File.ReadAllText(project));
-            var targets = json.RootElement.GetProperty("targets").EnumerateArray().Select(target => target.GetString()!).ToArray();
-            yield return new BudgetedProgram(fixture, Path.Combine(directory, Path.GetFileName(project)), targets, []);
-        }
-    }
-
-    private sealed record BudgetedProgram(string Id, string Path, string[] Targets, string[] LibraryPaths);
+    private static IEnumerable<ManifestEntry> BudgetedPrograms() =>
+        ManifestBuilds.Benchmarks().Concat(ManifestBuilds.Fixtures().Where(fixture => CoveredFixtures.Contains(fixture.Id, StringComparer.Ordinal)));
 }

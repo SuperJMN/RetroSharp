@@ -4,7 +4,6 @@ extern alias targetNes;
 namespace RetroSharp.CrossTarget.Tests;
 
 using RetroSharp.Sdk;
-using System.Collections.Concurrent;
 using System.Text.Json;
 using RetroSharp.Core;
 using RetroSharp.Language.Frontend;
@@ -1366,36 +1365,33 @@ public sealed class CrossTargetTypedSpriteResourceDeclarationTests
         Assert.Contains(nesProgram.SharedBodyPlan.Bodies, body => body.Function.Name.Contains("Save::Find", StringComparison.Ordinal));
     }
 
-    private static readonly ConcurrentDictionary<(string ProjectDir, bool UsesAi, TargetIntrinsicCatalog Intrinsics), Lazy<PreparedTargetProgram>> PreparedProjects = new();
-
     private static PreparedTargetProgram PrepareProject(
         string projectDir,
         bool usesAi,
         TargetIntrinsicCatalog intrinsics,
-        RetroSharp.Sdk.CompilerModel.Target2DCapabilities capabilities) =>
-        PreparedProjects.GetOrAdd((projectDir, usesAi, intrinsics), _ => new(() =>
+        RetroSharp.Sdk.CompilerModel.Target2DCapabilities capabilities)
+    {
+        var dir = TestRepository.Directory(projectDir);
+        var mainPath = Path.Combine(dir, "src", "main.rcs");
+        var sources = RetroSharp.Sdk.SdkProjectSources.Plain([
+            new RetroSharp.Sdk.PhysicalNamespaceSourceFile(mainPath, File.ReadAllText(mainPath)),
+        ]);
+        var libraries = usesAi
+            ? Portable2DTestLibrary.Libraries(
+            [
+                TestRepository.Directory("sdk/RetroSharp.Portable2D"),
+                TestRepository.Directory("sdk/RetroSharp.AI"),
+            ])
+            : Portable2DRegistry;
+        string[] imports = usesAi ? ["RetroSharp.Portable2D", "RetroSharp.AI"] : ["RetroSharp.Portable2D"];
+        return (PreparedTargetProgram)SharedFrontend.Instance.Prepare(new FrontendRequest(sources, intrinsics, capabilities)
         {
-            var dir = TestRepository.Directory(projectDir);
-            var mainPath = Path.Combine(dir, "src", "main.rcs");
-            var sources = RetroSharp.Sdk.SdkProjectSources.Plain([
-                new RetroSharp.Sdk.PhysicalNamespaceSourceFile(mainPath, File.ReadAllText(mainPath)),
-            ]);
-            var libraries = usesAi
-                ? RetroSharp.Sdk.SdkLibraryRegistry.FromDirectories(
-                [
-                    TestRepository.Directory("sdk/RetroSharp.Portable2D"),
-                    TestRepository.Directory("sdk/RetroSharp.AI"),
-                ])
-                : Portable2DRegistry;
-            string[] imports = usesAi ? ["RetroSharp.Portable2D", "RetroSharp.AI"] : ["RetroSharp.Portable2D"];
-            return TargetFrontendPreparation.Prepare(new FrontendRequest(sources, intrinsics, capabilities)
-            {
-                BaseDirectory = dir,
-                BaseLibraryRegistry = libraries,
-                LibraryImports = imports,
-                PluginRegistry = new SdkPluginRegistry([Portable2DPlugin.Create()]),
-            });
-        })).Value;
+            BaseDirectory = dir,
+            BaseLibraryRegistry = libraries,
+            LibraryImports = imports,
+            PluginRegistry = new SdkPluginRegistry([Portable2DPlugin.Create()]),
+        });
+    }
 
     // Hero stays Resident while scene-scoped enemies stay Scene.
     [Fact]

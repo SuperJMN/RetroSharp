@@ -59,7 +59,7 @@ public partial class GameBoyRomCompilerTests
     }
 
     private static SdkLibraryRegistry Portable2DRegistry { get; } =
-        SdkLibraryRegistry.FromDirectories([TestRepository.Directory("sdk/RetroSharp.Portable2D")]);
+        Portable2DTestLibrary.Registry;
 
     private static int CountOccurrences(string text, string value)
     {

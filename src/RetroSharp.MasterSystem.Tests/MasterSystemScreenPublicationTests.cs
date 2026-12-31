@@ -58,7 +58,7 @@ public abstract class MasterSystemScreenPublicationTests
 
     private TargetBuild Build(bool covers)
     {
-        var libraries = SdkLibraryRegistry.FromDirectories(
+        var libraries = Portable2DTestLibrary.Libraries(
         [
             TestRepository.Directory("sdk/RetroSharp.Portable2D"),
             TestRepository.Directory("sdk/RetroSharp.AI"),

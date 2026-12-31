@@ -15,7 +15,7 @@ public sealed class WorldAssetDeclarationBaselineTests
     public void Adjacent_compatible_tiles_share_the_visible_nes_attribute_palette()
     {
         var directory = CreateColorWorld(2);
-        var registry = SdkLibraryRegistry.FromDirectories([TestRepository.Path("sdk/RetroSharp.Portable2D")]);
+        var registry = Portable2DTestLibrary.Registry;
         var rom = ExplicitPortable2DTestHost.Nes.CompileSource(ColorWorldSource, directory,
             registry, sdkPluginRegistry: new SdkPluginRegistry([Portable2DPlugin.Create()]));
         var cpu = new NesTestCpu(rom);
@@ -34,7 +34,7 @@ public sealed class WorldAssetDeclarationBaselineTests
     public void Compatible_tileset_colors_share_background_palettes_in_a_compiled_rom()
     {
         var directory = CreateColorWorld(5);
-        var registry = SdkLibraryRegistry.FromDirectories([TestRepository.Path("sdk/RetroSharp.Portable2D")]);
+        var registry = Portable2DTestLibrary.Registry;
         var rom = ExplicitPortable2DTestHost.Nes.CompileSource(ColorWorldSource, directory,
             registry, sdkPluginRegistry: new SdkPluginRegistry([Portable2DPlugin.Create()]));
         var cpu = new NesTestCpu(rom);
@@ -52,7 +52,7 @@ public sealed class WorldAssetDeclarationBaselineTests
     public void Unrepresentable_tileset_colors_report_the_world_and_four_palette_limit()
     {
         var directory = CreateColorWorld(13);
-        var registry = SdkLibraryRegistry.FromDirectories([TestRepository.Path("sdk/RetroSharp.Portable2D")]);
+        var registry = Portable2DTestLibrary.Registry;
         var error = DiagnosticAssert.ThrowsInDocument(() => ExplicitPortable2DTestHost.Nes.CompileSource(
             ColorWorldSource, directory, registry,
             sdkPluginRegistry: new SdkPluginRegistry([Portable2DPlugin.Create()])),
@@ -70,7 +70,7 @@ public sealed class WorldAssetDeclarationBaselineTests
         var fixture = TestRepository.Path("validation/fixtures/worldasset-declaration-baseline-v1");
         var source = File.ReadAllText(Path.Combine(fixture, "src/main.rcs"))
             .Replace("SceneAsset Stage1", "BackgroundPalette Override = Palette.Background(0, 0, 3, 2, 1);\nSceneAsset Stage1", StringComparison.Ordinal);
-        var registry = SdkLibraryRegistry.FromDirectories([TestRepository.Path("sdk/RetroSharp.Portable2D")]);
+        var registry = Portable2DTestLibrary.Registry;
         var rom = ExplicitPortable2DTestHost.Nes.CompileSource(source, fixture,
             registry, sdkPluginRegistry: new SdkPluginRegistry([Portable2DPlugin.Create()]));
         var cpu = new NesTestCpu(rom);
@@ -86,7 +86,7 @@ public sealed class WorldAssetDeclarationBaselineTests
     {
         var fixture = TestRepository.Path("validation/fixtures/worldasset-declaration-baseline-v1");
         var source = File.ReadAllText(Path.Combine(fixture, "src/main.rcs"));
-        var registry = SdkLibraryRegistry.FromDirectories([TestRepository.Path("sdk/RetroSharp.Portable2D")]);
+        var registry = Portable2DTestLibrary.Registry;
         var build = ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(
             source,
             fixture,

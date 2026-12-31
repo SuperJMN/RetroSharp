@@ -27,15 +27,15 @@ public sealed class GameBoyCameraCommitVBlankTests
     private const int WideMapWidth = 300;
     private const int WideMapHeight = 22;
 
-    private static readonly Lazy<GameBoyRomBuildResult> Diagonal = new(() => Compile("Camera.SetPosition(cameraX, cameraY);", MapHeight));
-    private static readonly Lazy<GameBoyRomBuildResult> Horizontal = new(() => Compile("Camera.SetPosition(cameraX, 0);", 32));
-    private static readonly Lazy<GameBoyRomBuildResult> Vertical = new(() => Compile("Camera.SetPosition(0, cameraY);", MapHeight));
+    private static GameBoyRomBuildResult Diagonal => Compile("Camera.SetPosition(cameraX, cameraY);", MapHeight);
+    private static GameBoyRomBuildResult Horizontal => Compile("Camera.SetPosition(cameraX, 0);", 32);
+    private static GameBoyRomBuildResult Vertical => Compile("Camera.SetPosition(0, cameraY);", MapHeight);
     // Two one-axis placements share one edge queue for columns and rows.
-    private static readonly Lazy<GameBoyRomBuildResult> SeparateAxes = new(() => Compile("Camera.SetX(cameraX); Camera.SetY(cameraY);", MapHeight));
-    private static readonly Lazy<GameBoyRomBuildResult> WideDiagonal = new(() => Compile("Camera.SetPosition(cameraX, cameraY);", WideMapHeight, mapWidth: WideMapWidth, mapHeight: WideMapHeight));
-    private static readonly Lazy<GameBoyRomBuildResult> DiagonalWithoutFrameWaits = new(() => Compile("Camera.SetPosition(cameraX, cameraY);", MapHeight, waitsFrames: false));
-    private static readonly Lazy<GameBoyRomBuildResult> PackedHorizontal = new(() => CompilePackedWalk("Camera.SetPosition(cameraX, 0);", 18));
-    private static readonly Lazy<GameBoyRomBuildResult> PackedDiagonal = new(() => CompilePackedWalk("Camera.SetPosition(cameraX, cameraY);", 30));
+    private static GameBoyRomBuildResult SeparateAxes => Compile("Camera.SetX(cameraX); Camera.SetY(cameraY);", MapHeight);
+    private static GameBoyRomBuildResult WideDiagonal => Compile("Camera.SetPosition(cameraX, cameraY);", WideMapHeight, mapWidth: WideMapWidth, mapHeight: WideMapHeight);
+    private static GameBoyRomBuildResult DiagonalWithoutFrameWaits => Compile("Camera.SetPosition(cameraX, cameraY);", MapHeight, waitsFrames: false);
+    private static GameBoyRomBuildResult PackedHorizontal => CompilePackedWalk("Camera.SetPosition(cameraX, 0);", 18);
+    private static GameBoyRomBuildResult PackedDiagonal => CompilePackedWalk("Camera.SetPosition(cameraX, cameraY);", 30);
 
     public enum Walk
     {
@@ -87,12 +87,12 @@ public sealed class GameBoyCameraCommitVBlankTests
     {
         var (build, mapWidth, mapHeight) = walk switch
         {
-            Walk.Horizontal => (Horizontal.Value, MapWidth, MapHeight),
-            Walk.Vertical => (Vertical.Value, MapWidth, MapHeight),
-            Walk.SeparateAxes or Walk.SeparateAxesOneColumnThenRows => (SeparateAxes.Value, MapWidth, MapHeight),
-            Walk.Diagonal or Walk.DiagonalPastTheWorld => (Diagonal.Value, MapWidth, MapHeight),
-            Walk.DiagonalWithoutFrameWaits => (DiagonalWithoutFrameWaits.Value, MapWidth, MapHeight),
-            _ => (WideDiagonal.Value, WideMapWidth, WideMapHeight),
+            Walk.Horizontal => (Horizontal, MapWidth, MapHeight),
+            Walk.Vertical => (Vertical, MapWidth, MapHeight),
+            Walk.SeparateAxes or Walk.SeparateAxesOneColumnThenRows => (SeparateAxes, MapWidth, MapHeight),
+            Walk.Diagonal or Walk.DiagonalPastTheWorld => (Diagonal, MapWidth, MapHeight),
+            Walk.DiagonalWithoutFrameWaits => (DiagonalWithoutFrameWaits, MapWidth, MapHeight),
+            _ => (WideDiagonal, WideMapWidth, WideMapHeight),
         };
         // The far edges of the world, and where the walk back ends: the camera stops on whole tiles.
         (int X, int Y)[] places = walk switch
@@ -195,7 +195,7 @@ public sealed class GameBoyCameraCommitVBlankTests
         // The line from which a column of the wide map fits the vertical blank and a second does not.
         const int OneColumnLine = 149;
         const int restX = 248 * 8;
-        var build = WideDiagonal.Value;
+        var build = WideDiagonal;
         var variables = build.Report.UserVariables.ToDictionary(variable => variable.Name, StringComparer.Ordinal);
         var cpu = new GameBoyTestCpu(build.Rom)
         {
@@ -282,7 +282,7 @@ public sealed class GameBoyCameraCommitVBlankTests
     [Fact]
     public void Columns_streamed_past_the_tilemap_bottom_wrap_to_its_top()
     {
-        var build = Diagonal.Value;
+        var build = Diagonal;
         var variables = build.Report.UserVariables.ToDictionary(variable => variable.Name, StringComparer.Ordinal);
         var cpu = new GameBoyTestCpu(build.Rom)
         {
@@ -354,7 +354,7 @@ public sealed class GameBoyCameraCommitVBlankTests
     [InlineData(false)]
     public void When_camera_apply_is_the_frame_wait_it_completes_after_the_scroll_and_edges_are_visible(bool packed)
     {
-        var build = packed ? PackedHorizontal.Value : Compile("cameraX += 8; Camera.SetPosition(cameraX, 0);", 32, waitsFrames: false);
+        var build = packed ? PackedHorizontal : Compile("cameraX += 8; Camera.SetPosition(cameraX, 0);", 32, waitsFrames: false);
         var cpu = new GameBoyTestCpu(build.Rom) { Marks = build.Report.CodeMarks, CycleAccurateLy = true };
         cpu.RunUntilVBlankWaitCompletions(1); // boot
         for (var frame = 1; frame <= 8; frame++)
@@ -381,7 +381,7 @@ public sealed class GameBoyCameraCommitVBlankTests
     {
         const int frameCycles = 154 * 456;
         int[] readLines = [144, 145, CommitStartLine, 147, 148];
-        var build = (diagonal ? PackedDiagonal : PackedHorizontal).Value;
+        var build = diagonal ? PackedDiagonal : PackedHorizontal;
         var entries = build.Report.CodeSymbols
             .Where(symbol => symbol.Name.StartsWith(GameBoyRomBuilder.CommitAdmissionLabel, StringComparison.Ordinal))
             .Select(symbol => symbol.Address)
@@ -461,7 +461,7 @@ public sealed class GameBoyCameraCommitVBlankTests
         const int blankRowLine = 151;
         int[] readLines = [150, blankRowLine, 152];
         int[] stops = [-200, -152];
-        var build = Vertical.Value;
+        var build = Vertical;
         var variables = build.Report.UserVariables.ToDictionary(variable => variable.Name, StringComparer.Ordinal);
         // EmitRequireVBlankRoom's LDH A,(LY), SUB n, CP n and JP NC lie just before each room label.
         var guards = build.Report.CodeSymbols

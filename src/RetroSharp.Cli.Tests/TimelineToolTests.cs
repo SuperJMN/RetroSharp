@@ -1,6 +1,5 @@
 namespace RetroSharp.Cli.Tests;
 
-using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json.Nodes;
 using RetroSharp.AI.Host;
@@ -15,8 +14,6 @@ using Xunit;
 public sealed class TimelineToolTests
 {
     private const string SampleId = "emberwick-ai-fixture";
-
-    private static readonly ConcurrentDictionary<string, Lazy<SampleBuild>> Builds = new(StringComparer.Ordinal);
 
     // ROMs that write video memory while the picture is drawn, every frame, and reset every 32 frames, by name.
     private static readonly Dictionary<string, byte[]> UnsafeLoops = new(StringComparer.Ordinal)
@@ -436,27 +433,12 @@ public sealed class TimelineToolTests
     private static byte[] MasterSystemLoop(MasterSystemSafetyLoopRom.Writes writes) =>
         MasterSystemSafetyLoopRom.Build(writes, reset: true, RetroSharp.MasterSystem.MasterSystemRuntimeMemoryLayout.Interrupts.FramePending);
 
-    private static SampleBuild Sample(string target) => Builds.GetOrAdd(target, _ => new Lazy<SampleBuild>(() => Build(target))).Value;
-
     // The sample as the CLI builds it for a target: its ROM, the files of the catalog the build writes beside it, by path in
     // the catalog, and its symbols.
-    private static SampleBuild Build(string target)
+    private static SampleBuild Sample(string target)
     {
-        var sample = ManifestBuilds.Samples().Single(entry => entry.Id == SampleId);
-        var output = TestTemp.NewDirectory("timeline-build");
-        try
-        {
-            var pluginPaths = ManifestBuilds.StagePlugins(sample, Path.Combine(output.FullName, "plugins"));
-            var log = new StringWriter();
-            var exit = CliRunner.Run(ManifestBuilds.Arguments(TestRepository.Root(), sample, target, output.FullName, pluginPaths), log, log);
-            Assert.True(exit == 0, $"{SampleId} does not build for {target}:\n{log}");
-            var rom = Path.Combine(output.FullName, SampleId + SupportedTargets.Find(target)!.RomExtension);
-            return new SampleBuild(File.ReadAllBytes(rom), BuiltCatalog.BesideRom(rom), File.ReadAllText(rom + ".sym"));
-        }
-        finally
-        {
-            output.Delete(recursive: true);
-        }
+        var rom = ManifestBuilds.Build(ManifestBuilds.Samples().Single(entry => entry.Id == SampleId), target).Rom;
+        return new SampleBuild(File.ReadAllBytes(rom), BuiltCatalog.BesideRom(rom), File.ReadAllText(rom + ".sym"));
     }
 
     // Runs the timeline tool on a ROM, beside which it finds the sample's catalog for a target, with the sample's symbols.

@@ -253,7 +253,7 @@ public abstract class SpriteTableTests
     public void Hardware_board_library_shows_its_tiles_and_moves_the_sprite_with_the_pad_without_plugins()
     {
         var source = File.ReadAllText(TestRepository.File("samples/hardware-board/src/main.rcs"));
-        var libraries = SdkLibraryRegistry.FromDirectories([TestRepository.Directory("samples/hardware-board/lib")]);
+        var libraries = Portable2DTestLibrary.Libraries([TestRepository.Directory("samples/hardware-board/lib")]);
         var rom = Target.CompileWithoutSdkPlugins(source, libraries, ["Tiny.Board"]);
         var run = Target.Run(new TargetBuild(rom, [], null, 0));
 

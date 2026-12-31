@@ -283,7 +283,7 @@ public abstract class StaticFieldTests
 
     private static SdkLibraryRegistry Library(string name, string source)
     {
-        var registry = SdkLibraryRegistry.FromDirectories([TestRepository.Directory("sdk/RetroSharp.Portable2D")]);
+        var registry = Portable2DTestLibrary.Registry;
         Assert.True(registry.TryResolve("RetroSharp.Portable2D", out var portable));
         return new SdkLibraryRegistry([portable!, new SdkLibrary(name, _ => source)]);
     }

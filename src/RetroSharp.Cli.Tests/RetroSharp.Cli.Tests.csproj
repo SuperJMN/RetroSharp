@@ -26,6 +26,8 @@
     <Compile Include="..\RetroSharp.AI.Host.Tests\InMemoryEmulatorTransport.cs" Link="Shared\InMemoryEmulatorTransport.cs" />
     <Compile Include="..\RetroSharp.TestSupport\RuntimeArithmeticCostCases.cs" Link="RuntimeArithmeticCostCases.cs" />
     <Compile Include="..\RetroSharp.TestSupport\Portable2DTestLibrary.cs" Link="Portable2DTestLibrary.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\SharedBuilds.cs" Link="SharedBuilds.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\SharedFrontend.cs" Link="SharedFrontend.cs" />
     <Compile Include="..\RetroSharp.TestSupport\FrozenSdkConsumerScenario.cs" Link="FrozenSdkConsumerScenario.cs" />
     <Compile Include="..\RetroSharp.TestSupport\ActorSlotsStorageSample.cs" Link="ActorSlotsStorageSample.cs" />
     <Compile Include="..\RetroSharp.NES.Tests\ExplicitLibraryTestCompilerProxy.cs" Link="ExplicitLibraryTestCompilerProxy.cs" />

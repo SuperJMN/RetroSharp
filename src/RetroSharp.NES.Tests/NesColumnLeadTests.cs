@@ -992,7 +992,7 @@ public sealed class NesColumnLeadTests(ITestOutputHelper output)
     [Fact]
     public void An_animated_run_entering_from_the_lead_shows_its_current_frame()
     {
-        var animated = AnimatedWorld.Value;
+        var animated = AnimatedWorld;
         var cpu = new NesTestCpu(animated.Build.Rom);
         var variables = animated.Build.Report.UserVariables.ToDictionary(variable => variable.Name.Split('.')[^1], variable => variable.Address, StringComparer.Ordinal);
         var picture = new AnimatedPicture(cpu, animated);
@@ -1105,7 +1105,7 @@ public sealed class NesColumnLeadTests(ITestOutputHelper output)
     public void A_camera_at_16_pixels_a_frame_over_runner_s_world_shows_only_the_world(string order)
     {
         const int speed = 16;
-        var animated = (order == AfterTheFrameWait ? AnimatedWorldMovedAfterTheWait : AnimatedWorld).Value;
+        var animated = order == AfterTheFrameWait ? AnimatedWorldMovedAfterTheWait() : AnimatedWorld;
         var (build, _, _, animatedCells, world) = animated;
         var cpu = new NesTestCpu(build.Rom);
         var targetX = build.Report.UserVariables.Single(variable => variable.Name.EndsWith("targetX", StringComparison.Ordinal)).Address;
@@ -1525,18 +1525,18 @@ public sealed class NesColumnLeadTests(ITestOutputHelper output)
 
     public static TheoryData<string> Orders => new(["before the frame wait", AfterTheFrameWait]);
 
-    // runner's world under AnimatedProgram, compiled once for the tests that animate it, and under the program that
+    // runner's world under AnimatedProgram, and under the program that
     // moves its camera after its frame wait instead.
-    private static readonly Lazy<AnimatedLevel> AnimatedWorld = new(() => CompileAnimatedWorld(AnimatedProgram));
+    private static AnimatedLevel AnimatedWorld => CompileAnimatedWorld(AnimatedProgram);
 
-    private static readonly Lazy<AnimatedLevel> AnimatedWorldMovedAfterTheWait = new(() =>
+    private static AnimatedLevel AnimatedWorldMovedAfterTheWait()
     {
         var source = AnimatedProgram
             .Replace("Camera.SetPosition((i16)targetX, 0);", string.Empty, StringComparison.Ordinal)
             .Replace("Video.WaitVBlank();", "Video.WaitVBlank();\n        Camera.SetPosition((i16)targetX, 0);", StringComparison.Ordinal);
         Assert.True(source.IndexOf("Camera.SetPosition", StringComparison.Ordinal) > source.IndexOf("Video.WaitVBlank", StringComparison.Ordinal), "The program no longer moves its camera after the frame wait.");
         return CompileAnimatedWorld(source);
-    });
+    }
 
     // runner's world under a program: the world as runner itself packs it, the animation of each animated visual id,
     // and the rows of the animated cells of each world column.
@@ -1545,7 +1545,7 @@ public sealed class NesColumnLeadTests(ITestOutputHelper output)
         var game = PerceptionGame.Get("runner");
         var (source, libraries, directories) = game.ComposedProject();
         var packed = ExplicitPortable2DTestHost.Nes.PrepareVideoProgram(
-                source, game.Directory, SdkLibraryRegistry.FromDirectories(directories), libraries, null)
+                source, game.Directory, Portable2DTestLibrary.Libraries(directories), libraries, null)
             .VideoProgram.LibraryMap()
             ?? throw new InvalidOperationException("runner's scene no longer packs, so its camera no longer streams packed columns.");
         Assert.True(packed.Animations is { IsEmpty: false, UsesChrBanks: false }, "runner's scene no longer animates by rewriting tiles; the test has no animated run to bring in.");
@@ -1593,24 +1593,18 @@ public sealed class NesColumnLeadTests(ITestOutputHelper output)
         private readonly Func<int, int, int> changed;
         private readonly NesRomBuildResult build;
 
-        // The tests of the class that run the same program in the same world share its compilation.
-        private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Source, string Directory), Lazy<(NesRomBuildResult Build, NesTiledWorld World)>> Compiled = new();
-
         private LeadMachine(string source, string directory, int changeRow, Func<NesTiledWorld, Func<int, int, int>> changedTiles)
         {
-            (var build, world) = Compiled.GetOrAdd((source, directory), key => new(() => (
-                ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(key.Source, key.Directory, sdkLibraryImports: [Portable2DTestLibrary.Import]),
-                ExplicitPortable2DTestHost.Nes.PrepareVideoProgram(
-                        key.Source, key.Directory, sdkLibraryRegistry: null,
-                        sdkLibraryImports: [Portable2DTestLibrary.Import], sdkPluginRegistry: null)
-                    .VideoProgram.LibraryMap()!.LoweredWorld))).Value;
+            build = ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(source, directory, sdkLibraryImports: [Portable2DTestLibrary.Import]);
+            world = ExplicitPortable2DTestHost.Nes.PrepareVideoProgram(
+                    source, directory, sdkLibraryRegistry: null, sdkLibraryImports: [Portable2DTestLibrary.Import], sdkPluginRegistry: null)
+                .VideoProgram.LibraryMap()!.LoweredWorld;
             Assert.True(
                 build.Report.CodeSymbols.ContainsKey("nes_packed_lead_fill") && build.Report.CodeSymbols.ContainsKey("nes_collect_window_filter"),
                 "The program's packed camera no longer keeps a lead whose queue follows the window; the test does not exercise it.");
             Assert.True(world.StreamY == 0, "The scene no longer streams from row 0.");
             this.changeRow = changeRow;
             changed = changedTiles(world);
-            this.build = build;
             variables = build.Report.UserVariables.ToDictionary(variable => variable.Name.Split('.')[^1], StringComparer.Ordinal);
             Cpu = new NesTestCpu(build.Rom.ToArray());
             Frames(60);

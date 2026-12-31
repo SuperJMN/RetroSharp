@@ -42,7 +42,7 @@ public sealed partial class ChangedCellQueryCostTests
         ];
 
         var name = $"geometry_{width}_{height}_{last}";
-        var build = GeometryBuild(target, name, width, height, GeometrySource(left, top, last, boxes));
+        var build = GeometryBuild(target, width, height, GeometrySource(left, top, last, boxes));
         var script = InputScript.Parse("""{ "warmupSteps": 90, "measuredSteps": 42, "hold": [] }""", name);
         // A streaming column can leave the NES redraw queue full and SetTile must then refuse
         // the change. Let the camera settle and check it before the first write and at every insertion.
@@ -133,7 +133,7 @@ public sealed partial class ChangedCellQueryCostTests
         }
         """;
 
-    private static FrameBudgetBuilds.Build GeometryBuild(string target, string name, int width, int height, string source)
+    private static FrameBudgetBuilds.Build GeometryBuild(string target, int width, int height, string source)
     {
         var directory = TestTemp.NewDirectory("geometry");
         try
@@ -160,7 +160,7 @@ public sealed partial class ChangedCellQueryCostTests
             }));
             var program = FileName("geometry.rcs");
             File.WriteAllText(program, source);
-            return FrameBudgetBuilds.Written(name, program, target);
+            return FrameBudgetBuilds.Project(program, target);
         }
         finally
         {

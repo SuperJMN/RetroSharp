@@ -2036,30 +2036,19 @@ public sealed class RetroSharpAIPluginTests : IDisposable
         var work = TestTemp.NewDirectory("ai-bundle");
         try
         {
-            var plugin = SdkPluginPackageFixture.StageFromProject(
-                Path.Combine(work.FullName, "plugins"), "src/RetroSharp.Sdk.Plugins.AI/RetroSharp.Sdk.Plugins.AI.csproj");
-            var rom = Path.Combine(work.FullName, "bin", "emberwick-ai.gb");
-            var inputsPath = Path.Combine(work.FullName, "inputs.json");
-            var log = new StringWriter();
-            var exit = RetroSharp.Cli.CliRunner.Run(
-                [
-                    "--target", "gb", "--out", rom, "--inputs-out", inputsPath, "--lib-path", TestRepository.Directory("sdk/RetroSharp.AI"),
-                    "--sdk-plugin-path", plugin, TestRepository.File("samples/emberwick-ai/emberwick-ai.retrosharp.json"),
-                ],
-                log,
-                log);
-            Assert.True(exit == 0, log.ToString());
-            Assert.True(Directory.Exists(rom + AIGameBundle.CatalogSuffix), $"The build wrote no catalog beside the ROM:\n{log}");
-            using var record = System.Text.Json.JsonDocument.Parse(File.ReadAllText(inputsPath));
+            var build = ManifestBuilds.Build(ManifestBuilds.Samples().Single(entry => entry.Id == "emberwick-ai-fixture"), "gb");
+            var (rom, name) = (build.Rom, Path.GetFileName(build.Rom));
+            Assert.True(Directory.Exists(rom + AIGameBundle.CatalogSuffix), $"The build wrote no catalog beside the ROM:\n{build.Errors}");
+            using var record = System.Text.Json.JsonDocument.Parse(File.ReadAllText(build.Inputs));
             var inputs = record.RootElement.GetProperty("inputs").EnumerateArray().Select(input => Path.GetFullPath(input.GetString()!)).ToArray();
             var builtCatalog = BuiltCatalog.BesideRom(rom);
             var romBytes = File.ReadAllBytes(rom);
 
             Assert.All(
-                builtCatalog.Files.Keys.Where(path => path != $"emberwick-ai.gb/{AIGameBundle.ManifestFileName}"),
+                builtCatalog.Files.Keys.Where(path => path != $"{name}/{AIGameBundle.ManifestFileName}"),
                 path => Assert.Contains(
                     inputs,
-                    input => input.Replace(Path.DirectorySeparatorChar, '/').EndsWith(path["emberwick-ai.gb".Length..], StringComparison.Ordinal)
+                    input => input.Replace(Path.DirectorySeparatorChar, '/').EndsWith(path[name.Length..], StringComparison.Ordinal)
                         && File.ReadAllBytes(input).SequenceEqual(builtCatalog.Files[path])));
             var moved = builtCatalog.WriteTo(Path.Combine(work.FullName, "elsewhere"));
             var catalog = AIGameCatalog.Load(moved);
@@ -2074,7 +2063,7 @@ public sealed class RetroSharpAIPluginTests : IDisposable
                 (bundle, memory) => new AIHostRuntime(bundle.Manifest, memory, new EpisodicMemoryStore(), bundle.Root));
             var game = await console.GameAsync();
             Assert.True(game is not null, console.Recognition?.ToString());
-            Assert.Equal("emberwick-ai.gb", game.Bundle.Name);
+            Assert.Equal(name, game.Bundle.Name);
             var prompt = game.Runtime.LoadPrompts().Single(prompt => prompt.Role == "CompanionActions");
             Assert.Equal(File.ReadAllText(TestRepository.File("samples/emberwick-ai/prompts/companion.md")), prompt.Text);
             var world = game.Runtime.GetWorldSummary();

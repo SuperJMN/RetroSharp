@@ -15,7 +15,7 @@ public sealed class Portable2DMusicAssetBaselineTests
     {
         var fixture = TestRepository.Path("validation/fixtures/portable2d-music-asset-v1");
         var source = File.ReadAllText(Path.Combine(fixture, "src/main.rcs"));
-        var registry = SdkLibraryRegistry.FromDirectories([TestRepository.Path("sdk/RetroSharp.Portable2D")]);
+        var registry = Portable2DTestLibrary.Registry;
         var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(
             source, fixture, registry,
             sdkPluginRegistry: new SdkPluginRegistry([Portable2DPlugin.Create()]));
@@ -40,7 +40,7 @@ public sealed class Portable2DMusicAssetBaselineTests
     {
         var fixture = TestRepository.Path("validation/fixtures/portable2d-music-operation-v1");
         var source = File.ReadAllText(Path.Combine(fixture, "src/main.rcs"));
-        var registry = SdkLibraryRegistry.FromDirectories([TestRepository.Path("sdk/RetroSharp.Portable2D")]);
+        var registry = Portable2DTestLibrary.Registry;
         var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(
             source, fixture, registry,
             sdkPluginRegistry: new SdkPluginRegistry([Portable2DPlugin.Create()]));
@@ -87,6 +87,6 @@ public sealed class Portable2DMusicAssetBaselineTests
         ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(
             source,
             directory,
-            SdkLibraryRegistry.FromDirectories([TestRepository.Path("sdk/RetroSharp.Portable2D")]),
+            Portable2DTestLibrary.Registry,
             sdkPluginRegistry: new SdkPluginRegistry([Portable2DPlugin.Create()]));
 }

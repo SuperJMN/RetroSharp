@@ -31,7 +31,7 @@ public sealed class NesGeneratedCodePerformanceBaselineTests(ITestOutputHelper o
         public GeneratedCodePerformancePreparedArtifact Build(GeneratedCodePerformanceCase fixture)
         {
             using var materialized = GeneratedCodePerformanceFixtureMaterializer.Materialize(fixtureRoot, fixture);
-            var build = FrameBudgetBuilds.Written(fixture.Id, materialized.ProjectPath, "nes");
+            var build = FrameBudgetBuilds.Project(materialized.ProjectPath, "nes");
             using var report = JsonDocument.Parse(File.ReadAllText(build.BuildReport));
 
             return new GeneratedCodePerformancePreparedArtifact(

@@ -34,6 +34,8 @@
 
   <ItemGroup>
     <Compile Include="..\RetroSharp.TestSupport\Portable2DTestLibrary.cs" Link="Portable2DTestLibrary.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\SharedBuilds.cs" Link="SharedBuilds.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\SharedFrontend.cs" Link="SharedFrontend.cs" />
     <Compile Include="..\RetroSharp.TestSupport\MachineLoweringSeamProbePlugin.cs" Link="MachineLoweringSeamProbePlugin.cs" />
     <Compile Include="..\RetroSharp.TestSupport\DiagnosticAssert.cs" Link="DiagnosticAssert.cs" />
     <Compile Include="..\RetroSharp.TestSupport\LibraryRamLookup.cs" Link="LibraryRamLookup.cs" />

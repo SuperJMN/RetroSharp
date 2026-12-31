@@ -14,15 +14,15 @@ public static partial class ExplicitPortable2DTestHost
 {
     public static class Nes
     {
+        private static readonly SharedBuilds<targetNes::RetroSharp.NES.NesRomBuildResult> Builds = new();
+
         public static byte[] CompileSource(
             SdkProjectSources source,
             string? baseDirectory = null,
             SdkLibraryRegistry? sdkLibraryRegistry = null,
             IReadOnlyList<string>? sdkLibraryImports = null,
             SdkPluginRegistry? sdkPluginRegistry = null) =>
-            targetNes::RetroSharp.NES.NesRomCompiler.CompileSource(
-                Portable2DFrontend.Instance,
-                source, baseDirectory, RegistryOrDefault(sdkLibraryRegistry), ImportsFor(sdkLibraryRegistry, sdkLibraryImports), WithPortable2D(sdkPluginRegistry), Portable2DNesLowering.CreateExtensions());
+            CompileSourceWithReport(source, baseDirectory, sdkLibraryRegistry, sdkLibraryImports, sdkPluginRegistry).Rom;
 
         public static IReadOnlyList<SpriteDraw> CollectSdkOperations(
             SdkProjectSources source,
@@ -62,24 +62,32 @@ public static partial class ExplicitPortable2DTestHost
             IReadOnlyList<SdkPluginAssetImportRequest>? assetImports = null,
             IReadOnlyList<ProjectImmutableDataTable>? projectImmutableData = null,
             targetNes::RetroSharp.NES.NesProgramCapacity? programCapacity = null,
-            RuntimeRamRange? userLocalsOverride = null) =>
-            targetNes::RetroSharp.NES.NesRomCompiler.Compile(
-                Portable2DFrontend.Instance,
-                source,
-                Options(baseDirectory, sdkLibraryRegistry, sdkLibraryImports, sdkPluginRegistry) with
-                {
-                    AssetImports = assetImports,
-                    ProjectImmutableData = projectImmutableData,
-                    GeneratedRomTablesOverride = generatedRomTablesOverride,
-                    Build = new targetNes::RetroSharp.NES.NesRomBuildOptions
+            RuntimeRamRange? userLocalsOverride = null)
+        {
+            var options = Options(baseDirectory, sdkLibraryRegistry, sdkLibraryImports, sdkPluginRegistry);
+            var capacity = programCapacity ?? targetNes::RetroSharp.NES.NesProgramCapacity.Cartridge;
+            var build = Builds.Get(
+                SharedFrontend.Key(
+                    source, baseDirectory, options.SdkLibraryRegistry, options.SdkLibraryImports, options.SdkPluginRegistry, assetImports, projectImmutableData,
+                    packedWorldOverride, generatedRomTablesOverride, $"{shareRepeatedSdkOperations} {userLocalsOverride}", capacity),
+                baseDirectory,
+                () => targetNes::RetroSharp.NES.NesRomCompiler.Compile(
+                    SharedFrontend.Instance,
+                    source,
+                    options with
                     {
-                        PayloadOverride = packedWorldOverride,
-                        ShareRepeatedSdkOperations = shareRepeatedSdkOperations,
-                        ProgramCapacity = userLocalsOverride is { } localsOverride
-                            ? (programCapacity ?? targetNes::RetroSharp.NES.NesProgramCapacity.Cartridge) with { UserLocalsOverride = localsOverride }
-                            : (programCapacity ?? targetNes::RetroSharp.NES.NesProgramCapacity.Cartridge),
-                    },
-                });
+                        AssetImports = assetImports,
+                        ProjectImmutableData = projectImmutableData,
+                        GeneratedRomTablesOverride = generatedRomTablesOverride,
+                        Build = new targetNes::RetroSharp.NES.NesRomBuildOptions
+                        {
+                            PayloadOverride = packedWorldOverride,
+                            ShareRepeatedSdkOperations = shareRepeatedSdkOperations,
+                            ProgramCapacity = userLocalsOverride is { } localsOverride ? capacity with { UserLocalsOverride = localsOverride } : capacity,
+                        },
+                    }));
+            return build with { Rom = [.. build.Rom] };
+        }
 
         internal static byte[] CompileSourceForMmc3TvromTests(
             SdkProjectSources source,
@@ -98,7 +106,7 @@ public static partial class ExplicitPortable2DTestHost
             SdkPluginRegistry? sdkPluginRegistry = null,
             byte[]? packedWorldOverride = null) =>
             targetNes::RetroSharp.NES.NesRomCompiler.Compile(
-                Portable2DFrontend.Instance,
+                SharedFrontend.Instance,
                 source,
                 Options(baseDirectory, sdkLibraryRegistry, sdkLibraryImports, sdkPluginRegistry) with
                 {
@@ -120,7 +128,7 @@ public static partial class ExplicitPortable2DTestHost
             int mmc3PrgBankCount = targetNes::RetroSharp.NES.NesCartridgeLayout.Mmc3SmallestPrgBankCount,
             targetNes::RetroSharp.NES.NesProgramCapacity? programCapacity = null) =>
             targetNes::RetroSharp.NES.NesRomCompiler.Compile(
-                Portable2DFrontend.Instance,
+                SharedFrontend.Instance,
                 source,
                 Options(baseDirectory, sdkLibraryRegistry, sdkLibraryImports, sdkPluginRegistry) with
                 {
@@ -145,7 +153,7 @@ public static partial class ExplicitPortable2DTestHost
             IReadOnlyList<ProjectImmutableDataTable>? projectImmutableData = null)
         {
             var (video, frontend) = targetNes::RetroSharp.NES.NesRomCompiler.PrepareVideoProgram(
-                Portable2DFrontend.Instance,
+                SharedFrontend.Instance,
                 source, baseDirectory, RegistryOrDefault(sdkLibraryRegistry), ImportsFor(sdkLibraryRegistry, sdkLibraryImports), WithPortable2D(sdkPluginRegistry),
                 generatedRomTablesOverride, assetImports, projectImmutableData, machineExtensions: Portable2DNesLowering.CreateExtensions());
             return (video, (PreparedTargetProgram)frontend);

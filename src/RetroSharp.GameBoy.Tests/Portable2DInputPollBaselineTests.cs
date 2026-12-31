@@ -19,7 +19,7 @@ public sealed class Portable2DInputPollBaselineTests
     {
         var fixture = TestRepository.Path("validation/fixtures/portable2d-input-poll-v1");
         var source = File.ReadAllText(Path.Combine(fixture, "src/main.rcs"));
-        var registry = SdkLibraryRegistry.FromDirectories(
+        var registry = Portable2DTestLibrary.Libraries(
             [TestRepository.Path("sdk/RetroSharp.Portable2D")]);
         var build = RetroSharp.GameBoy.GameBoyRomCompiler.CompileSourceWithReport(
             Portable2DFrontend.Instance,

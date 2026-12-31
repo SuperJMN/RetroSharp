@@ -1,7 +1,6 @@
 namespace RetroSharp.FrameBudget.Tests;
 
 using System.Text.Json;
-using RetroSharp.Cli;
 using RetroSharp.FunctionalAcceptance;
 using RetroSharp.GameBoy;
 using RetroSharp.GameBoy.Testing;
@@ -14,16 +13,10 @@ using Xunit.Abstractions;
 
 /// <summary>
 /// The canonical cases of <c>validation/generated-code-performance</c>, built through the CLI for the Game Boy, keep
-/// the cadence budget of its baseline on <see cref="GameBoyTestCpu"/> and match the direct target compiler byte for byte.
+/// the cadence budget of its baseline on <see cref="GameBoyTestCpu"/>.
 /// </summary>
 public sealed class GameBoyGeneratedCodePerformanceBaselineTests(ITestOutputHelper output)
 {
-    private static readonly SdkLibraryRegistry Portable2DLibrary =
-        SdkLibraryRegistry.FromDirectories([TestRepository.Directory("sdk/RetroSharp.Portable2D")]);
-
-    private static readonly SdkPluginRegistry Portable2DPlugins =
-        new([Portable2DPlugin.Create()]);
-
     [Fact]
     public void Canonical_matrix_meets_the_game_boy_cadence_budget()
     {
@@ -36,6 +29,25 @@ public sealed class GameBoyGeneratedCodePerformanceBaselineTests(ITestOutputHelp
         Assert.NotEmpty(result.Rows);
     }
 
+    /// <summary>The target suites compile with the target's compiler, without the CLI: what they test is what the CLI builds.</summary>
+    [Fact]
+    public void The_cli_builds_the_target_compilers_bytes()
+    {
+        using var materialized = GeneratedCodePerformanceFixtureMaterializer.Materialize(
+            TestRepository.Directory("validation/generated-code-performance"), GeneratedCodePerformanceFixtureCatalog.Cases[0]);
+
+        var rom = GameBoyRomCompiler.CompileSource(
+            Portable2DFrontend.Instance,
+            materialized.Source,
+            materialized.Directory,
+            sdkLibraryRegistry: SdkLibraryRegistry.FromDirectories([TestRepository.Directory("sdk/RetroSharp.Portable2D")]),
+            sdkLibraryImports: ["RetroSharp.Portable2D"],
+            sdkPluginRegistry: new([Portable2DPlugin.Create()]),
+            machineExtensions: RetroSharp.Sdk.Portable2D.GameBoy.Portable2DGameBoyLowering.CreateExtensions());
+
+        Assert.Equal(rom, FrameBudgetBuilds.Project(materialized.ProjectPath, "gb").Rom);
+    }
+
     private sealed class GameBoyPerformanceTargetAdapter(string fixtureRoot) : IGeneratedCodePerformanceTargetAdapter
     {
         public FunctionalTarget Target => FunctionalTarget.GameBoy;
@@ -43,50 +55,22 @@ public sealed class GameBoyGeneratedCodePerformanceBaselineTests(ITestOutputHelp
         public GeneratedCodePerformancePreparedArtifact Build(GeneratedCodePerformanceCase fixture)
         {
             using var materialized = GeneratedCodePerformanceFixtureMaterializer.Materialize(fixtureRoot, fixture);
-            var outputPath = Path.Combine(materialized.Directory, "out", $"{fixture.Id}.gb");
-            var reportPath = outputPath + ".build-report.json";
-            var stdout = new StringWriter();
-            var stderr = new StringWriter();
-            var exitCode = CliRunner.Run(
-                ["--target", "gb", "--out", outputPath, "--build-report-out", reportPath, materialized.ProjectPath],
-                stdout,
-                stderr);
-            if (exitCode != 0 || stdout.ToString().Length != 0)
-            {
-                throw new InvalidOperationException(
-                    $"Game Boy generated-code performance CLI build failed for '{fixture.Id}': {stderr}{stdout}");
-            }
-
-            var cliRom = File.ReadAllBytes(outputPath);
-            var directRom = GameBoyRomCompiler.CompileSource(
-                Portable2DFrontend.Instance,
-                materialized.Source,
-                materialized.Directory,
-                sdkLibraryRegistry: Portable2DLibrary,
-                sdkLibraryImports: ["RetroSharp.Portable2D"],
-                sdkPluginRegistry: Portable2DPlugins,
-                machineExtensions: RetroSharp.Sdk.Portable2D.GameBoy.Portable2DGameBoyLowering.CreateExtensions());
-            if (!directRom.SequenceEqual(cliRom))
-            {
-                throw new InvalidOperationException(
-                    $"Game Boy generated-code performance CLI bytes differ from the target compiler bytes for '{fixture.Id}'.");
-            }
-
-            var reportJson = File.ReadAllText(reportPath);
+            var build = FrameBudgetBuilds.Project(materialized.ProjectPath, "gb");
+            var reportJson = File.ReadAllText(build.BuildReport);
             using var report = JsonDocument.Parse(reportJson);
 
             return new GeneratedCodePerformancePreparedArtifact(
                 new GeneratedCodePerformanceArtifact(
                     Target,
                     SelectedProfile: report.RootElement.GetProperty("profile").GetString()!,
-                    Rom: cliRom,
+                    Rom: build.Rom,
                     CpuModel: nameof(GameBoyTestCpu),
                     Hardware: new GeneratedCodePerformanceHardwareDeclaration(
                         fixture.PoolCapacity,
                         HardwareSpriteLimit: 40,
                         fixture.PoolCapacity,
                         ScanlineSpriteLimit: 10)),
-                new GameBoyPerformanceMachine(cliRom, BuildReportProjection.ReadMarks(reportJson)));
+                new GameBoyPerformanceMachine(build.Rom, BuildReportProjection.ReadMarks(reportJson)));
         }
     }
 

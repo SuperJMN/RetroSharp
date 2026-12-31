@@ -13,18 +13,18 @@ using Xunit;
 /// </summary>
 public sealed class TilePiecesSampleTests
 {
-    private static readonly Lazy<(byte[] Rom, IReadOnlyDictionary<string, ushort> Variables)> Build = new(() =>
+    private static (byte[] Rom, IReadOnlyDictionary<string, ushort> Variables) Build()
     {
         var directory = TestRepository.Directory("samples/tile-pieces");
         var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(
             File.ReadAllText(Path.Combine(directory, "src", "main.rcs")),
             directory,
-            sdkLibraryRegistry: SdkLibraryRegistry.FromDirectories([
+            sdkLibraryRegistry: Portable2DTestLibrary.Libraries([
                 TestRepository.Directory("sdk/RetroSharp.Portable2D"),
                 TestRepository.Directory("sdk/RetroSharp.Kinematics")]),
             sdkLibraryImports: [Portable2DTestLibrary.Import, "RetroSharp.Kinematics"]);
         return (build.Rom, build.Report.UserVariables.ToDictionary(variable => variable.Name, variable => variable.Address, StringComparer.Ordinal));
-    });
+    }
 
     [Fact]
     public void The_hero_climbs_the_vine_to_the_ledge_without_gravity() => Play(scenario => scenario.ClimbsTheVineToTheLedgeWithoutGravity());
@@ -40,7 +40,7 @@ public sealed class TilePiecesSampleTests
 
     private static void Play(Action<TilePiecesSampleScenario> story)
     {
-        var (rom, variables) = Build.Value;
+        var (rom, variables) = Build();
         var cpu = new GameBoyTestCpu(rom) { CycleAccurateLy = true, EnforceVblankVramWrites = true };
         story(new TilePiecesSampleScenario(new Machine(cpu, variables)));
         Assert.InRange(cpu.ResetCount, 0, 1);

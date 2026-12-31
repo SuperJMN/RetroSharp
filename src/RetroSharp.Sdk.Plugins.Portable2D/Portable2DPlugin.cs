@@ -142,7 +142,12 @@ public static partial class Portable2DPlugin
                 AudioInitOperationId or AudioUpdateOperationId or MusicPlayOperationId or MusicStopOperationId or
                 SfxPlayOperationId or SfxStopOperationId or AnimationFrameOperationId or AnimationAdvanceOperationId or AnimationPoseOperationId)];
 
-    public static SdkPluginDescriptor Create() => new(
+    private static readonly Lazy<SdkPluginDescriptor> Descriptor = new(Describe);
+
+    /// <summary>The plugin's descriptor, which nothing changes: the same one on every call.</summary>
+    public static SdkPluginDescriptor Create() => Descriptor.Value;
+
+    private static SdkPluginDescriptor Describe() => new(
         Id: PluginId,
         Version: typeof(Portable2DPlugin).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
             .Single(attribute => attribute.Key == "RetroSharpProductVersion").Value!,

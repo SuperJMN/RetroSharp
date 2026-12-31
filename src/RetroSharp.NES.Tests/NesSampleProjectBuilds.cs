@@ -1,6 +1,5 @@
 namespace RetroSharp.NES.Tests;
 
-using System.Collections.Concurrent;
 using System.Text.Json;
 using RetroSharp.NES;
 using RetroSharp.Sdk;
@@ -49,27 +48,20 @@ internal static class NesSampleProjectBuilds
         return samples;
     }
 
-    // Lazy values, so tests that ask for the same sample at once share one compilation.
     private static readonly Lazy<IReadOnlyDictionary<string, NesSample>> CatalogByPath =
         new(() => NesSampleCatalog.NesSamples().ToDictionary(sample => sample.RelativePath, StringComparer.Ordinal));
 
-    private static readonly ConcurrentDictionary<string, Lazy<NesRomBuildResult>> BuildCache = new(StringComparer.Ordinal);
-
     internal static NesRomBuildResult Build(string relativePath)
     {
-        var cached = BuildCache.GetOrAdd(relativePath, path => new(() =>
-        {
-            var (source, baseDirectory, libraryPaths, libraries, pluginRegistry, assetImports, projectImmutableData) = Compose(path);
-            return ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(
-                source,
-                baseDirectory,
-                sdkLibraryRegistry: libraryPaths.Count == 0 ? null : SdkLibraryRegistry.FromDirectories(libraryPaths),
-                sdkLibraryImports: libraries,
-                sdkPluginRegistry: pluginRegistry,
-                assetImports: assetImports,
-                projectImmutableData: projectImmutableData);
-        })).Value;
-        return cached with { Rom = (byte[])cached.Rom.Clone() };
+        var (source, baseDirectory, libraryPaths, libraries, pluginRegistry, assetImports, projectImmutableData) = Compose(relativePath);
+        return ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(
+            source,
+            baseDirectory,
+            sdkLibraryRegistry: libraryPaths.Count == 0 ? null : Portable2DTestLibrary.Libraries(libraryPaths),
+            sdkLibraryImports: libraries,
+            sdkPluginRegistry: pluginRegistry,
+            assetImports: assetImports,
+            projectImmutableData: projectImmutableData);
     }
 
     private static (SdkProjectSources Source, string BaseDirectory, IReadOnlyList<string> LibraryPaths,

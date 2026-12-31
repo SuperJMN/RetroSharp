@@ -2,7 +2,6 @@ namespace RetroSharp.NES.Tests;
 
 using RetroSharp.Core;
 using RetroSharp.NES;
-using RetroSharp.Sdk;
 using RetroSharp.Sdk.CompilerModel;
 using RetroSharp.Sdk.Plugins.Portable2D;
 using RetroSharp.TestSupport;
@@ -18,7 +17,7 @@ public sealed class Portable2DRawPaletteBaselineTests
         var build = ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(
             source,
             fixture,
-            SdkLibraryRegistry.FromDirectories([TestRepository.Path("sdk/RetroSharp.Portable2D")]),
+            Portable2DTestLibrary.Registry,
             sdkPluginRegistry: new SdkPluginRegistry([Portable2DPlugin.Create()]));
         var frameCount = build.Report.UserVariables.Single(variable => variable.Name == "frameCount").Address;
         var cpu = new NesTestCpu(build.Rom);

@@ -17,13 +17,10 @@ public sealed class FrostArenaCadenceTests(ITestOutputHelper output)
     // the worst probe measured ~3,900 cycles; the resident flag grid measured 588.
     private const int MaximumCyclesPerCollisionProbe = 800;
 
-    private static readonly Lazy<NesRomBuildResult> Build = new(() =>
-        NesSampleProjectBuilds.Build("benchmarks/frost-arena/frost-arena.retrosharp.json"));
-
     [Fact]
     public void Frost_arena_collision_probes_have_a_bounded_cycle_cost()
     {
-        var build = Build.Value;
+        var build = NesSampleProjectBuilds.Build("benchmarks/frost-arena/frost-arena.retrosharp.json");
         Assert.Contains(build.Report.SharedSdkSubroutines, subroutine =>
             subroutine.Label.StartsWith("nes_sdk_shared_camera_aabb_", StringComparison.Ordinal));
 

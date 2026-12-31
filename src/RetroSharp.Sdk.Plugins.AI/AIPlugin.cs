@@ -18,7 +18,7 @@ public static class AIPlugin
     public const int EventCapacity = 8;
     public const int EventStride = 3;
 
-    public static SdkPluginDescriptor Create() => new(
+    private static readonly SdkPluginDescriptor Descriptor = new(
         Id: PluginId,
         Version: typeof(AIPlugin).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
             .Single(attribute => attribute.Key == "RetroSharpProductVersion").Value!,
@@ -36,4 +36,7 @@ public static class AIPlugin
         [
             new SdkPluginProgramAnalyzer(AnalyzerId, AIProgramAnalyzer.Analyze),
         ]);
+
+    /// <summary>The plugin's descriptor, which nothing changes: the same one on every call.</summary>
+    public static SdkPluginDescriptor Create() => Descriptor;
 }
