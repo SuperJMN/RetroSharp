@@ -7,13 +7,15 @@ public enum SdkPluginOperationCallKind
 }
 
 /// <summary>The language type of an operation's result: a <c>bool</c> or <c>u8</c> leaves a byte the target widens as it widens
-/// any byte, an <c>i16</c> a complete word.</summary>
+/// any byte, an <c>i16</c> a complete word, and an unsigned integer the one of the two that the type its extern declares takes,
+/// <c>u8</c> or <c>u16</c>, which an enum of the library may decide program by program.</summary>
 public enum SdkPluginReturnKind
 {
     Void,
     Bool,
     U8,
     I16,
+    Unsigned,
 }
 
 public enum SdkPluginOperandRole

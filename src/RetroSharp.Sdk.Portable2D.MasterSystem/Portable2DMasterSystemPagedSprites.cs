@@ -207,7 +207,7 @@ internal sealed class Portable2DMasterSystemPagedSprites
         string? emptyLabel = null;
         string? doneLabel = null;
 
-        if (draw.Frame is SdkByteExpression.Constant constant)
+        if (draw.Frame is SdkWordExpression.Constant constant)
         {
             if (constant.Value >= frameCount)
             {
@@ -225,9 +225,20 @@ internal sealed class Portable2DMasterSystemPagedSprites
                 emitFlipBranch(flips, draw.StaticTransform, flip => builder.LoadDe(checked((ushort)((OrientationIndexOf(info, flip) * frameCount) + constant.Value + 1))));
             }
         }
+        else if (draw.Frame.IsWord(context.Expressions.IsWordStorage))
+        {
+            emptyLabel = builder.CreateLabel("paged_sprite_empty");
+            doneLabel = builder.CreateLabel("paged_sprite_done");
+            Z80FamilySpritePieces.EmitWideFrameToHl(builder, context.Expressions.EmitWordExpressionToA, draw.Frame, frameCount, emptyLabel);
+            builder.PushHl();
+            emitFlipBranch(flips, draw.StaticTransform, flip => builder.LoadDe(checked((ushort)((OrientationIndexOf(info, flip) * frameCount) + 1))));
+            builder.PopHl();
+            builder.AddHlDe();
+            builder.Emit(0xEB); // EX DE,HL
+        }
         else
         {
-            context.Expressions.EmitByteExpressionToA(draw.Frame);
+            context.Expressions.EmitByteExpressionToA(draw.Frame.LowByte);
             if (frameCount <= byte.MaxValue)
             {
                 emptyLabel = builder.CreateLabel("paged_sprite_empty");

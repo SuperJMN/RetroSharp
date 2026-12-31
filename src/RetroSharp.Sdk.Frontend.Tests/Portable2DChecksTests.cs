@@ -44,7 +44,7 @@ public sealed class Portable2DChecksTests
                 SpriteId: "player",
                 X: new SdkWordExpression.Constant(72),
                 Y: WordField("player", "y"),
-                Frame: Field("player", "frame"),
+                Frame: WordField("player", "frame"),
                 FlipX: Field("player", "flipX"),
                 PaletteSlot: 1,
                 StaticTransform: SpriteTransform.None),
@@ -75,7 +75,7 @@ public sealed class Portable2DChecksTests
         Assert.Equal("player", sprite.SpriteId);
         Assert.Equal(new SdkWordExpression.Constant(72), sprite.X);
         Assert.Equal(WordField("player", "y"), sprite.Y);
-        Assert.Equal(Field("player", "frame"), sprite.Frame);
+        Assert.Equal(WordField("player", "frame"), sprite.Frame);
         Assert.Equal(Field("player", "flipX"), sprite.FlipX);
         Assert.Equal(SpriteTransform.None, sprite.StaticTransform);
         Assert.IsType<SdkWorldTileFlagsCall>(collisions[0]);
@@ -131,7 +131,7 @@ public sealed class Portable2DChecksTests
                 "player",
                 X: WordField("player", "x"),
                 Y: WordField("player", "y"),
-                Frame: Field("player", "frame"),
+                Frame: WordField("player", "frame"),
                 FlipX: Field("player", "flipX"),
                 PaletteSlot: 1,
                 StaticTransform: SpriteTransform.None));

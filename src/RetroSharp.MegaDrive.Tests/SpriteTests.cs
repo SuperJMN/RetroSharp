@@ -1506,7 +1506,28 @@ public sealed class SpriteTests : IDisposable
     public void A_variant_put_on_a_character_is_all_it_shows_of_its_part_in_every_frame(string? ownFile)
     {
         SpriteVariantsScenario.WriteArt(folder.FullName, ownFile);
-        var source = SpriteVariantsScenario.Source;
+
+        AssertPlays(SpriteVariantsScenario.Source, looks: 7, frames: 90);
+    }
+
+    [Fact]
+    public void A_character_of_68_drawings_shows_each_of_two_swords_with_each_of_two_shields_in_all_of_them()
+    {
+        WideFramesScenario.WriteCombinations(folder.FullName);
+
+        AssertPlays(WideFramesScenario.Combinations, WideFramesScenario.CombinationsShown, frames: 200);
+    }
+
+    [Fact]
+    public void An_animation_of_the_last_frames_of_a_file_of_300_plays_alone_and_under_another()
+    {
+        WideFramesScenario.WriteAnimations(folder.FullName);
+
+        AssertPlays(WideFramesScenario.Animations, WideFramesScenario.AnimationsShown, frames: 200);
+    }
+
+    private void AssertPlays(string source, int looks, int frames)
+    {
         var screen = new Screen(Build(source[(source.IndexOf(';') + 1)..]));
         screen.FirstPicture();
 
@@ -1515,7 +1536,7 @@ public sealed class SpriteTests : IDisposable
             var picture = screen.Frame();
             int At(int x, int y) => BitConverter.ToInt32([.. Pixel(picture, x, y), 0]);
             return (x, y) => At(x, y) == At(0, 0) ? null : At(x, y);
-        });
+        }, looks, frames);
     }
 
     [Fact]

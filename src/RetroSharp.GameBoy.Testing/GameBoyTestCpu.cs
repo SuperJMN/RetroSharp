@@ -513,7 +513,7 @@ public sealed class GameBoyTestCpu
         0xC6 or 0xCE or 0xD6 or 0xDE or 0xE6 or 0xF6 or 0xEE or 0xFE => 8, // ALU A,n
         0x0B or 0x03 or 0x13 or 0x1B or 0x23 or 0x2B => 8,        // INC/DEC rr
         0x09 or 0x19 or 0x29 => 8,                       // ADD HL,rr
-        0x12 or 0x1A or 0x0A or 0x22 or 0x2A or 0x32 or 0x77 or 0x71 or 0x72 or 0x73 or 0x7E => 8, // LD (DE),A / LD A,(rr)/(HL) loads/stores
+        0x12 or 0x1A or 0x0A or 0x22 or 0x2A or 0x32 or 0x77 or 0x70 or 0x71 or 0x72 or 0x73 or 0x7E => 8, // LD (DE),A / LD A,(rr)/(HL) loads/stores
         0x46 or 0x4E or 0x56 or 0x5E or 0x66 => 8,       // LD r,(HL)
         0x86 or 0x8E or 0x96 or 0xBE => 8,               // ADD/ADC/SUB/CP A,(HL)
         0xA6 or 0xAE or 0xB6 => 8,                       // AND/XOR/OR (HL)
@@ -1148,6 +1148,7 @@ public sealed class GameBoyTestCpu
             case 0x2A: a = ReadByte(Hl); SetHl((ushort)(Hl + 1)); break; // LD A,(HL+)
             case 0x32: WriteByte(Hl, a); SetHl((ushort)(Hl - 1)); break; // LD (HL-),A
             case 0x77: WriteByte(Hl, a); break;                 // LD (HL),A
+            case 0x70: WriteByte(Hl, b); break;                 // LD (HL),B
             case 0x71: WriteByte(Hl, c); break;                 // LD (HL),C
             case 0x72: WriteByte(Hl, d); break;                 // LD (HL),D
             case 0x73: WriteByte(Hl, e); break;                 // LD (HL),E

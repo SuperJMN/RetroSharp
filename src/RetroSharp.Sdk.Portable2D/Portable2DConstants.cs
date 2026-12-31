@@ -63,6 +63,10 @@ internal static class Portable2DConstants
         // Static array bound for the largest scene. Unused arrays disappear in programs without animations.
         new("", "__rs_animation_slots", _ => 1, "the number of animated tiles in the largest scene"),
 
+        // The number of no frame, a member of SpriteFrame that keeps the language's storage of it wide enough: a byte's
+        // last, or a word's where the frames' analyzer finds a sprite with more than a byte numbers (#442).
+        new("", "__rs_no_frame", _ => byte.MaxValue, "the number that no frame of a sprite has"),
+
         // 1 where the HUD is drawn with sprites (SdkHud.Sprites), else 0, which hud.rcs reads as Hud.UsesSprites (#3375).
         // The camera that decides it is known once the program is lowered, so the frontend's preparation settles it
         // (TargetFrontendPreparation.Prepare), not the analyses.

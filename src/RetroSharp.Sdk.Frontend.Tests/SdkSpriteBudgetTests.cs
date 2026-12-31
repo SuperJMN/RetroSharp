@@ -31,7 +31,7 @@ public sealed class SdkSpriteBudgetTests
             .. (optional ?? []).Select(offset => new SdkSpriteBudgetPiece(offset, Optional: true)),
         ]);
 
-    private static SpriteDraw Draw(SdkWordExpression y, SdkByteExpression frame) => new(
+    private static SpriteDraw Draw(SdkWordExpression y, SdkWordExpression frame) => new(
         "Art",
         new SdkWordExpression.Constant(24),
         y,
@@ -40,7 +40,7 @@ public sealed class SdkSpriteBudgetTests
         PaletteSlot: 0,
         SpriteTransform.None);
 
-    private static readonly SdkByteExpression RuntimeFrame = new SdkByteExpression.Variable(new SdkStorageLocation.Local("frame"));
+    private static readonly SdkWordExpression RuntimeFrame = new SdkWordExpression.Variable(new SdkStorageLocation.Local("frame"));
 
     [Theory]
     [MemberData(nameof(Targets))]
@@ -48,7 +48,7 @@ public sealed class SdkSpriteBudgetTests
     {
         var budget = SdkSpriteBudget.Draw(
             Target(target),
-            Draw(new SdkWordExpression.Constant(40), new SdkByteExpression.Constant(0)),
+            Draw(new SdkWordExpression.Constant(40), new SdkWordExpression.Constant(0)),
             [LineWithOverlay]);
 
         Assert.Equal(10, budget.HardwareSprites);
@@ -65,9 +65,9 @@ public sealed class SdkSpriteBudgetTests
         IReadOnlyList<SdkSpriteBudgetFrame> frames = [Frame([0, 0]), Frame([0, 8, 16, 16])];
         var y = new SdkWordExpression.Constant(40);
 
-        Assert.Equal(2, SdkSpriteBudget.Draw(Target(target), Draw(y, new SdkByteExpression.Constant(0)), frames).HardwareSprites);
+        Assert.Equal(2, SdkSpriteBudget.Draw(Target(target), Draw(y, new SdkWordExpression.Constant(0)), frames).HardwareSprites);
         Assert.Equal(4, SdkSpriteBudget.Draw(Target(target), Draw(y, RuntimeFrame), frames).HardwareSprites);
-        Assert.Equal(4, SdkSpriteBudget.Draw(Target(target), Draw(y, new SdkByteExpression.Constant(2)), frames).HardwareSprites);
+        Assert.Equal(4, SdkSpriteBudget.Draw(Target(target), Draw(y, new SdkWordExpression.Constant(2)), frames).HardwareSprites);
         Assert.Equal(2, SdkSpriteBudget.Draw(Target(target), Draw(y, RuntimeFrame), frames).HardwareSpritesByScanline[40]);
     }
 
@@ -80,7 +80,7 @@ public sealed class SdkSpriteBudgetTests
 
         var budget = SdkSpriteBudget.Draw(
             Target(target),
-            Draw(new SdkWordExpression.Constant(40), new SdkByteExpression.Constant(0)),
+            Draw(new SdkWordExpression.Constant(40), new SdkWordExpression.Constant(0)),
             [authored, mirrored]);
 
         Assert.Equal(3, budget.HardwareSprites);

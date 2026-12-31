@@ -18,6 +18,9 @@ internal sealed class NesCompiledSpriteAsset
 
     public required int LogicalHeight { get; init; }
 
+    /// <summary>The frames one byte tells apart, and so those a table read by one has.</summary>
+    public const int ByteFrames = byte.MaxValue + 1;
+
     public int FrameCount => Frames.Count;
 
     /// <summary>How many tiles a frame takes when all of them show the same pieces.</summary>
@@ -33,7 +36,8 @@ internal sealed class NesCompiledSpriteAsset
     /// <summary>
     /// Whether each frame lists pieces of its own, instead of all showing <see cref="Pieces"/>. Separate lists
     /// save hardware sprites in the frame with most, as they do when frames start at
-    /// different rows (<see cref="SpriteFrameCuts"/>), whose cells are never the same.
+    /// different rows (<see cref="SpriteFrameCuts"/>), whose cells are never the same. A sprite of more frames than
+    /// a byte tells apart always has them, as the shared list is read by tables of a frame's byte.
     /// </summary>
     public required bool ListsEachFrame { get; init; }
 
@@ -41,8 +45,8 @@ internal sealed class NesCompiledSpriteAsset
     public int StartRow => Frames.MaxBy(frame => frame.OwnPieces.Count)!.StartRow;
 
     /// <summary>Whether a draw of <paramref name="frame"/> writes that frame's own pieces: always when each lists its own, and for a constant frame with blank ones.</summary>
-    public bool DrawsOwnPieces(SdkByteExpression frame) =>
-        ListsEachFrame || (frame is SdkByteExpression.Constant { Value: var index } && Frames[index].Pieces.Any(piece => piece.Blank));
+    public bool DrawsOwnPieces(SdkWordExpression frame) =>
+        ListsEachFrame || (frame is SdkWordExpression.Constant { Value: var index } && Frames[index].Pieces.Any(piece => piece.Blank));
 
     public required IReadOnlyList<byte[]?> SuggestedPalettes { get; init; }
 
@@ -256,7 +260,7 @@ internal static class NesSpriteAssetCompiler
             cutting,
             sharesFlippedTiles: true);
         var shared = layout.SelectMany(frame => frame.Cells).Distinct().OrderBy(cell => (cell.Layer, cell.Cell.SourceY, cell.Cell.SourceX)).ToArray();
-        var listsEachFrame = layout.Max(frame => frame.Cells.Count) < shared.Length;
+        var listsEachFrame = layout.Max(frame => frame.Cells.Count) < shared.Length || layout.Count > NesCompiledSpriteAsset.ByteFrames;
         var frames = new List<NesCompiledSpriteFrame>(layout.Count);
         var tileData = new List<byte>();
         foreach (var (laidOut, frameIndex) in layout.Select((frame, index) => (frame, index)))

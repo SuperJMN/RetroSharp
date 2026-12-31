@@ -70,7 +70,7 @@ public sealed record SpriteDrawPlan(
         SpriteDrawArt art)
     {
         var frameCount = art.FramePieces(SpriteTransform.None).Count;
-        if (draw.Frame is SdkByteExpression.Constant { Value: var frame } && (frame < 0 || frame >= frameCount))
+        if (draw.Frame is SdkWordExpression.Constant { Value: var frame } && (frame < 0 || frame >= frameCount))
         {
             throw Diagnostics.Error(
                 draw.FrameArgument.Span,
@@ -91,7 +91,7 @@ public sealed record SpriteDrawPlan(
     internal static IEnumerable<Diagnostic> StillPictureWarnings(
         IEnumerable<SpriteDraw> draws, IReadOnlyDictionary<string, SdkPluginSpriteAssetDescriptor> sprites) =>
         draws
-            .Where(draw => draw.Frame is not SdkByteExpression.Constant)
+            .Where(draw => draw.Frame is not SdkWordExpression.Constant)
             .GroupBy(draw => draw.FrameArgument.Span)
             .Where(call => call.All(draw => IsStillPicture(sprites[draw.SpriteId].DeclaredPath)))
             .SelectMany(call => call)
@@ -157,7 +157,7 @@ public sealed record SpriteDrawPlan(
                 }
 
                 var key = (draw.SpriteId, flip);
-                if (draw.Frame is SdkByteExpression.Constant constant)
+                if (draw.Frame is SdkWordExpression.Constant constant)
                 {
                     if (!result.TryGetValue(key, out var existing))
                     {

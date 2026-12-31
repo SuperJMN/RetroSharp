@@ -242,7 +242,7 @@ public static class Portable2DChecks
         var span = draw.Span;
         ValidateWordExpression(span, draw.X, "sprite X", allowNegative: true);
         ValidateWordExpression(span, draw.Y, "sprite Y", allowNegative: true);
-        ValidateByteExpression(span, draw.Frame, "sprite frame");
+        ValidateWordExpression(span, draw.Frame, "sprite frame");
         // A flip that is the constant false asks for nothing, so only a possible flip needs the
         // target to support it.
         if (draw.FlipX is not null)

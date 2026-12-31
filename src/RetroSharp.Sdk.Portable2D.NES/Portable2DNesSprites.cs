@@ -103,10 +103,17 @@ internal sealed partial class Portable2DNesSprites : ISdkSpriteEmitter
     {
         SpriteAnimationClip.For(patterns.AnimationClips, call).Emit(call.Advances, context.Expressions.TrySourceConstant(call.Tick, out var value) ? value : null,
             () => context.Expressions.EmitExpressionToA(call.Tick),
-            new(builder.CreateLabel, builder.Label, builder.JumpAbsolute, builder.LoadAImmediate, builder.CompareImmediate,
+            new(builder.CreateLabel, builder.Label, builder.JumpAbsolute, Load, builder.CompareImmediate,
                 label => builder.BranchRelative(0x90, label), () => builder.AddImmediate(1), // BCC leaves carry clear
                 duration => { builder.SetCarry(); builder.SubtractImmediate(duration); },
                 label => builder.BranchRelative(0xB0, label)));
+
+        // A word is in A and X.
+        void Load(int value)
+        {
+            builder.LoadAImmediate(value & 0xFF);
+            if (call.Word) builder.LoadXImmediate(value >> 8);
+        }
     }
 
     private void EmitDrawLogicalSprite(SpriteDraw operation)
@@ -226,7 +233,7 @@ internal sealed partial class Portable2DNesSprites : ISdkSpriteEmitter
 
         bandIndexedByY = true;
         // The list reader saves the band while Y walks the pieces and restores it for the effect.
-        var readsList = asset.ListsEachFrame && operation.Frame is not SdkByteExpression.Constant;
+        var readsList = asset.ListsEachFrame && operation.Frame is not SdkWordExpression.Constant;
         using (readsList ? null : builder.KeepY($"the banded draw of NES sprite '{asset.Name}'"))
         {
             try
@@ -257,6 +264,24 @@ internal sealed partial class Portable2DNesSprites : ISdkSpriteEmitter
         bool fullWordY,
         bool allowShared = true)
     {
+        // Beside a sprite whose frames take two bytes, one of fewer reads the low one, and shows none past it.
+        if (asset.FrameCount <= NesCompiledSpriteAsset.ByteFrames && operation.Frame.IsWord(context.Expressions.IsWordStorage))
+        {
+            var past = builder.CreateLabel("sprite_frame_past_byte");
+            var done = builder.CreateLabel("sprite_frame_shown");
+            context.Expressions.EmitWordExpressionToA(operation.Frame, highByte: true);
+            builder.TestA();
+            builder.JumpIf(0xD0, past); // BNE
+            EmitDrawLogicalSpriteBody(
+                operation with { Frame = SdkWordExpression.ZeroExtended(operation.Frame.LowByte) },
+                asset, physicalPaletteSlot, firstHardwareSprite, reservationPieceCount, fullWordX, fullWordY, allowShared);
+            builder.JumpAbsolute(done);
+            builder.Label(past);
+            EmitHiddenSpriteSlots(firstHardwareSprite, reservationPieceCount);
+            builder.Label(done);
+            return;
+        }
+
         var sharedShape = SharedDrawLogicalSpriteShapeFor(operation);
 
         if (allowShared
@@ -273,7 +298,7 @@ internal sealed partial class Portable2DNesSprites : ISdkSpriteEmitter
         }
 
         var useDeduplicatedPath = !asset.UsesContiguousArithmeticTiles;
-        var runtimeFrame = operation.Frame is not SdkByteExpression.Constant;
+        var runtimeFrame = operation.Frame is not SdkWordExpression.Constant;
 
         var cursor = SharedRuntimeIndexedFieldCursor(operation.X, operation.Y, operation.Frame, operation.FlipX, operation.FlipY);
         if (cursor is { } sharedCursor)
@@ -302,7 +327,7 @@ internal sealed partial class Portable2DNesSprites : ISdkSpriteEmitter
             string? pastLastLabel = null;
             if (runtimeFrame)
             {
-                context.Expressions.EmitExpressionToA(operation.Frame);
+                context.Expressions.EmitExpressionToA(operation.Frame.LowByte);
                 pastLastLabel = EmitJumpIfFramePastLast(asset);
             }
 
@@ -310,7 +335,7 @@ internal sealed partial class Portable2DNesSprites : ISdkSpriteEmitter
             {
                 var pagedChrPages = patterns.BankPages(operation.SpriteId);
                 var pagedChrTableNeeded = pagedChrPages is not null && !AllEqual(pagedChrPages);
-                var staticFrameIndex = operation.Frame is SdkByteExpression.Constant constantFrame
+                var staticFrameIndex = operation.Frame is SdkWordExpression.Constant constantFrame
                     ? constantFrame.Value
                     : asset.FrameCount == 1 ? 0 : (int?)null;
                 var needsRuntimeTable = staticFrameIndex is null && (AssetNeedsAnyRuntimeTable(asset) || pagedChrTableNeeded);
@@ -486,7 +511,7 @@ internal sealed partial class Portable2DNesSprites : ISdkSpriteEmitter
 
                     EmitSpriteDrawY(constantY, operation.FlipY, asset, piece, oamAddress);
 
-                    EmitSpriteTile(operation.Frame, asset, piece.TileOffset, cacheDynamicTileBase);
+                    EmitSpriteTile(operation.Frame.LowByte, asset, piece.TileOffset, cacheDynamicTileBase);
                     EmitStoreOamByte((ushort)(oamAddress + 1));
 
                     EmitSpriteDrawAttributes(
@@ -526,7 +551,7 @@ internal sealed partial class Portable2DNesSprites : ISdkSpriteEmitter
         int firstHardwareSprite,
         int reservationPieceCount)
     {
-        if (operation.Frame is not SdkByteExpression.Constant constantFrame)
+        if (operation.Frame is not SdkWordExpression.Constant constantFrame)
         {
             EmitListedFrame(operation, asset, physicalPaletteSlot, firstHardwareSprite, reservationPieceCount);
             return;
@@ -595,7 +620,7 @@ internal sealed partial class Portable2DNesSprites : ISdkSpriteEmitter
             builder.StoreAAbsolute(SpriteYHigh);
             if (shape.Frame.Kind is SharedByteOperandKind.Runtime)
             {
-                context.Expressions.EmitExpressionToA(operation.Frame);
+                context.Expressions.EmitExpressionToA(operation.Frame.LowByte);
                 builder.StoreAAbsolute(Operands.Frame);
             }
 
@@ -636,7 +661,7 @@ internal sealed partial class Portable2DNesSprites : ISdkSpriteEmitter
                 }
             }
 
-            foreach (var table in frameTables.Values)
+            foreach (var table in frameTables.Values.SelectMany(frames => frames.Pages))
             {
                 builder.Label(table.Low);
                 foreach (var label in table.Pieces)
@@ -1774,6 +1799,6 @@ internal sealed partial class Portable2DNesSprites : ISdkSpriteEmitter
             operation.SpriteId,
             sprites.PaletteSlots(operation.SpriteId, operation.PaletteSlot)[0],
             operation.StaticTransform,
-            SharedByteOperandShape.From(operation.Frame),
+            SharedByteOperandShape.From(operation.Frame.LowByte),
             SharedByteOperandShape.From(operation.FlipX));
 }

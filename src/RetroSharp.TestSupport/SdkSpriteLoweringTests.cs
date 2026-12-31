@@ -1282,6 +1282,110 @@ public abstract class SdkSpriteLoweringTests
         Assert.Equal(3, new[] { shown[(40, 40)], shown[(42, 40)], shown[(82, 40)] }.Distinct().Count());
     }
 
+    // A sprite of 300 frames and a smaller one, each paged when it has many drawings, and one whose pieces change places in
+    // a frame. Both draw the same frame, so the smaller one shows nothing past its last.
+    [Theory]
+    [InlineData(300, false, 2)]
+    [InlineData(300, true, 2)]
+    [InlineData(8, false, 70)]
+    public void A_sprite_of_300_frames_shows_those_past_255_beside_one_of_few(int drawings, bool moves, int foeFrames) =>
+        AssertShowsBeside(drawings, moves, foeFrames);
+
+    protected void AssertShowsBeside(int drawings, bool moves, int foeFrames)
+    {
+        string[][] hero = [.. Enumerable.Range(0, 300).Select(frame => NumberedDrawing(frame % drawings))];
+        hero[298] = moves ? Lowered(hero[298]) : hero[298];
+        string[][] foe = [.. Enumerable.Range(0, foeFrames).Select(frame => NumberedDrawing(299 - frame))];
+        var directory = Directory.CreateTempSubdirectory("retrosharp-wide-paged").FullName;
+        Sprite(hero).Tag("early", 0, 63).Tag("late", 236, 299).Write(directory, "hero.aseprite");
+        Sprite(foe).Write(directory, "foe.aseprite");
+        var build = Target.Build(
+            """
+              import RetroSharp.Portable2D;
+              SpriteAsset Hero = Sprite.Asset("hero.aseprite", 1);
+              SpriteAsset Foe = Sprite.Asset("foe.aseprite", 1);
+              AnimationClip Early = Animation.Clip(Hero, "early");
+              AnimationClip Late = Animation.Clip(Hero, "late");
+              void Main() {
+                  Video.Init();
+                  u8 at = 0;
+                  bool late = false;
+                  bool flipX = false;
+                  bool flipY = false;
+                  while (true) {
+                      Video.WaitVBlank();
+                      SpriteFrame frame = late ? Animation.Pose(Late, at) : Animation.Pose(Early, at);
+                      Sprite.DrawTransformed(Hero, 40, 48, frame, flipX, flipY);
+                      Sprite.DrawTransformed(Foe, 96, 48, frame, flipX, flipY);
+                  }
+              }
+              """,
+            directory);
+        Assert.Equal(
+            new[] { ("Foe", foeFrames), ("Hero", drawings) }.Where(sprite => sprite.Item2 >= 70).Select(sprite => sprite.Item1),
+            build.ReportSections.Sprites().Assets.Where(asset => asset.Residency == "paged").Select(asset => asset.Name).Order());
+        var run = Target.Run(build);
+        var shownFrames = 30;
+        run.RunFrames(shownFrames);
+
+        // Frames 236, 255, 256, 299 and 298 of the file, one of the first in between, and a pose of neither.
+        foreach (var (late, at) in new[] { (1, 0), (1, 19), (0, 20), (1, 20), (0, 0), (1, 63), (1, 62), (1, 64), (0, 63) })
+        {
+            for (var flips = 0; flips < 4; flips++)
+            {
+                var (flipX, flipY) = ((flips & 1) != 0, (flips & 2) != 0);
+                run.SetByteAt(run.Variables["at"].Address, at);
+                run.SetByteAt(run.Variables["late"].Address, late);
+                run.SetByteAt(run.Variables["flipX"].Address, flipX ? 1 : 0);
+                run.SetByteAt(run.Variables["flipY"].Address, flipY ? 1 : 0);
+                run.RunFrames(shownFrames += 8);
+
+                IEnumerable<KeyValuePair<(int X, int Y), int>> Shown(string[][] frames, int x) =>
+                    at < 64 && at + (late * 236) < frames.Length ? ShownPicture(frames[at + (late * 236)], x, 48, 0, flipX, flipY) : [];
+                AssertPicture(
+                    $"{Target.Id}: late {late}, at {at}, flipX {flipX}, flipY {flipY}",
+                    Shown(hero, 40).Concat(Shown(foe, 96)).ToDictionary(),
+                    Picture(run));
+            }
+        }
+
+        Assert.Equal(0, run.Resets);
+        run.AssertVideoSafe();
+
+        static TestAseprite Sprite(string[][] drawings) =>
+            drawings.Aggregate(new TestAseprite(16, 16).Layer("only"), (art, rows) => art.Frame(34, TestAseprite.Cel.Of(0, 0, 0, rows)));
+    }
+
+    // A byte numbers its 256 frames and goes round them, and the number of a drawing the tag does not have is none of theirs.
+    [Theory]
+    [InlineData("number", new[] { 0 })]
+    [InlineData("Animation.Pose(Last, at)", new int[0])]
+    public void A_sprite_of_256_frames_shows_its_last_drawing_and_nothing_for_one_past_it(string frame, int[] past)
+    {
+        var directory = Directory.CreateTempSubdirectory("retrosharp-256-frames").FullName;
+        Enumerable.Range(0, 256)
+            .Aggregate(new TestAseprite(16, 16).Layer("only"), (art, frame) => art.Frame(100, TestAseprite.Cel.Of(0, 0, 0, NumberedDrawing(frame % 7))))
+            .Tag("last", 254, 255).Write(directory, "meter.aseprite");
+        var run = Target.Run(Target.Build(
+            $$"""
+              import RetroSharp.Portable2D;
+              SpriteAsset Meter = Sprite.Asset("meter.aseprite", 1);
+              AnimationClip Last = Animation.Clip(Meter, "last");
+              void Main() {
+                  Video.Init();
+                  u8 at = 1;
+                  while (true) { Video.WaitVBlank(); u8 number = at + 254; Sprite.Draw(Meter, 40, 48, {{frame}}); }
+              }
+              """,
+            directory));
+
+        run.RunFrames(20);
+        AssertPicture($"{Target.Id}: the last", ShownPicture(NumberedDrawing(255 % 7), 40, 48, 0, false, false), Picture(run));
+        run.SetByteAt(run.Variables["at"].Address, 2);
+        run.RunFrames(25);
+        AssertPicture($"{Target.Id}: past the last", past.SelectMany(drawing => ShownPicture(NumberedDrawing(drawing), 40, 48, 0, false, false)).ToDictionary(), Picture(run));
+    }
+
     // A sprite paged into video memory loads each frame's tiles as it shows it, and a frame cut from the row its drawing
     // moved to shows its own picture too, in each orientation.
     [Fact]
@@ -1460,6 +1564,41 @@ public abstract class SdkSpriteLoweringTests
             var shown = Picture(run);
             return (x, y) => shown.TryGetValue((x, y), out var color) ? color : null;
         });
+
+        Assert.Equal(0, run.Resets);
+        run.AssertVideoSafe();
+    }
+
+    [Fact]
+    public void A_character_of_68_drawings_shows_each_of_two_swords_with_each_of_two_shields_in_all_of_them()
+    {
+        var directory = Directory.CreateTempSubdirectory("retrosharp-wide").FullName;
+        WideFramesScenario.WriteCombinations(directory);
+
+        AssertPlaysWide(WideFramesScenario.Combinations, directory, WideFramesScenario.CombinationsShown);
+    }
+
+    [Fact]
+    public void An_animation_of_the_last_frames_of_a_file_of_300_plays_alone_and_under_another()
+    {
+        var directory = Directory.CreateTempSubdirectory("retrosharp-wide").FullName;
+        WideFramesScenario.WriteAnimations(directory);
+
+        AssertPlaysWide(WideFramesScenario.Animations, directory, WideFramesScenario.AnimationsShown);
+    }
+
+    private void AssertPlaysWide(string source, string directory, int looks)
+    {
+        var run = Target.Run(Target.Build(source, directory));
+        var frames = 10;
+        run.RunFrames(frames);
+
+        SpriteVariantsScenario.AssertPlays(() =>
+        {
+            run.RunFrames(++frames);
+            var shown = Picture(run);
+            return (x, y) => shown.TryGetValue((x, y), out var color) ? color : null;
+        }, looks, frames: 200);
 
         Assert.Equal(0, run.Resets);
         run.AssertVideoSafe();

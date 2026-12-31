@@ -16,8 +16,11 @@ public interface ISdkSpriteEmitter
     void EmitAnimation(SdkSpriteValue call);
 }
 
-/// <summary>A sprite width or animation call the target emits, with the symbol of the asset or clip it names.</summary>
-public sealed record SdkSpriteValue(SdkSpriteOperations.Kind Kind, string Asset, FunctionCall Call)
+/// <summary>
+/// A sprite width or animation call the target emits, with the symbol of the asset or clip it names, and whether it gives a
+/// word: a frame of a program with a sprite of more than 256.
+/// </summary>
+public sealed record SdkSpriteValue(SdkSpriteOperations.Kind Kind, string Asset, FunctionCall Call, bool Word)
 {
     public bool Advances => Kind == SdkSpriteOperations.Kind.AnimationAdvance;
 
@@ -101,7 +104,7 @@ public static class SdkSpriteOperations
 
         var resolved = TargetIntrinsicResolver.ResolveCall(function, call, targetIntrinsics, resourceDeclarations);
         return new(kind, resolved.CompileTimeOperands.Single().Identifier
-            ?? throw new InternalCompilerError($"SDK operation '{descriptor.PluginOperation!.OperationId}' reached its emitter without its compile-time operand."), call);
+            ?? throw new InternalCompilerError($"SDK operation '{descriptor.PluginOperation!.OperationId}' reached its emitter without its compile-time operand."), call, function.Type == "u16");
     }
 
     private static bool TryClassify(TargetIntrinsicDescriptor descriptor, out Kind kind)

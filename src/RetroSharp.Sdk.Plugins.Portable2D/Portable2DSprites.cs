@@ -24,12 +24,18 @@ internal sealed record Portable2DSpriteVariantLook(int[] Alike, IReadOnlyList<Po
 /// animations it plays over another (<see cref="Portable2DAnimationsOver"/>), whose frames follow the file's own in this
 /// order. Those with variants the file does not show (<see cref="Portable2DSpriteLooks"/>) follow them all.
 /// </summary>
-internal sealed class Portable2DSprites(SdkPluginProgramAnalysis analysis)
+internal sealed class Portable2DSprites(SdkPluginProgramAnalysis analysis, Portable2DViewSymbols sdk, Portable2DCallWalk walk, SdkPluginRun main)
 {
     public const string SpriteType = "SpriteAsset";
 
-    // The frame of a call is a byte.
-    public const int MostFrames = 256;
+    /// <summary>The frames a byte numbers, and the entries a table read by a byte has.</summary>
+    public const int ByteFrames = 256;
+
+    // More would leave no room for the frames of a sprite's four orientations in 16 bits, whatever cartridge holds them.
+    private const int MostFrames = 16384;
+
+    // What no frame is where they take two bytes: past every number a sprite may have, and positive in both signs.
+    private const int NoWideFrame = short.MaxValue;
 
     private readonly Dictionary<SdkPluginSymbol, Portable2DSprite?> read = [];
 
@@ -41,6 +47,28 @@ internal sealed class Portable2DSprites(SdkPluginProgramAnalysis analysis)
 
     /// <summary>The frames of each sprite the game puts variants on.</summary>
     public Dictionary<SdkPluginSymbol, Portable2DSpriteLooks> Looks { get; } = [];
+
+    /// <summary>How many frames a sprite has with those that the game's animations over others and its variants add.</summary>
+    public int FramesOf(SdkPluginSymbol sprite, Portable2DSprite art) =>
+        Looks.GetValueOrDefault(sprite)?.Count ?? art.Frames + PlayedOf(sprite).Sum(pair => FramesOf(art, pair).Count);
+
+    /// <summary>
+    /// The first sprite whose frames a byte does not number, once the game's animations over others and its variants have
+    /// theirs, which gives a frame two bytes in the whole program: with one number more where the game asks for a pose it
+    /// works out while it runs, which may be none. Null in a program whose frames take a byte.
+    /// </summary>
+    public SdkPluginSymbol? Wide()
+    {
+        var poses = sdk.Find("Animation.Pose");
+        var none = walk.Edges(main, live: true).Any(edge => poses.Contains(edge.Callee.Function) && Portable2DCalls.Argument(edge.Call, 1).Constant is null);
+        return Declared(SpriteType).FirstOrDefault(sprite => Read(sprite) is { } art && FramesOf(sprite, art) + (none ? 1 : 0) > ByteFrames);
+    }
+
+    /// <summary>Declares how many bytes a frame takes (<see cref="Wide"/>).</summary>
+    public void DeclareWidth()
+    {
+        if (Wide() is { } wide) analysis.DeclareConstant("", "__rs_no_frame", NoWideFrame, wide.Span!);
+    }
 
     /// <summary>The pairs of animations the game plays of a sprite.</summary>
     public Portable2DSpriteOver[] PlayedOf(SdkPluginSymbol sprite) => [.. Played.Where(pair => pair.Sprite == sprite).Select(pair => pair.Over)];

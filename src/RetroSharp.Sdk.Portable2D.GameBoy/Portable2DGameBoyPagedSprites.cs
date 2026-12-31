@@ -21,6 +21,7 @@ internal sealed class Portable2DGameBoyPagedSprites(GameBoyLoweringContext conte
     private const string SelectLabel = "paged_sprite_select";
     private const string ArmCursorLabel = "paged_sprite_arm_cursor";
     private const string CommitHlLabel = "paged_sprite_commit_hl";
+    private const string BufferLabel = "paged_sprite_buffer";
     private const string DescriptorsLabel = "paged_sprite_descriptors";
     private const int BankSize = 16 * 1024;
 
@@ -100,17 +101,26 @@ internal sealed class Portable2DGameBoyPagedSprites(GameBoyLoweringContext conte
         var empty = builder.CreateLabel("paged_sprite_empty");
         var done = builder.CreateLabel("paged_sprite_done");
 
-        if (draw.Frame is SdkByteExpression.Constant constant)
+        if (State.Wide)
         {
-            builder.LoadAImmediate(constant.Value);
+            EmitWideFrameToHl(draw.Frame, compiled.FrameCount, empty);
+            builder.Emit(0x44, 0x4D); // LD B,H; LD C,L
+            builder.LoadAImmediate(checked((byte)assetIndex));
         }
         else
         {
-            context.Expressions.EmitByteExpressionToA(draw.Frame);
+            if (draw.Frame.IsWord(context.Expressions.IsWordStorage))
+            {
+                context.Expressions.EmitWordExpressionToA(draw.Frame, highByte: true);
+                builder.OrAFromA();
+                builder.JumpAbsolute(0xC2, empty); // JP NZ
+            }
+
+            context.Expressions.EmitByteExpressionToA(draw.Frame.LowByte);
+            builder.Emit(0x06, checked((byte)compiled.FrameCount)); // LD B, frameCount
+            builder.Emit(0x0E, checked((byte)assetIndex));          // LD C, assetIndex
         }
 
-        builder.Emit(0x06, checked((byte)compiled.FrameCount)); // LD B, frameCount
-        builder.Emit(0x0E, checked((byte)assetIndex));          // LD C, assetIndex
         builder.LoadHl(State.SlotAddress(assetIndex));
         builder.Call(SelectLabel);                              // CALL paged_sprite_select (preserves DE)
         builder.JumpAbsolute(0xDA, empty);                      // JP C, empty
@@ -121,7 +131,15 @@ internal sealed class Portable2DGameBoyPagedSprites(GameBoyLoweringContext conte
             builder.LoadAFromC(); // A = ShownBufferBit (0 or 1)
         }
 
-        if (flips.Length == 0)
+        // The index of a sprite of more frames than a byte tells apart stays in HL, and any other in A.
+        var wideIndex = !compiled.SharesPlaces && compiled.FrameCount > byte.MaxValue + 1;
+        if (wideIndex)
+        {
+            builder.PushHl();
+            emitFlipBranch(flips, draw.StaticTransform, flip => builder.LoadDe(frameTableLabel(sprite, flip)));
+            builder.PopHl();
+        }
+        else if (flips.Length == 0)
         {
             builder.LoadDe(frameTableLabel(sprite, draw.StaticTransform));
         }
@@ -132,14 +150,18 @@ internal sealed class Portable2DGameBoyPagedSprites(GameBoyLoweringContext conte
             builder.LoadA(Draw.DrawPieceX);
         }
 
-        builder.LoadLFromA();
-        builder.LoadHImmediate(0);
+        if (!wideIndex)
+        {
+            builder.LoadLFromA();
+            builder.LoadHImmediate(0);
+        }
+
         builder.Emit(0x29); // ADD HL, HL
         builder.AddHlDe();
         if (!compiled.SharesPlaces)
         {
             var buf0 = builder.CreateLabel("paged_sprite_fl_buf0");
-            builder.LoadA(State.SlotAddress(assetIndex, Portable2DGameBoyRam.PagedSpritesBlock.ShownBufferBitOffset));
+            builder.LoadA(State.SlotAddress(assetIndex, State.ShownBufferBitOffset));
             builder.OrAFromA();
             builder.JumpRelative(0x28, buf0); // JR Z, buf0
             builder.LoadDe(checked((ushort)(compiled.FrameCount * 2)));
@@ -168,8 +190,17 @@ internal sealed class Portable2DGameBoyPagedSprites(GameBoyLoweringContext conte
         var usesBankedData = framesByAsset.Any(frames => frames.Any(frame => IsBanked(frame.ChunkLabel, out _, out _)));
         var maxSlotTiles = Math.Min(byte.MaxValue, pagedAssets.Max(asset => asset.SlotTiles));
 
-        EmitSelectRoutine();
-        EmitCommitHlRoutine();
+        if (State.Wide)
+        {
+            EmitWideSelectRoutine();
+            EmitWideCommitHlRoutine();
+        }
+        else
+        {
+            EmitSelectRoutine();
+            EmitCommitHlRoutine();
+        }
+
         EmitArmCursorRoutine();
         EmitVBlankJob(pagedAssets.Count, usesBankedData, maxSlotTiles);
         EmitTables(pagedAssets, framesByAsset);
@@ -278,6 +309,153 @@ internal sealed class Portable2DGameBoyPagedSprites(GameBoyLoweringContext conte
         builder.Return();
     }
 
+    // HL = the frame a draw asks for, or a jump to past from the sprite's frames on.
+    private void EmitWideFrameToHl(SdkWordExpression frame, int frames, string past)
+    {
+        var builder = Builder;
+        if (frame.IsWord(context.Expressions.IsWordStorage))
+        {
+            Z80FamilySpritePieces.EmitWideFrameToHl(builder, context.Expressions.EmitWordExpressionToA, frame, frames, past);
+            return;
+        }
+
+        context.Expressions.EmitByteExpressionToA(frame.LowByte);
+        if (frames <= byte.MaxValue)
+        {
+            builder.CompareImmediate(checked((byte)frames));
+            builder.JumpAbsolute(0xD2, past); // JP NC
+        }
+
+        builder.LoadLFromA();
+        builder.LoadHImmediate(0);
+    }
+
+    // The slot of a program whose frames' numbers take a word (Portable2DGameBoyRam.PagedSpritesBlock) keeps them by
+    // buffer, so the frame it shows changes with the buffer alone.
+    // Input:  BC = requested frame, below the sprite's count, A = assetIndex, HL = &Slots[assetIndex]
+    // Output: Carry = 1 => EmptyFrameLabel (no frame shown yet)
+    //         Carry = 0 => HL = the shown frame, A = its low byte, C = ShownBufferBit (0 or 1)
+    // Preserves: DE.
+    private void EmitWideSelectRoutine()
+    {
+        var builder = Builder;
+        var shown = "paged_sprite_select_shown";
+        var miss = "paged_sprite_select_miss";
+        var none = "paged_sprite_select_none";
+        var matches = "paged_sprite_buffer_matches";
+
+        builder.Label(SelectLabel);
+        builder.PushDe();
+        builder.PushAf();
+        builder.Emit(0x04); // INC B: the number the slot keeps
+        builder.Emit(0x54, 0x5D); // LD D,H; LD E,L: DE = the slot
+        EmitSlotFieldToHl(State.ShownBufferBitOffset);
+        builder.LoadAFromHl();
+        builder.Call(matches);
+        builder.JumpRelative(0x28, shown); // JR Z
+        EmitSlotFieldToHl(State.ShownBufferBitOffset);
+        builder.LoadAFromHl();
+        builder.Emit(0xEE, 0x01); // XOR 1
+        builder.Call(matches);
+        builder.JumpRelative(0x20, miss); // JR NZ
+        EmitSlotFieldToHl(State.ShownBufferBitOffset);
+        builder.LoadAFromHl();
+        builder.Emit(0xEE, 0x01); // XOR 1
+        builder.StoreAToHl();
+        builder.JumpRelative(0x18, shown); // JR
+
+        // A load in flight stays untouched.
+        builder.Label(miss);
+        EmitSlotFieldToHl(State.LoadingFrameOffset);
+        builder.LoadAFromHl();
+        builder.OrAFromA();
+        builder.JumpRelative(0x20, shown); // JR NZ
+        builder.Emit(0x70); // LD (HL),B
+        builder.DecrementHl();
+        builder.Emit(0x71); // LD (HL),C
+        EmitSlotFieldToHl(State.ShownBufferBitOffset);
+        builder.LoadAFromHl();
+        builder.Emit(0xEE, 0x01); // XOR 1
+        builder.Call(BufferLabel);
+        builder.IncrementHl();
+        builder.Emit(0x36, 0x00); // LD (HL),0: the hidden buffer has no frame
+        builder.LoadA(State.CursorRemain);
+        builder.OrAFromA();
+        builder.JumpRelative(0x20, shown); // JR NZ (another asset owns the cursor)
+        builder.PopAf();
+        builder.PushAf();
+        builder.Call(ArmCursorLabel); // preserves DE
+
+        builder.Label(shown);
+        EmitSlotFieldToHl(State.ShownBufferBitOffset);
+        builder.LoadAFromHl();
+        builder.LoadCFromA();
+        builder.Call(BufferLabel);
+        builder.LoadAFromHlIncrement();
+        builder.Emit(0x66); // LD H,(HL)
+        builder.LoadLFromA();
+        builder.LoadAFromH();
+        builder.OrAFromA(); // Carry = 0
+        builder.JumpRelative(0x28, none); // JR Z
+        builder.Emit(0x25); // DEC H
+        builder.LoadAFromL();
+        builder.PopDe(); // the asset
+        builder.PopDe();
+        builder.Return();
+        builder.Label(none);
+        builder.PopDe();
+        builder.PopDe();
+        builder.Emit(0x37); // SCF
+        builder.Return();
+
+        // Z when the buffer A of the slot DE holds BC.
+        builder.Label(matches);
+        builder.Call(BufferLabel);
+        builder.LoadAFromHlIncrement();
+        builder.CompareC();
+        builder.Emit(0xC0); // RET NZ
+        builder.LoadAFromHl();
+        builder.CompareB();
+        builder.Return();
+
+        // HL = the frame of the buffer A of the slot DE.
+        builder.Label(BufferLabel);
+        builder.AddAFromA();
+        builder.LoadLFromA();
+        builder.LoadHImmediate(0);
+        builder.AddHlDe();
+        builder.Return();
+    }
+
+    // HL = a field of the slot DE.
+    private void EmitSlotFieldToHl(int offset)
+    {
+        Builder.LoadHl(checked((ushort)offset));
+        Builder.AddHlDe();
+    }
+
+    // Input: HL = &Slots[assetIndex]. The loading frame takes the hidden buffer, which the slot shows.
+    private void EmitWideCommitHlRoutine()
+    {
+        var builder = Builder;
+        builder.Label(CommitHlLabel);
+        builder.Emit(0x54, 0x5D); // LD D,H; LD E,L
+        EmitSlotFieldToHl(State.LoadingFrameOffset);
+        builder.Emit(0x46); // LD B,(HL)
+        builder.Emit(0x36, 0x00); // LD (HL),0
+        builder.DecrementHl();
+        builder.Emit(0x4E); // LD C,(HL)
+        EmitSlotFieldToHl(State.ShownBufferBitOffset);
+        builder.LoadAFromHl();
+        builder.Emit(0xEE, 0x01); // XOR 1
+        builder.StoreAToHl();
+        builder.Call(BufferLabel);
+        builder.Emit(0x71); // LD (HL),C
+        builder.IncrementHl();
+        builder.Emit(0x70); // LD (HL),B
+        builder.Return();
+    }
+
     // Input:  HL = &Slots[assetIndex] (+0 ShownFrame, +1 OtherFrame, +2 LoadingFrame, +3 ShownBufferBit).
     // Atomically promotes LoadingFrame -> ShownFrame, preserves previous ShownFrame in OtherFrame for 0-write
     // ping-pong reuse, clears LoadingFrame, and flips ShownBufferBit. Preserves DE and C.
@@ -318,16 +496,31 @@ internal sealed class Portable2DGameBoyPagedSprites(GameBoyLoweringContext conte
         builder.AddAFromA(); // * 2
         builder.AddAFromA(); // * 4
         builder.LoadCFromA(); // C = assetIndex * 4
+        if (State.Wide) builder.AddAFromA(); // * 8
         builder.LoadEFromA();
         builder.LoadDImmediate(0);
         builder.LoadHl(State.Slots);
         builder.AddHlDe(); // HL = &Slots[assetIndex]
         builder.PushHl();
-        builder.IncrementHl(); // +1 (&OtherFrame)
-        builder.IncrementHl(); // +2 (&LoadingFrame)
-        builder.LoadAFromHlIncrement(); // A = LoadingFrame (1..255), HL = +3 (&ShownBufferBit)
-        builder.Emit(0x46); // LD B, (HL) = ShownBufferBit
-        builder.PushAf();
+        if (State.Wide)
+        {
+            builder.LoadDe(checked((ushort)(State.LoadingFrameOffset - 1)));
+            builder.AddHlDe();
+            builder.LoadEFromHl();
+            builder.IncrementHl();
+            builder.LoadDFromHl(); // DE = LoadingFrame
+            builder.IncrementHl();
+            builder.Emit(0x46); // LD B, (HL) = ShownBufferBit
+            builder.PushDe();
+        }
+        else
+        {
+            builder.IncrementHl(); // +1 (&OtherFrame)
+            builder.IncrementHl(); // +2 (&LoadingFrame)
+            builder.LoadAFromHlIncrement(); // A = LoadingFrame (1..255), HL = +3 (&ShownBufferBit)
+            builder.Emit(0x46); // LD B, (HL) = ShownBufferBit
+            builder.PushAf();
+        }
 
         // Descriptor entry: +0 framesTableLo, +1 framesTableHi, +2 bufferFirstTile, +3 slotTiles
         builder.LoadHl(DescriptorsLabel);
@@ -355,10 +548,19 @@ internal sealed class Portable2DGameBoyPagedSprites(GameBoyLoweringContext conte
         builder.StoreA(State.CursorDestLow);
 
         // Frame table entry (4 bytes): +0 bank, +1 addrLo, +2 addrHi, +3 tileCount
-        builder.PopAf(); // A = LoadingFrame (1..255)
-        builder.Emit(0x3D); // DEC A (frameIndex 0..254)
-        builder.LoadLFromA();
-        builder.LoadHImmediate(0);
+        if (State.Wide)
+        {
+            builder.PopHl(); // HL = LoadingFrame
+            builder.Emit(0x25); // DEC H
+        }
+        else
+        {
+            builder.PopAf(); // A = LoadingFrame (1..255)
+            builder.Emit(0x3D); // DEC A (frameIndex 0..254)
+            builder.LoadLFromA();
+            builder.LoadHImmediate(0);
+        }
+
         builder.Emit(0x29); // ADD HL, HL (* 2)
         builder.Emit(0x29); // ADD HL, HL (* 4)
         builder.AddHlDe();
@@ -476,6 +678,7 @@ internal sealed class Portable2DGameBoyPagedSprites(GameBoyLoweringContext conte
         builder.LoadA(State.CursorActive);
         builder.AddAFromA();
         builder.AddAFromA();
+        if (State.Wide) builder.AddAFromA();
         builder.LoadEFromA();
         builder.LoadDImmediate(0);
         builder.LoadHl(State.Slots);
@@ -486,7 +689,7 @@ internal sealed class Portable2DGameBoyPagedSprites(GameBoyLoweringContext conte
         var scan = "paged_sprite_upload_scan";
         var scanNext = "paged_sprite_upload_scan_next";
         builder.Emit(0x06, 0x00); // LD B, 0
-        builder.LoadHl(State.SlotAddress(0, Portable2DGameBoyRam.PagedSpritesBlock.LoadingFrameOffset));
+        builder.LoadHl(State.SlotAddress(0, State.LoadingFrameOffset));
         builder.Label(scan);
         builder.LoadAFromHl();
         builder.OrAFromA();
@@ -502,7 +705,7 @@ internal sealed class Portable2DGameBoyPagedSprites(GameBoyLoweringContext conte
         builder.Emit(0xC0); // RET NZ (cursor armed for next VBlank)
 
         builder.Label(scanNext);
-        builder.LoadDe((ushort)Portable2DGameBoyRam.PagedSpritesBlock.BytesPerAsset);
+        builder.LoadDe((ushort)State.BytesPerAsset);
         builder.AddHlDe();
         builder.Emit(0x04); // INC B
         builder.LoadAFromB();

@@ -117,7 +117,7 @@ internal static class Portable2DOperationContracts
         }
 
         if (kind == SdkPluginOperationCallKind.Value &&
-            (operation.ReturnKind is not (SdkPluginReturnKind.Bool or SdkPluginReturnKind.U8 or SdkPluginReturnKind.I16)
+            (operation.ReturnKind == SdkPluginReturnKind.Void
              || operation.RuntimeArity != 0 && operation.RuntimeArity != entry.RuntimeArity))
         {
             throw new InternalCompilerError($"SDK plugin feature '{operation.OperationId}' has an unsupported value result contract.");

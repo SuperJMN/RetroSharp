@@ -10,6 +10,7 @@ public sealed class SdkPluginAdapterTests
     [InlineData(SdkPluginReturnKind.Bool, TargetIntrinsicReturnKind.Bool)]
     [InlineData(SdkPluginReturnKind.U8, TargetIntrinsicReturnKind.U8)]
     [InlineData(SdkPluginReturnKind.I16, TargetIntrinsicReturnKind.I16)]
+    [InlineData(SdkPluginReturnKind.Unsigned, TargetIntrinsicReturnKind.Unsigned)]
     public void Adapter_maps_every_plugin_return_kind(SdkPluginReturnKind pluginKind, TargetIntrinsicReturnKind targetKind) =>
         Assert.Equal(targetKind, SdkPluginAdapter.ToTargetReturnKind(pluginKind));
 

@@ -382,7 +382,7 @@ palettes in sync). When static resident and per-scene sprite tiles would still
 overflow the 256-tile hardware table or the split-VRAM peak ceiling beside the
 busiest scene's background tiles, `SpriteTilePlan` automatically promotes the
 largest single-owner multi-frame sprite assets (`MaxConcurrentInstances == 1`,
-at most 255 frames, up to 6 paged assets) to double-buffered VBlank paging
+up to 6 paged assets) to double-buffered VBlank paging
 (`SpritePagingMode.DoubleBufferedSlot`, #4586). Each paged asset reserves two
 even-aligned VRAM tile slots (`2 × maxFrameTiles` tiles) and stores its frame
 pixels in whole-frame ROM chunks (`<= 16 KiB` each, placed in MBC1 banks or

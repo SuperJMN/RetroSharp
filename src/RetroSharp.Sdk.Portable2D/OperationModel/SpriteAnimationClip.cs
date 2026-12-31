@@ -5,9 +5,6 @@ using RetroSharp.Sdk.CompilerModel;
 
 public sealed record SpriteAnimationClip
 {
-    // The number a run-time pose gives for a position its clip does not have: a frame past the sprite's last, which shows nothing.
-    private const int NoFrame = byte.MaxValue;
-
     private readonly SpriteSheet sheet;
     private readonly SpriteTag tag;
 
@@ -53,12 +50,6 @@ public sealed record SpriteAnimationClip
             }
 
             timeline.Add((frame, (int)(Ticks(milliseconds) - start)));
-        }
-
-        if (tag.Poses.Max() is > byte.MaxValue and var last)
-        {
-            Problem("frame-too-far", $"tag '{tag.Name}' of '{file}' reaches frame {last + 1}, and a clip shows the first {byte.MaxValue + 1}; move the tag forward, or give the character a second file.",
-                last + 1, ("frames", byte.MaxValue + 1));
         }
 
         var played = SdkPluginAnimationTimeline.WithHold(timeline, tag.Repeat);
@@ -108,13 +99,15 @@ public sealed record SpriteAnimationClip
     /// <summary>
     /// The clip whose timeline answers <paramref name="call"/>: the one it names among <paramref name="clips"/>, or, for
     /// Animation.Pose, that one's drawings by their position: each for a tick, then, held, none, so that Animation.Frame
-    /// of it is the pose at a position. Refuses a clip the program never declared, which the binder has already rejected.
+    /// of it is the pose at a position. None is the last number of a byte, or of a signed word in a program whose frames
+    /// take two, which the game analyzer keeps past every sprite's last frame, so it shows nothing. Refuses a clip the
+    /// program never declared, which the binder has already rejected.
     /// </summary>
     public static SpriteAnimationClip For(IReadOnlyDictionary<string, SpriteAnimationClip> clips, SdkSpriteValue call)
     {
         var clip = Named(clips, call.Asset);
         return call.Kind == SdkSpriteOperations.Kind.AnimationPose
-            ? new(clip.Name, [.. clip.tag.Poses.Append(NoFrame).Select(frame => (frame, 1))], SdkPluginAnimationRepeat.Once, clip.sheet, clip.tag)
+            ? new(clip.Name, [.. clip.tag.Poses.Append(call.Word ? short.MaxValue : byte.MaxValue).Select(frame => (frame, 1))], SdkPluginAnimationRepeat.Once, clip.sheet, clip.tag)
             : clip;
     }
 
@@ -125,8 +118,8 @@ public sealed record SpriteAnimationClip
 
     /// <summary>
     /// Refuses <paramref name="call"/>, an Animation.Pose of the program's plan, when the art of the clip it names among
-    /// <paramref name="clips"/> cannot answer it: a tag with other drawings in another file of the character, a constant
-    /// position the tag does not have, or a position computed at run time in a file with no number left for "none".
+    /// <paramref name="clips"/> cannot answer it: a tag with other drawings in another file of the character, or a constant
+    /// position the tag does not have.
     /// </summary>
     public static void CheckPose(IReadOnlyDictionary<string, SpriteAnimationClip> clips, ResolvedTargetIntrinsicCall call) =>
         Named(clips, call.CompileTimeOperands.Single().Identifier
@@ -142,15 +135,7 @@ public sealed record SpriteAnimationClip
                 $"{named} needs a tag with as many drawings in every file of the character, and tag '{tag.Name}' has {string.Join(", ", counts[..^1])} and {counts[^1]}. Give them the same number.");
         }
 
-        if (SdkCallReader.IntegerValue(position.Expression) is not { } index)
-        {
-            if (sheet.Frames.Count > NoFrame)
-            {
-                throw Diagnostics.Error(position.Span, DiagnosticCodes.SdkArgumentOutOfRange,
-                    $"{position} is computed at run time, and '{Path.GetFileName(sheet.SourcePath)}' has {sheet.Frames.Count} frames, any of Animation.Over and Sprite.Variant included: with more than {NoFrame}, no number is left for a position the tag does not have. Move some frames to another sprite, or use a constant.");
-            }
-        }
-        else if (index < 0 || index >= tag.Poses.Count)
+        if (SdkCallReader.IntegerValue(position.Expression) is { } index && (index < 0 || index >= tag.Poses.Count))
         {
             throw Diagnostics.Error(position.Span, DiagnosticCodes.SdkArgumentOutOfRange,
                 $"{position} asks for drawing {index} of animation clip '{Name}', which has {DiagnosticText.Count(tag.Poses.Count, "drawing")}. "

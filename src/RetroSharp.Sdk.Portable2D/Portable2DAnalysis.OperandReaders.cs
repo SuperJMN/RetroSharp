@@ -66,7 +66,10 @@ public static partial class Portable2DAnalysis
         var y = fullWordCoordinates
             ? ReadWordExpression(yArg.Expression, resolved.Argument(yArg.Slot))
             : ReadScreenSpriteCoordinate(yArg.Expression, resolved.Argument(yArg.Slot));
-        var frame = ReadByteExpression(frameArg.Expression, resolved.Argument(frameArg.Slot));
+        // The type of a frame is a word only in a program with a sprite of more than 256 (SpriteFrame).
+        var frame = frameArg.IsWord
+            ? ReadWordExpression(frameArg.Expression, resolved.Argument(frameArg.Slot))
+            : SdkWordExpression.ZeroExtended(ReadByteExpression(frameArg.Expression, resolved.Argument(frameArg.Slot)));
         var flipX = ReadFlipXExpression(flipXArg.Expression, resolved.Argument(flipXArg.Slot));
         var flipY = runtimeOperands.Count == 5
             ? ReadFlipXExpression(runtimeOperands[4].Expression, resolved.Argument(runtimeOperands[4].Slot))

@@ -29,6 +29,7 @@
     <Compile Include="../RetroSharp.TestSupport/DiagnosticAssert.cs" Link="DiagnosticAssert.cs" />
     <Compile Include="../RetroSharp.TestSupport/NamedAnimationsScenario.cs" Link="NamedAnimationsScenario.cs" />
     <Compile Include="../RetroSharp.TestSupport/SpriteVariantsScenario.cs" Link="SpriteVariantsScenario.cs" />
+    <Compile Include="../RetroSharp.TestSupport/WideFramesScenario.cs" Link="WideFramesScenario.cs" />
     <Compile Include="..\RetroSharp.TestSupport\CodegenResultCases.cs" Link="CodegenResultCases.cs" />
     <Compile Include="..\RetroSharp.TestSupport\CodegenRun.cs" Link="CodegenRun.cs" />
     <Compile Include="..\RetroSharp.TestSupport\RuntimeArithmeticCases.cs" Link="RuntimeArithmeticCases.cs" />

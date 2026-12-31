@@ -17,6 +17,11 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
 {
     internal override ITargetUnderTest Target => GameBoyUnderTest.Instance;
 
+    // Two paged sprites take turns to load their frames, which the NES does not do.
+    [Fact]
+    public void A_paged_sprite_of_300_frames_shows_those_past_255_beside_another_paged_one() =>
+        AssertShowsBeside(drawings: 300, moves: false, foeFrames: 70);
+
     [Fact]
     public void Sprite_draw_skipped_in_a_frame_does_not_republish_its_previous_slots()
     {
@@ -334,7 +339,7 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
         Assert.Equal("PlayerRun", draw.SpriteId);
         Assert.Equal(new SdkWordExpression.Constant(72), draw.X);
         Assert.Equal(WordLocal("y"), draw.Y);
-        Assert.Equal(Local("frame"), draw.Frame);
+        Assert.Equal(SdkWordExpression.ZeroExtended(Local("frame")), draw.Frame);
         Assert.Equal(Local("flipX"), draw.FlipX);
         Assert.Equal(1, draw.PaletteSlot);
         Assert.Equal(SpriteTransform.None, draw.StaticTransform);
@@ -359,7 +364,7 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
         Assert.Equal("PlayerRun", draw.SpriteId);
         Assert.Equal(new SdkWordExpression.Constant(72), draw.X);
         Assert.Equal(WordLocal("y"), draw.Y);
-        Assert.Equal(Local("frame"), draw.Frame);
+        Assert.Equal(SdkWordExpression.ZeroExtended(Local("frame")), draw.Frame);
         Assert.Equal(Local("flipX"), draw.FlipX);
         Assert.Equal(1, draw.PaletteSlot);
     }

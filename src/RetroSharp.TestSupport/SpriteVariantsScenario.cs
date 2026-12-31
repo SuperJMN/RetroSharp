@@ -175,14 +175,14 @@ internal static class SpriteVariantsScenario
     }
 
     /// <summary>
-    /// Plays the displayed frames in which every look goes round every place; <paramref name="frame"/> plays one and gives the
-    /// color of the sprite at a pixel of the screen, or null where there is none. In none of them does Hero look like
-    /// anything but Whole.
+    /// Plays the <paramref name="frames"/> displayed frames in which every one of <paramref name="count"/> looks goes round every
+    /// place; <paramref name="frame"/> plays one and gives the color of the sprite at a pixel of the screen, or null where there
+    /// is none. In none of them does Hero look like anything but Whole.
     /// </summary>
-    public static void AssertPlays(Func<Func<int, int, int?>> frame)
+    public static void AssertPlays(Func<Func<int, int, int?>> frame, int count = 7, int frames = 90)
     {
         var looks = Enumerable.Range(0, 7).Select(_ => new HashSet<string>()).ToArray();
-        for (var played = 0; played < 90; played++)
+        for (var played = 0; played < frames; played++)
         {
             var ink = frame();
             for (var at = 0; at < 7; at++)
@@ -197,6 +197,6 @@ internal static class SpriteVariantsScenario
             Assert.All(from y in Enumerable.Range(76, 32) from x in Enumerable.Range(72, 64) select ink(x, y), Assert.Null);
         }
 
-        Assert.Equal(Enumerable.Repeat(7, 7), looks.Select(seen => seen.Count));
+        Assert.Equal(Enumerable.Repeat(count, 7), looks.Select(seen => seen.Count));
     }
 }

@@ -60,6 +60,8 @@ public interface IZ80FamilySpritePiecePrimitives : IZ80FamilySpriteTablePrimitiv
 
     void EmitWordExpressionToA(SdkWordExpression expression, bool highByte);
 
+    bool IsWordStorage(SdkStorageLocation location);
+
     /// <summary>Whether the language core folds <paramref name="expression"/> to a constant, and its value.</summary>
     bool TrySourceConstant(ExpressionSyntax expression, out int value);
 

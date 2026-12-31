@@ -35,7 +35,7 @@ public sealed class Portable2DAnimationClipPluginArchitectureTests
     {
         var plugin = Portable2DPlugin.Create();
         var operation = Assert.Single(plugin.Operations, operation => operation.OperationId == Portable2DPlugin.AnimationFrameOperationId);
-        Assert.Equal(SdkPluginReturnKind.U8, operation.ReturnKind);
+        Assert.Equal(SdkPluginReturnKind.Unsigned, operation.ReturnKind);
         Assert.Equal(SdkPluginOperationCallKind.Value, operation.CallKind);
         Assert.Equal(1, operation.RuntimeArity);
         Assert.Equal(new SdkPluginCompileTimeOperandDescriptor(0, SdkPluginOperandRole.AssetRef, Portable2DPlugin.AnimationClipResourceId), Assert.Single(operation.CompileTimeOperands));

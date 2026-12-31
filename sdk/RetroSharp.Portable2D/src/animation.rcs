@@ -1,6 +1,6 @@
 // Target intrinsic behind Animation.Frame; call that instead.
 [intrinsic("RetroSharp.Portable2D.AnimationFrame")]
-extern u8 portable2d_animation_frame(i16 name, i16 tick);
+extern SpriteFrame portable2d_animation_frame(i16 name, i16 tick);
 
 // Target intrinsic behind Animation.Advance; call that instead.
 [intrinsic("RetroSharp.Portable2D.AnimationAdvance")]
@@ -8,7 +8,7 @@ extern u8 portable2d_animation_advance(i16 name, i16 tick);
 
 // Target intrinsic behind Animation.Pose; call that instead.
 [intrinsic("RetroSharp.Portable2D.AnimationPose")]
-extern u8 portable2d_animation_pose(i16 name, i16 index);
+extern SpriteFrame portable2d_animation_pose(i16 name, i16 index);
 
 // The animations of a sprite, resolved from a tick counter the game keeps.
 static class Animation

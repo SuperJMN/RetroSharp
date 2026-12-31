@@ -33,6 +33,7 @@ internal static class Portable2DSpriteVariants
         }
 
         if (reporter.Reported) return;
+        var wide = sprites.Wide() is not null;
         var columns = new Portable2DRomColumns(analysis.DeclareRomTable);
         var body = new StringBuilder();
         foreach (var (index, (sprite, art, variant, _)) in chosen.Index())
@@ -42,8 +43,10 @@ internal static class Portable2DSpriteVariants
             if (!frames.SequenceEqual(Enumerable.Range(0, frames.Length)))
             {
                 // A frame past the last, which a draw does not show, stays as it is.
-                if (frames.Length < Portable2DSprites.MostFrames) body.AppendLine($"        if ((u8)frame >= {frames.Length}) {{ return frame; }}");
-                var row = columns.Byte($"__rs_variant_{index}", frames, "(u8)frame", "row", declare: true);
+                if (wide || frames.Length < Portable2DSprites.ByteFrames) body.AppendLine($"        if (({(wide ? "u16" : "u8")})frame >= {frames.Length}) {{ return frame; }}");
+                var row = frames.Length > Portable2DSprites.ByteFrames
+                    ? columns.Frames($"__rs_variant_{index}", frames, signed: false, "frame", "low", "high")
+                    : columns.Byte($"__rs_variant_{index}", frames, "(u8)frame", "row", declare: true);
                 body.AppendLine($"        {row.Statements}return {row.Expression};");
             }
 
