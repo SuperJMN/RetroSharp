@@ -159,7 +159,7 @@ public sealed class Portable2DMasterSystemExtension : MasterSystemMachineExtensi
     public override IEnumerable<BuildReportSection> ReportSections(IMasterSystemObjectPatterns objectPatterns) =>
     [
         .. BuildReportSections.Of(Portable2DMasterSystemHudSprites.Report(Background), Portable2DMasterSystemSpritePatterns.Of(objectPatterns).Report()),
-        .. Portable2DMasterSystemSpritePatterns.Of(objectPatterns).TilePlan.VariantReport(),
+        .. Portable2DMasterSystemSpritePatterns.Of(objectPatterns).CharacterReport(),
         .. MasterSystemSpritePaletteScene.Section(Background.Video.SpritePaletteScenes) is { } section ? [section] : Array.Empty<BuildReportSection>(),
     ];
 

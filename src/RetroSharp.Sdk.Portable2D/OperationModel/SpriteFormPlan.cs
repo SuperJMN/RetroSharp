@@ -24,9 +24,10 @@ public readonly record struct SpriteFormPiece(int Y, int Width, int Height);
 
 /// <summary>
 /// What a character takes on a target in one form: its tiles, its bytes of ROM with its tables, and the hardware sprites
-/// of each frame. <paramref name="Refused"/> says why the form cannot be used whatever its size.
+/// of each frame. <paramref name="Refused"/> says why the form cannot be used whatever its size. The bytes are null on a
+/// target that does not tell those of a character's lists of pieces from the rest.
 /// </summary>
-public sealed record SpriteFormCost(SpriteForm Form, int Tiles, int RomBytes, IReadOnlyList<IReadOnlyList<SpriteFormPiece>> Frames, string? Refused = null)
+public sealed record SpriteFormCost(SpriteForm Form, int Tiles, int? RomBytes, IReadOnlyList<IReadOnlyList<SpriteFormPiece>> Frames, string? Refused = null)
 {
     /// <summary>The hardware sprites of the frame with the most.</summary>
     public int Sprites => Frames.Select(frame => frame.Count).DefaultIfEmpty().Max();
@@ -57,8 +58,8 @@ public sealed record SpriteFormCost(SpriteForm Form, int Tiles, int RomBytes, IR
 /// <summary>A character with parts, as its sheet and what a target measures that each form takes.</summary>
 public sealed record SpriteFormCharacter(SpriteSheet Sheet, SpriteFormCost Whole, SpriteFormCost Parts);
 
-/// <summary>The form chosen for a character, what decided it, and what the other form would take.</summary>
-public sealed record SpriteFormChoice(string Name, SpriteFormCost Chosen, SpriteFormCost Other, string DecidedBy)
+/// <summary>The form of a character, what decided it, and what the other form would take, or null on a target that has only one.</summary>
+public sealed record SpriteFormChoice(string Name, SpriteFormCost Chosen, SpriteFormCost? Other, string DecidedBy)
 {
     public SpriteForm Form => Chosen.Form;
 }
@@ -107,16 +108,16 @@ public static class SpriteFormPlan
             $"{target.Name} sprite '{name}' fits in neither form: {broken}; {alsoBroken}. Give its frames fewer or narrower parts, or split it into several sprites.");
     }
 
-    /// <summary>The build report's <c>spriteForms</c> section: each character of <paramref name="choices"/> with its form and both costs.</summary>
-    public static BuildReportSection Report(IEnumerable<SpriteFormChoice> choices) =>
-        new("spriteForms", choices.Select(choice => new BuildReportSpriteForm(choice.Name, choice.DecidedBy, Cost(choice.Chosen), Cost(choice.Other))).ToArray());
+    /// <summary>The build report's <c>spriteForms</c> section: each character of <paramref name="choices"/> with its form and costs, or none without any.</summary>
+    public static IEnumerable<BuildReportSection> Report(IReadOnlyCollection<SpriteFormChoice> choices) => choices.Count == 0 ? [] :
+        [new("spriteForms", choices.Select(choice => new BuildReportSpriteForm(choice.Name, choice.DecidedBy, Cost(choice.Chosen), choice.Other is { } other ? Cost(other) : null)).ToArray())];
 
     private static BuildReportSpriteFormCost Cost(SpriteFormCost cost) =>
         new(cost.Named, cost.Tiles, cost.RomBytes, cost.Sprites, cost.SpritesOnALine, cost.SpritePixelsOnALine);
 }
 
-/// <summary>A character in the build report's <c>spriteForms</c> section: the form chosen, what decided it, and the other form.</summary>
-public sealed record BuildReportSpriteForm(string Name, string DecidedBy, BuildReportSpriteFormCost Chosen, BuildReportSpriteFormCost Other);
+/// <summary>A character in the build report's <c>spriteForms</c> section: its form, what decided it, and the other form if the console has it.</summary>
+public sealed record BuildReportSpriteForm(string Name, string DecidedBy, BuildReportSpriteFormCost Chosen, BuildReportSpriteFormCost? Other);
 
-/// <summary>What a form takes: tiles, bytes of ROM with its tables, and the most sprites in a frame, on a line, and sprite pixels on a line.</summary>
-public sealed record BuildReportSpriteFormCost(string Form, int Tiles, int RomBytes, int Sprites, int SpritesOnALine, int SpritePixelsOnALine);
+/// <summary>What a form takes: tiles, bytes of ROM with its tables if the console tells them, and the most sprites in a frame, on a line, and sprite pixels on a line.</summary>
+public sealed record BuildReportSpriteFormCost(string Form, int Tiles, int? RomBytes, int Sprites, int SpritesOnALine, int SpritePixelsOnALine);

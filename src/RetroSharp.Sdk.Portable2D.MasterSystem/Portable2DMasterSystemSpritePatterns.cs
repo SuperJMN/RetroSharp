@@ -253,6 +253,15 @@ internal sealed class Portable2DMasterSystemSpritePatterns : IMasterSystemObject
             SpriteTarget.Reserved);
     }
 
+    /// <summary>
+    /// The build report's sections of the characters with parts (<see cref="SpriteTilePlan.CharacterReport"/>), whose
+    /// mirrored frames may take more sprites than the authored ones.
+    /// </summary>
+    internal IEnumerable<BuildReportSection> CharacterReport() => TilePlan.CharacterReport(
+        $"{setup.Profile.DisplayName} draws every character whole; in parts is not available there, as parts side by side may take more of the {setup.Profile.Capabilities.MaxSpritesPerScanline} sprites it shows on a line",
+        height: 8,
+        symbol => assetsBySymbol[symbol].Mirrored.Keys.Prepend(SpriteTransform.None).SelectMany(flip => BudgetFrames(symbol, flip)));
+
     /// <summary>Builds the <c>sprites</c> build-report section (#4569, #4570, #4587).</summary>
     public BuildReportSprites? Report() => TilePlan.BuildReport(
         Residency,

@@ -280,16 +280,14 @@ character once per combination. There a character that `Animation.Over` or
 part once, also when the drawing only moves between frames, and each frame, the
 file's own and the combinations, is a list of the drawings it shows and where. The calls and the frame number are the
 same, and the picture too. The build chooses per character and says it in the
-build report's `spriteForms` section: the form (`in parts` or `whole`), what
-decided it, and the tiles, ROM bytes with tables, hardware sprites in a frame
-and on a line, and sprite pixels on a line of the form chosen and of the other.
+build report ([What a character costs](#what-a-character-costs)).
 A character goes whole when one draw of it in parts would pass the 64 sprites
 of the table, 16 on a line or 256 sprite pixels on a line, when the draws of
 the program in parts pass the table or 16 sprites on a line that the build can
 add up, when a translucent pixel of a part lies
 over another part, or when the program shows sprite tiles as background cells.
 One that fits in neither form is an error that names what each form takes. The
-other consoles store these characters whole, as before.
+other consoles store these characters whole.
 
 What cannot be combined is an error at the call that says what to change: a part
 with another between its layers, a part that the canvas would cut where the other
@@ -361,6 +359,42 @@ those frames use.
 `retrosharp-art info --only variants` lists the variants of a file, and `check`
 reports what would go wrong with each. In the `character-parts` sample a button
 changes the shield in the middle of a step, on the five targets.
+
+### What a character costs
+
+The build report's `spriteForms` section lists each character that
+`Animation.Over` or `Sprite.Variant` names, on every console: its form, `whole` or
+`in parts`, in `chosen`, and why in `decidedBy`. With the form come the tiles
+stored, the most hardware sprites a frame takes and puts on a line, and the sprite
+pixels on a line. On Mega Drive, the only console with both forms, `romBytes` adds
+the bytes of ROM with the tables, and `other` tells the same of the form not chosen.
+
+| Console | Form | Why |
+| --- | --- | --- |
+| Game Boy | Whole | The sprite further left shows in front, so a head over a body would not stay over it facing both ways |
+| NES, Master System, Game Gear | Whole | A line shows 8 sprites, and parts side by side may take more of them than the frame put together |
+| Mega Drive | In parts when it fits | It shares no tiles between frames, so each combination whole is stored again |
+
+What makes a character expensive where it is drawn whole:
+
+- **Tiles**, where drawings differ. Combinations share the tiles that are equal, so
+  a blink or a shield adds only the cells it touches. A character that no longer
+  fits in video memory is loaded frame by frame where the console can ([Sprite
+  residency and scene draw guards](#sprite-residency-and-scene-draw-guards)); on
+  Game Boy, Master System and Game Gear its frames then share no tiles, and the
+  cartridge grows.
+- **Lists of pieces**, where combinations differ, even if they add no tile. Each
+  distinct frame has its list, with 5 bytes and 4 more for each sprite on Game Boy,
+  5 and 3 on Master System and Game Gear, and 4 for each sprite on NES, and every
+  frame 2 bytes to find it, 4 on NES. All but NES keep them again for each flip the
+  game draws. They go in the bank that is always visible, which on Game Boy and NES
+  has 16 KiB once the cartridge has several.
+- **Parts that multiply.** Two swords and two shields make four of every frame. Name
+  in the game only the variants it uses.
+
+`character-parts`, with 60 frames, takes 164 tiles and 2,888 bytes of lists on Game
+Boy, 61 and 1,856 on NES, and 113 and 3,184 on Master System and Game Gear. On Mega
+Drive it takes 73 tiles and 4,336 bytes in parts, against 720 and 23,040 whole.
 
 ### Drawings picked by a number
 

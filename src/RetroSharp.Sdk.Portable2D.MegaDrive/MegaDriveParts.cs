@@ -20,7 +20,7 @@ public sealed partial class Portable2DMegaDriveLowering
     private readonly List<BuildReportSpriteVariants> variants = [];
 
     public override IEnumerable<BuildReportSection> ReportSections =>
-        [.. forms.Count == 0 ? Array.Empty<BuildReportSection>() : [SpriteFormPlan.Report(forms)], .. BuildReportSpriteVariants.Section(variants)];
+        [.. SpriteFormPlan.Report(forms), .. BuildReportSpriteVariants.Section(variants)];
 
     // The hardware sprites a picture of the given size is cut into, as its corner and its columns and rows of tiles.
     private static IEnumerable<(int X, int Y, int Columns, int Rows)> Cut(int width, int height) =>
@@ -128,7 +128,7 @@ public sealed partial class Portable2DMegaDriveLowering
             flip.HasFlag(SpriteTransform.FlipX) ? p.MirroredX : p.X,
             flip.HasFlag(SpriteTransform.FlipY) ? p.MirroredY : p.Y,
         }));
-        return new(sheet.Name, sheet.SourcePath, frames.Count, 0, []) { Parts = frames, First = first, Block = layout.Tiles, TableBytes = cost.RomBytes - cost.Tiles * 32 };
+        return new(sheet.Name, sheet.SourcePath, frames.Count, 0, []) { Parts = frames, First = first, Block = layout.Tiles, TableBytes = cost.RomBytes!.Value - cost.Tiles * 32 };
     }
 
     // The table of a character in parts: the place of each frame's list from the table's start, and the lists.

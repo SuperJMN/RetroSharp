@@ -1685,7 +1685,7 @@ public sealed class SpriteTests : IDisposable
         var hero = Assert.Single(Forms(image));
         Assert.Equal(("whole", "in parts it takes 328 sprite pixels on a line, of 256"), (hero.Chosen.Form, hero.DecidedBy));
         Assert.Equal((2, 64), (hero.Chosen.Sprites, hero.Chosen.SpritePixelsOnALine));
-        Assert.Equal(("in parts", 11, 328), (hero.Other.Form, hero.Other.Sprites, hero.Other.SpritePixelsOnALine));
+        Assert.Equal(("in parts", 11, 328), (hero.Other!.Form, hero.Other.Sprites, hero.Other.SpritePixelsOnALine));
         AssertPartsShown(new Screen(image).FirstPicture(), 63, 4);
     }
 

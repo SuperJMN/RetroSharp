@@ -154,10 +154,8 @@ entries or 16 sprites on a line the build can add up, when its lists pass
 32,767 bytes, when a translucent pixel of one part lies over another, or when the
 program shows sprite tiles as background cells; when neither form fits, the
 build fails and names what each takes. The build report's `spriteForms`
-section lists each such character with its form, what decided it, and for both
-forms the tiles, ROM bytes, sprites in a frame and on a line, and sprite pixels
-on a line. Sprites without either call are stored whole and generate the
-same code as before.
+section gives both forms (Portable2D "What a character costs"). Sprites
+without either call are stored whole and generate the same code as before.
 
 ## Background color
 

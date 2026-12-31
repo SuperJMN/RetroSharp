@@ -360,6 +360,12 @@ internal sealed class Portable2DNesSpritePatterns : INesObjectPatterns
             });
     }
 
+    /// <summary>The build report's sections of the characters with parts (<see cref="SpriteTilePlan.CharacterReport"/>).</summary>
+    internal IEnumerable<BuildReportSection> CharacterReport() => tilePlan.CharacterReport(
+        $"NES draws every character whole; in parts is not available there, as parts side by side may take more of the {NesTarget.Capabilities.MaxSpritesPerScanline} sprites it shows on a line",
+        height: 8,
+        BudgetFrames);
+
     private static SpriteTileTarget TileTarget(bool hasSceneSets = false) => new(
         Name: "NES",
         TileBytes: NesObjectPatternTable.TileBytes,
