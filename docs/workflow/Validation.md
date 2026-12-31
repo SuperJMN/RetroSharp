@@ -28,9 +28,10 @@ and manifest edits fall back to all targets), so a target's tests and
 cross-sample references must stay within each entry's declared targets.
 
 Runs in the same results directory take turns. The Python tests run beside
-the .NET projects, which share the cores given by `--cores` and run up to
-`--jobs` at a time (one per 12 GB of memory by default). The last whole run
-of each project supplies its duration across checkouts. Cheap projects run
+the .NET projects, which run up to `--jobs` at a time (one per 12 GB of memory
+by default, never more than `--cores`) and share `--cores` evenly: each
+project's share is its xUnit threads and its collector's heaps. The last whole
+run of each project supplies its duration across checkouts. Cheap projects run
 first, shortest first, then slow projects longest first and those without
 a record. On failure the runner lets jobs near completion finish and lists
 the others as not run. The runner reaps orphaned processes on exit, leaving
