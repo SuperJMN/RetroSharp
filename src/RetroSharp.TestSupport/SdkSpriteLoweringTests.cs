@@ -1282,8 +1282,8 @@ public abstract class SdkSpriteLoweringTests
         Assert.Equal(3, new[] { shown[(40, 40)], shown[(42, 40)], shown[(82, 40)] }.Distinct().Count());
     }
 
-    // A sprite of 300 frames and a smaller one, each paged when it has many drawings, and one whose frame 298 fills only the
-    // lower left of its box, so its pieces stand elsewhere. Both draw the same frame, so the smaller one shows nothing past its last.
+    // A sprite of 300 frames and a smaller one, each paged when it has many drawings, and one whose frame 298 fills only
+    // eight lines of the left of its box, so its pieces stand elsewhere. Both draw the same frame, so the smaller one shows nothing past its last.
     [Theory]
     [InlineData(300, false, 2)]
     [InlineData(300, true, 2)]
@@ -1294,7 +1294,7 @@ public abstract class SdkSpriteLoweringTests
     protected void AssertShowsBeside(int drawings, bool moves, int foeFrames)
     {
         string[][] hero = [.. Enumerable.Range(0, 300).Select(frame => NumberedDrawing(frame % drawings))];
-        hero[298] = moves ? [.. hero[298].Select((row, y) => y < 5 ? new string('0', 16) : row[..8] + "00000000")] : hero[298];
+        hero[298] = moves ? LowerLeft(hero[298]) : hero[298];
         string[][] foe = [.. Enumerable.Range(0, foeFrames).Select(frame => NumberedDrawing(299 - frame))];
         var directory = Directory.CreateTempSubdirectory("retrosharp-wide-paged").FullName;
         Sprite(hero).Tag("early", 0, 63).Tag("late", 236, 299).Write(directory, "hero.aseprite");
@@ -1365,7 +1365,7 @@ public abstract class SdkSpriteLoweringTests
     {
         var directory = Directory.CreateTempSubdirectory("retrosharp-last-frame").FullName;
         Enumerable.Range(0, frames)
-            .Aggregate(new TestAseprite(16, 16).Layer("only"), (art, frame) => art.Frame(100, TestAseprite.Cel.Of(0, 0, 0, NumberedDrawing(frame % 7))))
+            .Aggregate(new TestAseprite(16, 16).Layer("only"), (art, frame) => art.Frame(100, TestAseprite.Cel.Of(0, 0, 0, LowerLeft(NumberedDrawing(frame % 7)))))
             .Tag("last", frames - 2, frames - 1).Write(directory, "meter.aseprite");
         var run = Target.Run(Target.Build(
             $$"""
@@ -1381,10 +1381,14 @@ public abstract class SdkSpriteLoweringTests
             directory));
 
         run.RunFrames(20);
-        AssertPicture($"{Target.Id}: the last", ShownPicture(NumberedDrawing((frames - 1) % 7), 40, 48, 0, false, false), Picture(run));
-        run.SetByteAt(run.Variables["at"].Address, 2);
-        run.RunFrames(25);
-        AssertPicture($"{Target.Id}: past the last", past.SelectMany(drawing => ShownPicture(NumberedDrawing(drawing), 40, 48, 0, false, false)).ToDictionary(), Picture(run));
+        AssertPicture($"{Target.Id}: the last", ShownPicture(LowerLeft(NumberedDrawing((frames - 1) % 7)), 40, 48, 0, false, false), Picture(run));
+        var shownFrames = 20;
+        foreach (var at in new[] { 2, 3, 60, 130, 200 })
+        {
+            run.SetByteAt(run.Variables["at"].Address, at);
+            run.RunFrames(shownFrames += 5);
+            AssertPicture($"{Target.Id}: {at} past", past.SelectMany(first => ShownPicture(LowerLeft(NumberedDrawing((first + at - 2) % 7)), 40, 48, 0, false, false)).ToDictionary(), Picture(run));
+        }
     }
 
     // 128 drawings with another look for each: a byte numbers the 256, but not the pose past the last.
@@ -1649,6 +1653,9 @@ public abstract class SdkSpriteLoweringTests
     }
 
     protected static string[] Lowered(string[] rows) => [new string('0', rows[0].Length), .. rows[..^1]];
+
+    // The cell of a 16x16 drawing that starts at its row 5: a cut from there takes fewer tiles than one from the top.
+    private static string[] LowerLeft(string[] rows) => [.. rows.Select((row, y) => y is < 5 or > 12 ? new string('0', 16) : row[..8] + "00000000")];
 
     // A 16x16 drawing over 15 rows, for a number below 512, none of whose 8x8 tiles is one of another number's, nor of its own other cells.
     protected static string[] NumberedDrawing(int number) =>

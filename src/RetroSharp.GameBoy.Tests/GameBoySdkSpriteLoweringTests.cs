@@ -24,7 +24,7 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
 
     // 32x32 drawings load over several frames, and the game asks for others meanwhile, the one that the load overwrites too.
     [Fact]
-    public void A_paged_sprite_of_300_frames_that_changes_its_drawing_as_another_loads_shows_only_whole_ones()
+    public void A_paged_sprite_of_300_frames_that_changes_its_drawing_as_another_loads_shows_whole_ones_and_the_last_it_asks_for()
     {
         var directory = Directory.CreateTempSubdirectory("retrosharp-wide-busy").FullName;
         string[] Drawing(int number)
@@ -63,9 +63,12 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
         Assert.Equal(3, whole.Distinct().Count());
         Assert.All(whole, picture => Assert.NotEmpty(picture));
 
-        string[] busy = [.. Enumerable.Range(0, 240).Select(step => Shown(((step * step) + (step / 3)) % 3, 1))];
-        Assert.All(busy, picture => Assert.Contains(picture, whole));
-        Assert.Equal(3, busy.Distinct().Count());
+        var asks = new Random(442);
+        for (var round = 0; round < 60; round++)
+        {
+            Assert.All(Enumerable.Range(0, 5).Select(_ => Shown(asks.Next(3), 1)).ToArray(), picture => Assert.Contains(picture, whole));
+            Assert.Equal(whole[round % 3], Shown(round % 3, 12));
+        }
     }
 
     [Fact]
