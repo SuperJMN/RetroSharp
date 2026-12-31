@@ -67,4 +67,20 @@ public sealed class SpritePlacementPlan
             spriteAsset,
             namesPassesByFirstSprite,
             frameRegions);
+
+    /// <summary>
+    /// The hardware sprites the program's draws take together with the art <paramref name="spriteAsset"/> gives, more
+    /// than the target has or not: what a target asks before it settles the form of its characters
+    /// (<see cref="SpriteFormPlan"/>), where <see cref="Create"/> would refuse the program.
+    /// </summary>
+    public static int SpritesTaken(
+        BlockSyntax mainBlock,
+        ProgramFunctions functions,
+        Target2DCapabilities capabilities,
+        SharedBodyPlan sharedBodies,
+        Sdk2DCollectionOptions options,
+        SpriteDrawTarget target,
+        Func<string, SpriteDrawArt> spriteAsset,
+        Sdk2DFrameRegionSummary frameRegions) =>
+        Portable2DAnalysis.PlanSprites(mainBlock, functions, capabilities, sharedBodies, options, target, spriteAsset, false, frameRegions, checksTable: false).MaxEnd;
 }

@@ -28,6 +28,25 @@ public sealed record SpriteSheet(
     /// <summary>The animations the file names, in its order; none in a PNG.</summary>
     public IReadOnlyList<SpriteTag> Tags { get; init; } = [];
 
+    /// <summary>
+    /// The frames as the drawings of the character's parts, when the program plays an animation of it over another;
+    /// null otherwise, and in a PNG.
+    /// </summary>
+    public SpriteParts? Parts { get; init; }
+
+    /// <summary>The pixels of <paramref name="picture"/> that show, by row and column.</summary>
+    internal static PaletteRgb?[,] Opaque(AsepriteColor[] picture, int width, int height)
+    {
+        var pixels = new PaletteRgb?[height, width];
+        for (var at = 0; at < picture.Length; at++)
+        {
+            var pixel = picture[at];
+            if (pixel.A >= OpaqueAlpha) pixels[at / width, at % width] = new PaletteRgb(pixel.R, pixel.G, pixel.B);
+        }
+
+        return pixels;
+    }
+
     /// <summary>The sheet of the PNG at <paramref name="path"/>: one frame the size of the image.</summary>
     public static SpriteSheet Read(string symbol, string name, string path)
     {

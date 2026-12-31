@@ -75,7 +75,9 @@ public sealed class SpriteArt
     private static SpriteSheet ReadAseprite(SdkPluginSpriteAssetResourceDeclaration declaration, IReadOnlyList<SpriteOver> overs, string path)
     {
         var files = ReadCharacter(path);
-        var loaded = files.Single(file => file.SourcePath == path).With(overs).Sheet(declaration.Handle.Symbol, declaration.Handle.Name);
+        var character = files.Single(file => file.SourcePath == path).With(overs);
+        var (symbol, name) = (declaration.Handle.Symbol, declaration.Handle.Name);
+        var loaded = overs.Count == 0 ? character.Sheet(symbol, name) : character.SheetInParts(symbol, name);
         return loaded with
         {
             Tags = [.. loaded.Tags.Select(tag => tag with

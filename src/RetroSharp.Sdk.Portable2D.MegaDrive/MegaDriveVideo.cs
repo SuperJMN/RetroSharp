@@ -310,6 +310,10 @@ public sealed partial class Portable2DMegaDriveLowering
             rom.Label("$screen");
             rom.Data(FadeRows(art.Colors));
         }
+        foreach (var (sprite, pattern) in patterns)
+        {
+            if (pattern.Parts != null) PartsData(PartsLabel(sprite), pattern);
+        }
         if (effects.Shows)
         {
             rom.Label("$effectColors");
@@ -447,6 +451,13 @@ public sealed partial class Portable2DMegaDriveLowering
         operands.Word(3, 0);
         rom.Instruction(0x0C40, pattern.Frames);
         rom.JumpUnless(0x6500, done);
+        if (pattern.Parts != null)
+        {
+            DrawParts(operands, draw, done);
+            rom.Label(done);
+            return;
+        }
+
         rom.Instruction(0xC0FC, pattern.Tiles);
         Flip(4, 0x0800);
         if (draw.FlipY is not null) Flip(5, 0x1000);

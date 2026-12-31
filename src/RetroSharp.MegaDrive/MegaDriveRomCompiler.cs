@@ -146,7 +146,7 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
         var variable = LanguageFrontend.VariableSpelling(Functions.Values, Structs.Values, Declarations);
         return rom.Link(locals.Variables.Select(pair => new MegaDriveVariable(variable(pair.Key), locals.Types[pair.Key], 0xFF0000 | pair.Value)).ToArray(),
             [.. locals.StorageRecorder.Slots.Select(slot => slot with { Address = 0xFF0000 | slot.Address })],
-            SharedBodyCompilation.ReportSection(choices), tables.Values, battery?.Use);
+            [.. SharedBodyCompilation.ReportSection(choices), .. extension?.ReportSections ?? []], tables.Values, battery?.Use);
     }
 
     private void Emit(BlockSyntax block)

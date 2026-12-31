@@ -18,7 +18,8 @@ public static partial class Portable2DAnalysis
         SpriteDrawTarget target,
         Func<string, SpriteDrawArt> spriteAsset,
         bool namesPassesByFirstSprite,
-        Sdk2DFrameRegionSummary frameRegions)
+        Sdk2DFrameRegionSummary frameRegions,
+        bool checksTable = true)
     {
         var collector = new SpritePlacementCollector(
             functions,
@@ -30,7 +31,7 @@ public static partial class Portable2DAnalysis
         var root = collector.Collect(mainBlock);
 
         var placed = Layout(root, target, namesPassesByFirstSprite);
-        ValidateSpriteBudget(target, collector.DrawsInOrder, placed.Draws);
+        if (checksTable) ValidateSpriteBudget(target, collector.DrawsInOrder, placed.Draws);
         return new SpritePlacementPlan(placed.MaxEnd, placed.Draws);
     }
 

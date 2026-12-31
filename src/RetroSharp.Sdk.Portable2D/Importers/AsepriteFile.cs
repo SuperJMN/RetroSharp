@@ -36,6 +36,16 @@ public sealed record AsepriteFile(
     }
 
     /// <summary>
+    /// The sheet with its frames also as the drawings of the character's parts (<see cref="SpriteParts"/>), for a target
+    /// that may draw them apart.
+    /// </summary>
+    public SpriteSheet SheetInParts(string symbol, string name)
+    {
+        var sheet = Sheet(symbol, name);
+        return sheet with { Parts = SpriteParts.Of(sheet, Frames, layer => layer.Shown) };
+    }
+
+    /// <summary>
     /// What pictures of <paramref name="frames"/>, counted from 0, with the layers <paramref name="shown"/> chooses would not
     /// show as Aseprite does.
     /// </summary>
@@ -102,16 +112,20 @@ public sealed record AsepriteFile(
         return new AsepritePoint(layers[0], places, problems);
     }
 
-    private AsepriteColor[] Flatten(AsepriteFrame frame, Func<AsepriteLayer, bool> shown)
+    private AsepriteColor[] Flatten(AsepriteFrame frame, Func<AsepriteLayer, bool> shown) =>
+        Flatten(frame.Cels.Where(cel => shown(cel.Layer)), Width, Height);
+
+    /// <summary>The picture <paramref name="cels"/> make, from the back, on a canvas of the given size.</summary>
+    internal static AsepriteColor[] Flatten(IEnumerable<AsepriteCel> cels, int width, int height)
     {
-        var picture = new AsepriteColor[Width * Height];
-        foreach (var cel in frame.Cels.Where(cel => shown(cel.Layer)))
+        var picture = new AsepriteColor[width * height];
+        foreach (var cel in cels)
         {
-            for (var y = Math.Max(0, -cel.Y); y < Math.Min(cel.Height, Height - cel.Y); y++)
+            for (var y = Math.Max(0, -cel.Y); y < Math.Min(cel.Height, height - cel.Y); y++)
             {
-                for (var x = Math.Max(0, -cel.X); x < Math.Min(cel.Width, Width - cel.X); x++)
+                for (var x = Math.Max(0, -cel.X); x < Math.Min(cel.Width, width - cel.X); x++)
                 {
-                    ref var under = ref picture[((cel.Y + y) * Width) + cel.X + x];
+                    ref var under = ref picture[((cel.Y + y) * width) + cel.X + x];
                     under = cel.Pixels[(y * cel.Width) + x].Over(under);
                 }
             }

@@ -55,7 +55,8 @@ hardware sprites than cut from its first row, in the frame or on a line. It show
 in the build report, whose `sprites` section gives each asset's tiles. A drawing
 that moves sideways is stored again, unless it moves by whole tiles: a piece that
 starts left of the screen is hidden whole on the NES and the Master System, so
-cutting it elsewhere would change what shows there. Mega Drive stores every frame.
+cutting it elsewhere would change what shows there. Mega Drive stores every frame,
+except those of a character it draws in parts ([Animations by parts](#animations-by-parts)).
 
 ### The frame of a sprite
 
@@ -247,6 +248,24 @@ runs may be any animation of the sprite, so the build draws them all. It must
 name a tag of the same sprite as the other: with one of another sprite, the call
 gives frame 0. A game that
 does not call `Animation.Over` pays nothing for its parts.
+
+**Mega Drive draws the parts apart.** Its sprites are large and it shares no
+tiles between frames, so storing every combination whole would repeat the
+character once per combination. There a character that `Animation.Over` names
+keeps each distinct drawing of a part once, also when the drawing only moves
+between frames, and each frame, the file's own and the combinations, is a list
+of the drawings it shows and where. The calls and the frame number are the
+same, and the picture too. The build chooses per character and says it in the
+build report's `spriteForms` section: the form (`in parts` or `whole`), what
+decided it, and the tiles, ROM bytes with tables, hardware sprites in a frame
+and on a line, and sprite pixels on a line of the form chosen and of the other.
+A character goes whole when one draw of it in parts would pass the 64 sprites
+of the table, 16 on a line or 256 sprite pixels on a line, when the draws of
+the program in parts pass the table, when a translucent pixel of a part lies
+over another part, or when the program shows sprite tiles as background cells.
+One that fits in neither form is an error that names what each form takes. The
+other consoles store these characters whole, as before
+([Mega Drive](MegaDriveTarget.md#sprites-and-input)).
 
 What cannot be combined is an error at the call that says what to change: a part
 with another between its layers, a part that the canvas would cut where the other

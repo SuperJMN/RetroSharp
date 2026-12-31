@@ -27,7 +27,7 @@ public sealed partial class Portable2DMegaDriveLowering
         used.UnionWith(LogicalColors().Select(color => color.Bank * 16 + color.Entry));
         effectStart = Enumerable.Range(0, 4).SelectMany(bank => Enumerable.Range(1, Math.Max(0, 16 - effectCount))
             .Select(i => bank * 16 + i)).FirstOrDefault(start => !Enumerable.Range(start, effectCount).Any(used.Contains));
-        int copies = sprites.Sum(sprite => patterns[sprite].Frames * patterns[sprite].Tiles);
+        int copies = sprites.Sum(sprite => patterns[sprite].Block);
         int largestMap = rooms.Select(scene => scene.Patterns.Length / 32).DefaultIfEmpty().Max();
         effects = plans.Setup.SpriteEffectColors(draws, Target.Name, Capabilities,
             effectStart == 0 || effectCount == 0 ? "no palette has enough free colors in every room. Reduce the colors used by the art."
@@ -47,9 +47,9 @@ public sealed partial class Portable2DMegaDriveLowering
         foreach (var sprite in sprites)
         {
             var pattern = patterns[sprite];
-            int first = pattern.Pieces[0].Tile;
+            int first = pattern.First;
             int start = tiles.Count / 32 + 1;
-            int length = pattern.Frames * pattern.Tiles;
+            int length = pattern.Block;
             effectOffsets.Add(sprite, (effectStart / 16 << 13 | start) - first);
             int Entry(int pixel) => pixel == 0 ? 0 : effectStart % 16 + colors.IndexOf(Color(first >> 13, pixel));
             foreach (var pair in tiles.GetRange(((first & 0x7FF) - 1) * 32, length * 32))
