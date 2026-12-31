@@ -1671,6 +1671,41 @@ public sealed class SpriteTests : IDisposable
     }
 
     [Fact]
+    public void Characters_in_parts_whose_draws_pass_the_sprites_of_a_line_are_stored_whole()
+    {
+        WriteParts(16, 16, TestAseprite.Cel.Of(0, 15, 3, "3"));
+        static string Draws(int count) => string.Concat(Enumerable.Range(0, count).Select(at => $"Sprite.Draw(Hero, {at * 20}, 0, frame, false);\n"));
+
+        // Each draw puts the part and the head on the lines they share: 8 of them fit the 16 of a line, and 9 do not.
+        var fits = Assert.Single(Forms(Build(PartsSource(Draws(8)))));
+        var image = Build(PartsSource(Draws(9)));
+
+        Assert.Equal("in parts", fits.Chosen.Form);
+        var hero = Assert.Single(Forms(image));
+        Assert.Equal(("whole", "in parts the program's draws take 18 hardware sprites on a line, of 16"), (hero.Chosen.Form, hero.DecidedBy));
+        AssertPartsShown(new Screen(image).FirstPicture(), 15, 3);
+    }
+
+    [Fact]
+    public void A_character_whose_lists_pass_what_a_frame_reaches_is_stored_whole()
+    {
+        // 60 dots under a head that is elsewhere in each of the 45 frames of the walk: 45 lists of 61 pieces, the one
+        // of the blink and the one the blink over each frame of the walk shares.
+        var art = Enumerable.Range(0, 60).Aggregate(new TestAseprite(16, 16), (art, part) => art.Layer($"part{part}")).Layer("head");
+        Enumerable.Range(0, 45).Aggregate(art, (art, step) => art.Frame(50,
+                [.. Enumerable.Range(0, 60).Select(dot => TestAseprite.Cel.Of(dot, dot % 16, dot / 16, "3")), TestAseprite.Cel.Of(60, step % 16, 8 + step / 16, "1")]))
+            .Frame(100, TestAseprite.Cel.Of(60, 0, 6, "4"))
+            .Tag("walk", 0, 44).Tag("blink", 45, 45)
+            .Write(folder.FullName, "hero.aseprite");
+
+        var image = Build(PartsSource());
+
+        var hero = Assert.Single(Forms(image));
+        Assert.Equal(("whole", $"in parts its lists of pieces take {91 * 2 + 46 * (61 * 12 + 2) + 14} bytes, of 32767"), (hero.Chosen.Form, hero.DecidedBy));
+        AssertPartsShown(new Screen(image).FirstPicture(), 11, 3);
+    }
+
+    [Fact]
     public void A_character_with_a_translucent_part_over_another_is_stored_whole()
     {
         // The head, half seen, lies over the bar: one picture mixes the two colors, and two sprites cannot.

@@ -54,6 +54,9 @@ public sealed record SpriteFormCost(SpriteForm Form, int Tiles, int RomBytes, IR
     }
 }
 
+/// <summary>A character with parts, as its sheet and what a target measures that each form takes.</summary>
+public sealed record SpriteFormCharacter(SpriteSheet Sheet, SpriteFormCost Whole, SpriteFormCost Parts);
+
 /// <summary>The form chosen for a character, what decided it, and what the other form would take.</summary>
 public sealed record SpriteFormChoice(string Name, SpriteFormCost Chosen, SpriteFormCost Other, string DecidedBy)
 {
@@ -63,15 +66,35 @@ public sealed record SpriteFormChoice(string Name, SpriteFormCost Chosen, Sprite
 /// <summary>
 /// The choice of each character's form, one rule for every target: the form the target starts from when it fits the
 /// target's limits, the other one when it does not, and an error with what both take when neither fits. The target
-/// measures what each form takes; it chooses nothing.
+/// measures what each form takes and what the program's draws take with the forms it is asked about; it chooses nothing.
 /// </summary>
 public static class SpriteFormPlan
 {
     /// <summary>
+    /// The form of each of <paramref name="characters"/>, by its symbol. In parts needs the drawings to show what the
+    /// flattened frames show, one draw of the character to fit the target's limits, and the draws of the program to fit
+    /// them with the forms so chosen: <paramref name="programBreaks"/> says what they pass with the forms it is given,
+    /// whole for a symbol it is not given, or null when they fit. When they do not, no character is drawn in parts.
+    /// </summary>
+    public static IReadOnlyDictionary<string, SpriteFormChoice> Choose(
+        SpriteFormTarget target, IReadOnlyList<SpriteFormCharacter> characters, Func<IReadOnlyDictionary<string, SpriteForm>, string?> programBreaks)
+    {
+        Dictionary<string, SpriteFormChoice> All(string? refused) => characters.ToDictionary(character => character.Sheet.Symbol, character =>
+        {
+            var sheet = character.Sheet;
+            var mixes = sheet.Parts is { SamePicture: false } ? "translucent pixels of one part lie over another, and separate sprites cannot mix them" : null;
+            return Choose(target, sheet.Name, sheet.SourcePath, character.Whole, character.Parts with { Refused = mixes ?? character.Parts.Refused ?? refused });
+        });
+        var choices = All(null);
+        if (choices.Values.All(choice => choice.Form != SpriteForm.Parts)) return choices;
+        return programBreaks(choices.ToDictionary(choice => choice.Key, choice => choice.Value.Form)) is { } broken ? All(broken) : choices;
+    }
+
+    /// <summary>
     /// The form of the character <paramref name="name"/>, whose art is at <paramref name="sourcePath"/>, between
     /// <paramref name="whole"/> and <paramref name="parts"/>.
     /// </summary>
-    public static SpriteFormChoice Choose(SpriteFormTarget target, string name, string sourcePath, SpriteFormCost whole, SpriteFormCost parts)
+    private static SpriteFormChoice Choose(SpriteFormTarget target, string name, string sourcePath, SpriteFormCost whole, SpriteFormCost parts)
     {
         var (first, second) = target.StartsFrom == SpriteForm.Parts ? (parts, whole) : (whole, parts);
         if (first.Breaks(target) is not { } broken)

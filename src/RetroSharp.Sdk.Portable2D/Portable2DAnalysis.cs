@@ -98,6 +98,14 @@ public static partial class Portable2DAnalysis
             spriteId => options.ResourceDeclarations.TryResolveHandle(spriteId, out var handle) ? handle.Name : spriteId);
 
     /// <summary>
+    /// The most hardware sprites the draws of a frame the program can reach put on one line, each draw costing what
+    /// <paramref name="drawSpriteBudget"/> says: what a target asks before it settles the form of its characters
+    /// (<see cref="SpriteFormPlan"/>), where <see cref="ValidateFrameBudgets"/> would refuse the program.
+    /// </summary>
+    public static int SpritesOnALine(Func<SpriteDraw, Sdk2DFrameBudget> drawSpriteBudget, Sdk2DCollectionOptions options, Sdk2DFrameRegionSummary frameRegions) =>
+        CollectFrameBudgets(drawSpriteBudget, options, frameRegions).SelectMany(budget => budget.HardwareSpritesByScanline.Values).DefaultIfEmpty().Max();
+
+    /// <summary>
     /// Checks every budget the frames of the program can reach against the target's capabilities, less the sprites
     /// reserved before the draws: what a target's machine extension runs once its sprite frames are placed.
     /// </summary>

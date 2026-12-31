@@ -149,7 +149,8 @@ way, tables included, against 384 tiles and 12,288 bytes whole, and its
 heaviest step costs 5,398 cycles against 4,752, of the frame's 128,006. A
 character goes whole when a draw in parts would pass 64 sprites, 16 on a line
 or 256 sprite pixels on a line, when the program's draws in parts pass the 64
-entries, when a translucent pixel of one part lies over another, or when the
+entries or 16 sprites on a line the build can add up, when its lists pass
+32,767 bytes, when a translucent pixel of one part lies over another, or when the
 program shows sprite tiles as background cells; when neither form fits, the
 build fails and names what each takes. The build report's `spriteForms`
 section lists each such character with its form, what decided it, and for both
