@@ -22,8 +22,6 @@ public sealed class TilemapPlacedTilesTests : IDisposable
 
     private static SourceSpan SpanOf(string text) => new(Source, Source.Text.IndexOf(text, StringComparison.Ordinal), text.Length);
 
-    public TilemapPlacedTilesTests() => Directory.CreateDirectory(directory);
-
     public void Dispose() => Directory.Delete(directory, recursive: true);
 
     [Fact]

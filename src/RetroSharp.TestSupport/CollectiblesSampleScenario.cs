@@ -308,7 +308,7 @@ internal static class CollectiblesSampleScenario
     /// then takes coins and changes cells in the same Update (#1778). It returns the source and the directory.
     /// </summary>
     public static (string Source, string Directory) TallVariant(string repository, int width = 40, int height = 15, bool animatedGround = false, (int Width, int Height)? placedScreen = null, int speed = 2) =>
-        FlyingVariant(repository, width, height, TopCoins.Concat(BottomCoins).Append(TopRightCoin).Append(BottomRightCoin), animatedGround, firstWorldWidth: 0, activatesInStart: false, "retrosharp-collectibles-tall", placedScreen: placedScreen, speed: speed);
+        FlyingVariant(repository, width, height, TopCoins.Concat(BottomCoins).Append(TopRightCoin).Append(BottomRightCoin), animatedGround, firstWorldWidth: 0, activatesInStart: false, "collectibles-tall", placedScreen: placedScreen, speed: speed);
 
     // The right end level's coins and the cells B changes, in authored 16x16 cells: one of each at the left end and,
     // two and four columns from its right edge, at the right end (#1521); and one of each at the left end that the
@@ -336,7 +336,7 @@ internal static class CollectiblesSampleScenario
     /// It returns the source and the directory.
     /// </summary>
     public static (string Source, string Directory) RightEndVariant(string repository, int width, int firstWorldWidth = 0, bool activatesInStart = false, bool stillLevel = false) =>
-        FlyingVariant(repository, width, RightEndHeight, [LeftEndCoin, ReturnCoin, RightEndCoin(width)], animatedGround: stillLevel, firstWorldWidth, activatesInStart, "retrosharp-collectibles-right-end", activatesWithA: !stillLevel, steersRows: false);
+        FlyingVariant(repository, width, RightEndHeight, [LeftEndCoin, ReturnCoin, RightEndCoin(width)], animatedGround: stillLevel, firstWorldWidth, activatesInStart, "collectibles-right-end", activatesWithA: !stillLevel, steersRows: false);
 
     public static (string Source, string Directory) RightEndRepeatingVariant(string repository, int width, (int Width, int Height) placedScreen)
     {
@@ -348,7 +348,7 @@ internal static class CollectiblesSampleScenario
             animatedGround: false,
             firstWorldWidth: 0,
             activatesInStart: false,
-            directoryName: "retrosharp-collectibles-right-end-repeat",
+            directoryName: "collectibles-right-end-repeat",
             activatesWithA: false,
             placedScreen: placedScreen,
             steersRows: false);
@@ -927,7 +927,7 @@ internal static class CollectiblesSampleScenario
     /// <see cref="RunQueuedRow"/>. It returns the source and the directory.
     /// </summary>
     public static (string Source, string Directory) QueuedRowVariant(string repository, int coins, int row) =>
-        FlyingVariant(repository, 40, row + 2, Enumerable.Range(QueuedRowFirstCoin, coins).Select(column => (column, row)), animatedGround: false, firstWorldWidth: 0, activatesInStart: false, "retrosharp-collectibles-queued-row");
+        FlyingVariant(repository, 40, row + 2, Enumerable.Range(QueuedRowFirstCoin, coins).Select(column => (column, row)), animatedGround: false, firstWorldWidth: 0, activatesInStart: false, "collectibles-queued-row");
 
     /// <summary>
     /// A row of coins and a changed cell on <see cref="QueuedRowVariant"/> with <paramref name="coins"/> coins (#1728): the

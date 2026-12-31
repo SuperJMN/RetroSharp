@@ -505,9 +505,8 @@ def execute(
         heavy = args.gate and not all(is_cheap(name) for name in selection)
         with test_locks(out, machine=heavy, lock_file=lock_file):
             temporary = temporary_directory(out)
-            # A killed run of this checkout left its own.
-            shutil.rmtree(temporary, ignore_errors=True)
-            temporary.mkdir()
+            # A killed run of this checkout may have left it, with processes that still write there: this one deletes it.
+            temporary.mkdir(exist_ok=True)
             try:
                 return run(root, projects, selection, python_modules, out, args)
             finally:
