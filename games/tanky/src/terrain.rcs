@@ -1,0 +1,101 @@
+// The ground of the tilesets: blocks, bricks that a shot breaks, tops that let the tank through from below, and slopes of 45 degrees in
+// one tile and 27 degrees in two.
+enum TileKind { None, Solid, Brick, Platform, Up45, Down45, Up27Low, Up27High, Down27High, Down27Low }
+
+static class Terrain
+{
+    // What GroundTop answers when there is no ground near the feet.
+    const i16 None = 32000;
+    // How far above or below the feet the ground can be: a sensor ahead of the tank's middle on a
+    // 45 degree slope, plus a step at full speed. Less than a tile, so a wall is never climbed.
+    const i16 Reach = 13;
+
+    // The surface of a slope tile at column `inner` (0 to 15), in pixels below the tile's top.
+    static i16 SlopeTop(u8 kind, i16 inner)
+    {
+        switch (kind)
+        {
+            case TileKind.Up45 { return 15 - inner; }
+            case TileKind.Down45 { return inner; }
+            case TileKind.Up27Low { return 15 - (inner >> 1); }
+            case TileKind.Up27High { return 7 - (inner >> 1); }
+            case TileKind.Down27High { return inner >> 1; }
+            default { return 8 + (inner >> 1); }
+        }
+    }
+
+    // The surface at column x of the tile whose top is row, or None when it is out of the reach of feet at footY.
+    static i16 Surface(u8 kind, i16 x, i16 row, i16 footY)
+    {
+        if (kind == TileKind.None) { return Terrain.None; }
+        i16 top = kind > TileKind.Platform ? row + Terrain.SlopeTop(kind, x & 15) : row;
+        return top >= footY - Terrain.Reach && top <= footY + Terrain.Reach ? top : Terrain.None;
+    }
+
+    static bool Blocks(u8 kind) => kind == TileKind.Solid || kind == TileKind.Brick;
+
+    static bool SolidAt(i16 x, i16 y) => Terrain.Blocks((u8)Scene.TileKindAt(x, y));
+}
+
+// The kind of the tile at a point. Asking the scene costs a lot, so it asks again only when the point enters
+// another tile, or after Forget, once a brick breaks.
+struct Probe
+{
+    u8 column;
+    u8 row;
+    u8 kind;
+
+    void Forget() { column = 255; }
+
+    u8 At(i16 x, i16 y)
+    {
+        u8 newColumn = (u8)(x >> 4);
+        u8 newRow = (u8)(y >> 4);
+        if (newColumn != column || newRow != row)
+        {
+            column = newColumn;
+            row = newRow;
+            kind = (u8)Scene.TileKindAt(x, y);
+        }
+        return kind;
+    }
+
+    bool Blocked(i16 x, i16 y) => Terrain.Blocks(At(x, y));
+}
+
+// Finds the ground under a foot, in the three tiles that Reach can touch. Like Probe, it remembers their kinds.
+struct Sensor
+{
+    const u8 Unread = 255;
+
+    u8 column;
+    u8 row;
+    u8 upper;
+    u8 middle;
+    // Only a foot in the air needs it.
+    u8 lower;
+
+    void Forget() { column = 255; }
+
+    // The highest surface at column x within Reach of feet at footY, or None.
+    i16 GroundTop(i16 x, i16 footY)
+    {
+        i16 tileTop = (footY - Terrain.Reach) & -16;
+        u8 newColumn = (u8)(x >> 4);
+        u8 newRow = (u8)(tileTop >> 4);
+        if (newColumn != column || newRow != row)
+        {
+            column = newColumn;
+            row = newRow;
+            upper = (u8)Scene.TileKindAt(x, tileTop);
+            middle = (u8)Scene.TileKindAt(x, tileTop + 16);
+            lower = Sensor.Unread;
+        }
+        i16 top = Terrain.Surface(upper, x, tileTop, footY);
+        if (top != Terrain.None) { return top; }
+        top = Terrain.Surface(middle, x, tileTop + 16, footY);
+        if (top != Terrain.None || tileTop + 32 > footY + Terrain.Reach) { return top; }
+        if (lower == Sensor.Unread) { lower = (u8)Scene.TileKindAt(x, tileTop + 32); }
+        return Terrain.Surface(lower, x, tileTop + 32, footY);
+    }
+}

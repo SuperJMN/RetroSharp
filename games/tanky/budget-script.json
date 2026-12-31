@@ -1,0 +1,56 @@
+{
+  "description": "Drive from the start through the first wall of bricks and past the mouse, aiming up, shooting and jumping.",
+  "warmupSteps": 150,
+  "measuredSteps": 440,
+  "hold": [
+    {
+      "buttons": [
+        "right"
+      ],
+      "from": 91,
+      "to": 510
+    },
+    {
+      "buttons": [
+        "up"
+      ],
+      "from": 210,
+      "to": 240
+    },
+    {
+      "buttons": [
+        "b"
+      ],
+      "from": 210,
+      "to": 510
+    },
+    {
+      "buttons": [
+        "a"
+      ],
+      "from": 275,
+      "to": 285
+    },
+    {
+      "buttons": [
+        "a"
+      ],
+      "from": 360,
+      "to": 365
+    },
+    {
+      "buttons": [
+        "a"
+      ],
+      "from": 435,
+      "to": 440
+    },
+    {
+      "buttons": [
+        "a"
+      ],
+      "from": 500,
+      "to": 504
+    }
+  ]
+}

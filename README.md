@@ -22,7 +22,7 @@ the language and SDK references and runnable examples are inside the tool.
   tooling, architecture, and contributor documentation.
 - **[Samples](samples/README.md)** — runnable programs organized by feature and
   implementation layer.
-- **[Games](games/README.md)** — build and play Ship, Falling Blocks and Push Box.
+- **[Games](games/README.md)** — build and play Tanky, Ship, Falling Blocks and Push Box.
 - **[License](LICENSE)** — MIT for RetroSharp. See [asset origins and notices](ASSETS.md)
   for the terms of each resource.
 

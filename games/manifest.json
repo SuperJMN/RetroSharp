@@ -33,6 +33,18 @@
         "gg",
         "md"
       ]
+    },
+    {
+      "id": "tanky",
+      "path": "games/tanky/tanky.retrosharp.json",
+      "readme": "games/tanky/README.md",
+      "targets": [
+        "gb",
+        "nes",
+        "sms",
+        "gg",
+        "md"
+      ]
     }
   ]
 }

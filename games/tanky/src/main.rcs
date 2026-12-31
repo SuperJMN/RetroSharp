@@ -1,0 +1,377 @@
+// What happens in the stage. Only in Play does the tank obey.
+enum Phase { Play, Defeat, Clear }
+
+// Where the tank enters, and whether he has touched the goal.
+struct Visit
+{
+    i16 x;
+    i16 footY;
+    bool cleared;
+}
+
+// A doorway: driving into it takes Tanky to the place it names in the other area.
+struct Door : ITrigger
+{
+    TriggerTarget target;
+
+    void OnEnter(ref Visit visit)
+    {
+        visit.x = target.x;
+        visit.footY = target.y;
+        Sfx.Play(DoorSfx);
+        Scene.Activate(target.scene);
+    }
+}
+
+struct Goal : ITrigger
+{
+    void OnEnter(ref Visit visit) { visit.cleared = true; }
+}
+
+static class Pace
+{
+    // From a defeat to a new try.
+    const u8 Defeat = 120;
+    // From the goal until A can start the stage again.
+    const u8 Clear = 180;
+    const u8 BoxRows = 4;
+}
+
+// The top left corner of the goal's flag, beside its pole of tiles.
+static class Flag
+{
+    const i16 X = 2468;
+    const i16 Y = 52;
+    // It is off the screen until the tank gets here, farther than the cave is wide.
+    const i16 Seen = 2200;
+}
+
+struct TankyGame : IGame, ISceneLoaded
+{
+    Tank tank;
+    ActorSlots<Toy, 2> toys;
+    ActorSlots<Shot, 2> shots;
+    // The bombs and the corks.
+    ActorSlots<Shot, 2> missiles;
+    // One explosion at a time: a new one takes its place.
+    Boom boom;
+    Visit visit;
+    Phase phase;
+    u8 clock;
+    // Frames left of a phase that ends by itself.
+    u8 wait;
+
+    void Start()
+    {
+        // Following is only for entering an area with the picture already on the tank: AimCamera, which has no top
+        // speed, takes over from there.
+        Camera.Follow(tank);
+        Camera.SetFollowWindow(Viewport.Width / 3 + 3, Viewport.Width / 3 + 3, Viewport.Height / 2, Viewport.Height / 2);
+        BeginStage();
+    }
+
+    void BeginStage()
+    {
+        Scene.Forget();
+        tank.Reset();
+        visit.x = Drive.StartX;
+        visit.footY = Drive.StartY;
+        Scene.Activate(Stage1);
+    }
+
+    void OnSceneLoaded()
+    {
+        tank.Place(visit.x, visit.footY);
+        for (u8 i in 0..countof(shots.slots))
+        {
+            shots.slots[i].live = false;
+            missiles.slots[i].live = false;
+        }
+        boom.left = 0;
+        visit.cleared = false;
+        phase = Phase.Play;
+        Camera.ResumeFollow();
+        if (Scene.IsActive(Cave1)) { Music.Play(CaveTheme); }
+        else { Music.Play(HillsTheme); }
+    }
+
+    void Update()
+    {
+        clock += 1;
+        if (wait != 0) { wait -= 1; }
+        if (boom.left != 0) { boom.left -= 1; }
+        switch (phase)
+        {
+            case Phase.Clear
+            {
+                Celebrate();
+                return;
+            }
+            case Phase.Defeat
+            {
+                if (wait == 0)
+                {
+                    BeginStage();
+                    return;
+                }
+            }
+            case Phase.Play
+            {
+                tank.Update();
+                if (Input.IsDown(Button.B) && tank.cooldown == 0 && tank.stun == 0) { Fire(); }
+                if (tank.footY > Scene.Height() + 53) { tank.health = 0; }
+            }
+        }
+
+        // Looking for toys costs a lot, and they enter from beyond the screen's edge.
+        if ((clock & 3) == 0)
+        {
+            toys.SpawnLayer(Stage1, "toys", Camera.X(), Camera.Y());
+            toys.SpawnLayer(Cave1, "toys", Camera.X(), Camera.Y());
+        }
+        StepToys();
+        StepShots();
+        if (MissilesFly()) { StepMissiles(); }
+
+        if (phase == Phase.Play && tank.health == 0)
+        {
+            Explode(tank.x - 12, tank.footY - 20);
+            phase = Phase.Defeat;
+            wait = Pace.Defeat;
+            Music.Stop();
+        }
+        AimCamera();
+        // The tank cannot cross a way, 16 pixels wide, in eight frames.
+        if (phase == Phase.Play && (clock & 7) == 1) { UseWays(); }
+    }
+
+    void UseWays()
+    {
+        Triggers.Update(ref visit, tank, interact: false);
+        if (visit.cleared)
+        {
+            phase = Phase.Clear;
+            wait = Pace.Clear;
+            Music.Play(ClearTheme);
+            Scene.Cover(rows: Pace.BoxRows);
+            Text.Print(Ui, Viewport.Width / 16 - 6, Viewport.Height / 8 - 3, "STAGE CLEAR!");
+        }
+    }
+
+    // The toys freeze while Tanky hops and explosions burst over the flag. Then A plays the stage again.
+    void Celebrate()
+    {
+        bool beat = (wait & 31) == 31;
+        tank.Dance(beat);
+        if (wait != 0)
+        {
+            if (beat) { Burst(Camera.X() + Viewport.Width / 2 + 24 - (wait >> 1), Camera.Y() + 8 + (wait & 32), 16); }
+            if (wait == 1) { Text.Print(Ui, Viewport.Width / 16 - 5, Viewport.Height / 8 - 2, "PRESS JUMP"); }
+        }
+        else if (Input.WasPressed(Button.A)) { BeginStage(); }
+    }
+
+    // Tanky always faces right, so the view shows more of what lies ahead.
+    void AimCamera()
+    {
+        i16 left = tank.x - (Viewport.Width / 3 + 3);
+        i16 right = Scene.Width() - Viewport.Width;
+        if (left > right) { left = right; }
+        if (left < 0) { left = 0; }
+        // Up and down it rests while he jumps in the middle of the screen, and settles once he lands: every start of
+        // a vertical scroll costs the Game Boy up to three frames.
+        i16 up = Camera.Y();
+        i16 level = tank.footY - Viewport.Height / 2;
+        i16 highest = tank.footY - Viewport.Height / 5;
+        if (up < level) { up = level; }
+        else if (up > highest) { up = highest; }
+        else if (tank.grounded && up > level) { up -= up == level + 1 ? 1 : 2; }
+        i16 down = Scene.Height() - Viewport.Height;
+        if (up > down) { up = down; }
+        if (up < 0) { up = 0; }
+        Camera.SetPosition(left, up);
+    }
+
+    void Fire()
+    {
+        i8 free = shots.FreeSlot();
+        if (free < 0) { return; }
+        u8 frame = tank.CannonFrame();
+        i16 aimX = Rig.AimX[frame];
+        i16 aimY = Rig.AimY[frame];
+        ref Shot shot = ref shots.slots[free];
+        shot.live = true;
+        shot.kind = ShotKind.Tank;
+        // From the muzzle, 8 pixels from the pivot along the barrel.
+        shot.x = tank.PivotX() - 4 + (aimX >> 3);
+        shot.y = tank.PivotY() - 4 + (aimY >> 3);
+        shot.velocityX = (aimX << 2) + (tank.velocityX >> 2);
+        shot.velocityY = (aimY << 2) + (tank.velocityY >> 2);
+        shot.remainderX = 0;
+        shot.remainderY = 0;
+        shot.tile.Forget();
+        tank.cooldown = Drive.ShotCooldown;
+        Sfx.Play(ShootSfx);
+    }
+
+    // Toy i lets go of a bomb or fires a cork at the tank.
+    void Throw(u8 i, ShotKind kind)
+    {
+        i8 free = missiles.FreeSlot();
+        if (free < 0) { return; }
+        ref Shot missile = ref missiles.slots[free];
+        missile.live = true;
+        missile.kind = kind;
+        missile.x = toys.slots[i].X() + 8;
+        missile.y = toys.slots[i].Y() + 14;
+        missile.velocityX = toys.slots[i].FacesLeft() ? -32 : 32;
+        missile.velocityY = 0;
+        missile.remainderX = 0;
+        missile.remainderY = 0;
+        missile.tile.Forget();
+        if (kind != ShotKind.Cork) { return; }
+
+        // A cork flies 27 to 54 frames, longer the farther it goes, and aims halfway to where the tank will be.
+        missile.y -= 8;
+        Sfx.Play(ShootSfx);
+        i16 awayX = tank.x - 4 - missile.x;
+        i16 awayY = tank.footY - 10 - missile.y;
+        i16 lead = tank.velocityX >> 1;
+        i16 distance = awayX < 0 ? -awayX : awayX;
+        if (distance < 68)
+        {
+            missile.velocityX = ((awayX * 19) >> 3) + lead;
+            missile.velocityY = ((awayY * 19) >> 3) - 67;
+        }
+        else if (distance < 135)
+        {
+            missile.velocityX = (awayX < 0 ? -160 : 160) + lead;
+            missile.velocityY = awayY + (awayY >> 1) - (distance + (distance >> 6));
+        }
+        else
+        {
+            missile.velocityX = ((awayX * 19) >> 4) + lead;
+            missile.velocityY = ((awayY * 19) >> 4) - 135;
+        }
+    }
+
+    void Burst(i16 x, i16 y, u8 frames)
+    {
+        boom.x = x;
+        boom.y = y;
+        boom.left = frames;
+    }
+
+    void Explode(i16 x, i16 y)
+    {
+        Burst(x, y, 16);
+        Sfx.Play(BoomSfx);
+    }
+
+    void Hurt(i16 sourceX)
+    {
+        if (tank.TakeHit(sourceX)) { Sfx.Play(HurtSfx); }
+    }
+
+    // The toy whose contacts this frame tests: they take turns, since each costs a lot.
+    u8 Turn() => clock & 1;
+
+    void StepToys()
+    {
+        for (u8 i in 0..countof(toys.slots))
+        {
+            if (toys.slots[i].IsActive())
+            {
+                ShotKind thrown = toys.slots[i].Step(tank.x, tank.footY, tank.velocityX);
+                if (phase != Phase.Play) { continue; }
+                if (thrown != ShotKind.Tank) { Throw(i, thrown); }
+                if (i != Turn()) { continue; }
+                // A hopper can fall into a pit.
+                if (toys.slots[i].Y() > Scene.Height()) { toys.Defeat(i); }
+                else if (Contact.SlotTouchesBox(toys, i, tank.HitLeft(), tank.HitTop(), tank.HitWidth(), tank.HitHeight())) { Hurt(toys.slots[i].HitLeft() + 7); }
+            }
+        }
+    }
+
+    void StepShots()
+    {
+        for (u8 s in 0..countof(shots.slots))
+        {
+            if (!shots.slots[s].IsActive()) { continue; }
+            shots.slots[s].Step();
+            if (!shots.InWindow(s, Camera.X(), 16) || shots.slots[s].y > Scene.Height())
+            {
+                shots.Retire(s);
+            }
+            // A shot whose brick cannot break yet flies on inside it and tries again in the next frame.
+            else if (HitsToy(s) || (shots.slots[s].HitsGround() && BreaksThrough(s)))
+            {
+                Explode(shots.slots[s].x - 8, shots.slots[s].y - 8);
+                shots.Retire(s);
+            }
+        }
+    }
+
+    bool MissilesFly() => missiles.slots[0].live || missiles.slots[1].live;
+
+    void StepMissiles()
+    {
+        for (u8 m in 0..countof(missiles.slots))
+        {
+            if (!missiles.slots[m].IsActive()) { continue; }
+            missiles.slots[m].Step();
+            bool hit = phase == Phase.Play && Contact.SlotTouchesBox(missiles, m, tank.HitLeft(), tank.HitTop(), tank.HitWidth(), tank.HitHeight());
+            if (hit) { Hurt(missiles.slots[m].x + 4); }
+            if (hit || missiles.slots[m].HitsGround())
+            {
+                if (missiles.slots[m].kind == ShotKind.Bomb) { Explode(missiles.slots[m].x - 8, missiles.slots[m].y - 8); }
+                // A cork only raises some dust, the end of an explosion.
+                else if (boom.left == 0) { Burst(missiles.slots[m].x - 8, missiles.slots[m].y - 8, 4); }
+                missiles.Retire(m);
+            }
+            else if (!missiles.InWindow(m, Camera.X(), 32) || missiles.slots[m].y > Scene.Height()) { missiles.Retire(m); }
+        }
+    }
+
+    // Opens a way when the tile that shot s is in is a brick. Answers false when the change finds no room in this frame.
+    bool BreaksThrough(u8 s)
+    {
+        if (shots.slots[s].tile.kind != TileKind.Brick) { return true; }
+        if (!Scene.SetTile(shots.slots[s].x + 4, shots.slots[s].y + 4, "air")) { return false; }
+        tank.ForgetTiles();
+        return true;
+    }
+
+    // Takes a hit off the toy that shot s touches.
+    bool HitsToy(u8 s)
+    {
+        u8 i = Turn();
+        if (!Contact.SlotsTouch(shots, s, toys, i)) { return false; }
+        if (toys.slots[i].Hit()) { toys.Defeat(i); }
+        return true;
+    }
+
+    void Draw()
+    {
+        // Below the lines that a television crops, which on the NES take 8 more.
+        Sprite.Draw(BatteryArt, 12, 18, tank.health);
+        if (boom.left != 0) { boom.Draw(boom.x - Camera.X(), boom.y - Camera.Y()); }
+        if (phase != Phase.Defeat) { tank.Draw(); }
+        shots.Draw(Camera.X(), Camera.Y());
+        if (MissilesFly()) { missiles.Draw(Camera.X(), Camera.Y()); }
+        for (u8 i in 0..countof(toys.slots))
+        {
+            if (toys.slots[i].IsActive() && !toys.slots[i].Hidden())
+            {
+                Sprite.Draw(ToyArt, toys.slots[i].X() - Camera.X(), toys.slots[i].Y() - Camera.Y(), toys.slots[i].Frame(), toys.slots[i].FacesLeft());
+            }
+        }
+        if (tank.x > Flag.Seen) { Sprite.Draw(FlagArt, Flag.X - Camera.X(), Flag.Y - Camera.Y(), Animation.Frame(Wave, clock & 31)); }
+    }
+}
+
+void Main()
+{
+    TankyGame game;
+    Game.Run(ref game);
+}

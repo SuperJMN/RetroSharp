@@ -1,0 +1,498 @@
+interface IToy
+{
+    // Answers what it throws at a tank that moves at `tankSpeed`: ShotKind.Tank for nothing.
+    ShotKind Step(i16 tankX, i16 tankFoot, i16 tankSpeed);
+    // Loses a point; answers whether it was the last one.
+    bool Hit();
+    // How it looks now: its frame of ToyArt, whether it faces left and whether a hit hides it.
+    u8 Frame();
+    bool FacesLeft();
+    bool Hidden();
+}
+
+// Whose shot it is, in the order of ShotArt's frames.
+enum ShotKind { Tank, Bomb, Cork }
+
+struct Shot : IActor, IHitBox
+{
+    bool live;
+    ShotKind kind;
+    i16 x;
+    i16 y;
+    i16 velocityX;
+    i16 velocityY;
+    i16 remainderX;
+    i16 remainderY;
+    Probe tile;
+
+    pure bool IsActive() => live;
+    pure i16 X() => x;
+    pure i16 Y() => y;
+    pure i16 HitLeft() => x + 2;
+    pure i16 HitTop() => y + 2;
+    pure i16 HitWidth() => 4;
+    pure i16 HitHeight() => 4;
+
+    void Step()
+    {
+        // Bombs and corks fall slower, so that they can be dodged.
+        velocityY += kind switch { ShotKind.Bomb => 4, ShotKind.Cork => 5, _ => 6 };
+        remainderX += velocityX;
+        remainderY += velocityY;
+        x += remainderX >> 6;
+        y += remainderY >> 6;
+        remainderX = remainderX & 63;
+        remainderY = remainderY & 63;
+    }
+
+    // Blocks stop a shot from any side; platforms and slopes only one that falls on them.
+    bool HitsGround()
+    {
+        i16 middle = y + 4;
+        u8 kind = tile.At(x + 4, middle);
+        if (kind == TileKind.None) { return false; }
+        if (kind <= TileKind.Brick) { return true; }
+        if (velocityY < 0) { return false; }
+        i16 depth = middle & 15;
+        if (kind == TileKind.Platform) { return depth < 8; }
+        return depth >= Terrain.SlopeTop(kind, (x + 4) & 15);
+    }
+
+    void Draw(i16 screenX, i16 screenY) { Sprite.Draw(ShotArt, screenX, screenY, kind); }
+}
+
+struct Boom
+{
+    u8 left;
+    i16 x;
+    i16 y;
+
+    void Draw(i16 screenX, i16 screenY) { Sprite.Draw(BoomArt, screenX, screenY, 3 - ((left - 1) >> 2)); }
+}
+
+enum MouseState { Walk, WindUp, Dash }
+
+// Clockwork mouse: it trots, turns at walls and ledges, winds up when it sees Tanky and dashes.
+struct Mouse : IToy, IActor, IHitBox
+{
+    u8 health;
+    i16 x;
+    i16 y;
+    i16 remainder;
+    bool facingRight;
+    MouseState state;
+    u8 timer;
+    u8 rest;
+    u8 clock;
+    u8 flash;
+    // The last column of tiles its nose found level and clear.
+    u8 levelColumn;
+
+    pure bool IsActive() => health != 0;
+    pure i16 X() => x;
+    pure i16 Y() => y;
+    pure i16 HitLeft() => x + 5;
+    pure i16 HitTop() => y + 7;
+    pure i16 HitWidth() => 14;
+    pure i16 HitHeight() => 9;
+
+    bool Hit()
+    {
+        health -= 1;
+        flash = 9;
+        return health == 0;
+    }
+
+    void Spawn(i16 spawnX, i16 spawnY)
+    {
+        x = spawnX;
+        y = spawnY;
+        levelColumn = 255;
+    }
+
+    ShotKind Step(i16 tankX, i16 tankFoot, i16 tankSpeed)
+    {
+        clock += 1;
+        if (flash != 0) { flash -= 1; }
+        if (rest != 0) { rest -= 1; }
+        if (timer != 0) { timer -= 1; }
+        switch (state)
+        {
+            case MouseState.Walk
+            {
+                i16 away = tankX - (x + 12);
+                i16 drop = tankFoot - (y + 16);
+                if (rest == 0 && away > -127 && away < 127 && drop > -32 && drop < 32)
+                {
+                    facingRight = away > 0;
+                    state = MouseState.WindUp;
+                    timer = 36;
+                    return ShotKind.Tank;
+                }
+                Advance(20);
+            }
+            case MouseState.WindUp
+            {
+                if (timer == 0)
+                {
+                    state = MouseState.Dash;
+                    timer = 66;
+                }
+            }
+            case MouseState.Dash
+            {
+                Advance(100);
+                if (timer == 0) { EndDash(); }
+            }
+        }
+        return ShotKind.Tank;
+    }
+
+    void EndDash()
+    {
+        state = MouseState.Walk;
+        rest = 90;
+    }
+
+    void Advance(i16 speed)
+    {
+        remainder += speed;
+        i16 step = remainder >> 6;
+        remainder = remainder & 63;
+        if (step == 0) { return; }
+        if (!facingRight) { step = -step; }
+        i16 nose = (facingRight ? x + 19 : x + 5) + step;
+        u8 column = (u8)(nose >> 4);
+        if (column == levelColumn)
+        {
+            x += step;
+            return;
+        }
+        Sensor ground;
+        ground.Forget();
+        i16 top = ground.GroundTop(nose, y + 16);
+        if (top == Terrain.None || Terrain.Blocks(ground.upper))
+        {
+            facingRight = !facingRight;
+            if (state == MouseState.Dash) { EndDash(); }
+            return;
+        }
+        x += step;
+        y = top - 16;
+        levelColumn = ground.upper == TileKind.None && ground.middle <= TileKind.Platform ? column : 255;
+    }
+
+    // The key and the feet speed up with the state.
+    u8 Frame()
+    {
+        u8 shift = state switch { MouseState.WindUp => 1, MouseState.Dash => 2, _ => 3 };
+        return (clock >> shift) & 3;
+    }
+    bool FacesLeft() => !facingRight;
+    bool Hidden() => (flash & 2) != 0;
+    // The game draws every toy from one place, which takes the sprites of one toy per slot.
+    void Draw(i16 screenX, i16 screenY) { }
+}
+
+static class Hover
+{
+    const i8 Wave[] = [0, 2, 4, 6, 6, 6, 4, 2, 0, -2, -4, -6, -6, -6, -4, -2];
+}
+
+static class Bombs
+{
+    // Frames a bomb takes to fall, for each 16 pixels.
+    const u8 FallTime[] = [0, 22, 32, 39, 45, 50, 55, 60, 64, 68, 72];
+    // How far from the tank it may land, in pixels.
+    const i16 Aim = 9;
+}
+
+// Propeller drone: it patrols from its spawn and back while it hovers. One with a bombPause drops bombs where
+// Tanky is heading, that many frames apart.
+struct Drone : IToy, IActor, IHitBox
+{
+    u8 health;
+    i16 x;
+    i16 y;
+    i16 homeX;
+    i16 homeY;
+    // How far it flies from its spawn.
+    u8 patrol;
+    u8 bombPause;
+    u8 bombWait;
+    bool facingLeft;
+    u8 clock;
+    u8 flash;
+
+    pure bool IsActive() => health != 0;
+    pure i16 X() => x;
+    pure i16 Y() => y;
+    pure i16 HitLeft() => x + 6;
+    pure i16 HitTop() => y + 4;
+    pure i16 HitWidth() => 12;
+    pure i16 HitHeight() => 12;
+
+    bool Hit()
+    {
+        health -= 1;
+        flash = 9;
+        return health == 0;
+    }
+
+    void Spawn(i16 spawnX, i16 spawnY)
+    {
+        x = spawnX;
+        y = spawnY;
+        homeX = spawnX;
+        homeY = spawnY;
+        facingLeft = true;
+    }
+
+    ShotKind Step(i16 tankX, i16 tankFoot, i16 tankSpeed)
+    {
+        clock += 1;
+        if (flash != 0) { flash -= 1; }
+        y = homeY + Hover.Wave[clock >> 4];
+        if (bombWait != 0) { bombWait -= 1; }
+        if ((clock & 1) == 0)
+        {
+            if (bombPause == 0 || bombWait != 0) { return ShotKind.Tank; }
+            bool lands = BombLands(tankX, tankFoot, tankSpeed);
+            if (!lands) { return ShotKind.Tank; }
+            bombWait = bombPause;
+            return ShotKind.Bomb;
+        }
+        if (facingLeft)
+        {
+            x -= 1;
+            if (x <= homeX - patrol) { facingLeft = false; }
+        }
+        else
+        {
+            x += 1;
+            if (x >= homeX + patrol) { facingLeft = true; }
+        }
+        return ShotKind.Tank;
+    }
+
+    // Whether a bomb dropped now would land where the tank will be by then.
+    bool BombLands(i16 tankX, i16 tankFoot, i16 tankSpeed)
+    {
+        i16 drop = tankFoot - 6 - (y + 14);
+        if (drop < 16 || drop > 175) { return false; }
+        i16 time = Bombs.FallTime[(u8)(drop >> 4)];
+        i16 ahead = (tankX + (((tankSpeed >> 2) * time) >> 4)) - (x + 12);
+        ahead += facingLeft ? time >> 1 : -(time >> 1);
+        return ahead > -Bombs.Aim && ahead < Bombs.Aim;
+    }
+
+    u8 Frame() => Animation.Frame(Propeller, clock);
+    bool FacesLeft() => facingLeft;
+    bool Hidden() => (flash & 2) != 0;
+    // The game draws every toy from one place, which takes the sprites of one toy per slot.
+    void Draw(i16 screenX, i16 screenY) { }
+}
+
+static class Hop
+{
+    const i16 Takeoff = -199;
+    const i16 IdleTakeoff = -92;
+    const i16 MaxRun = 78;
+    const i16 Sight = 173;
+    const u8 Rest = 48;
+}
+
+// Rubber head on a spring: it hops in place until Tanky comes near, and then after him. It crouches before every hop.
+struct Hopper : IToy, IActor, IHitBox
+{
+    u8 health;
+    i16 x;
+    i16 y;
+    i16 velocityX;
+    i16 velocityY;
+    i16 remainderX;
+    i16 remainderY;
+    bool grounded;
+    bool facingLeft;
+    u8 rest;
+    u8 flash;
+    // The last tiles its nose and its foot found empty: it asks the scene again only in others.
+    u8 clearNoseColumn;
+    u8 clearNoseRow;
+    u8 clearFootColumn;
+    u8 clearFootRow;
+
+    pure bool IsActive() => health != 0;
+    pure i16 X() => x;
+    pure i16 Y() => y;
+    pure i16 HitLeft() => x + 7;
+    pure i16 HitTop() => y + 9;
+    pure i16 HitWidth() => 10;
+    pure i16 HitHeight() => 15;
+
+    bool Hit()
+    {
+        health -= 1;
+        flash = 9;
+        return health == 0;
+    }
+
+    void Spawn(i16 spawnX, i16 spawnY)
+    {
+        x = spawnX;
+        y = spawnY;
+        clearNoseColumn = 255;
+        clearFootColumn = 255;
+    }
+
+    ShotKind Step(i16 tankX, i16 tankFoot, i16 tankSpeed)
+    {
+        if (flash != 0) { flash -= 1; }
+        if (grounded)
+        {
+            rest -= 1;
+            if (rest == 0) { TakeOff(tankX - (x + 12)); }
+            return ShotKind.Tank;
+        }
+        velocityY += Drive.Gravity;
+        if (velocityY > Drive.MaxFall) { velocityY = Drive.MaxFall; }
+        remainderX += velocityX;
+        i16 step = remainderX >> 6;
+        remainderX = remainderX & 63;
+        if (step != 0) { Advance(step); }
+        i16 previousFoot = y + 24;
+        remainderY += velocityY;
+        y += remainderY >> 6;
+        remainderY = remainderY & 63;
+        if (velocityY < 0) { return ShotKind.Tank; }
+        Land(previousFoot);
+        return ShotKind.Tank;
+    }
+
+    void Advance(i16 step)
+    {
+        i16 nose = (velocityX < 0 ? x + 7 : x + 17) + step;
+        u8 column = (u8)(nose >> 4);
+        u8 row = (u8)((y + 20) >> 4);
+        if (column != clearNoseColumn || row != clearNoseRow)
+        {
+            if (Terrain.SolidAt(nose, y + 20))
+            {
+                velocityX = 0;
+                return;
+            }
+            clearNoseColumn = column;
+            clearNoseRow = row;
+        }
+        x += step;
+    }
+
+    void Land(i16 previousFoot)
+    {
+        i16 foot = y + 24;
+        u8 column = (u8)((x + 12) >> 4);
+        u8 row = (u8)(foot >> 4);
+        if (column == clearFootColumn && row == clearFootRow) { return; }
+        Sensor ground;
+        ground.Forget();
+        i16 top = ground.GroundTop(x + 12, foot);
+        if (top != Terrain.None && previousFoot <= top + 4 && foot >= top)
+        {
+            y = top - 24;
+            grounded = true;
+            rest = Hop.Rest;
+        }
+        else if ((row == ground.row ? ground.upper : ground.middle) == TileKind.None)
+        {
+            clearFootColumn = column;
+            clearFootRow = row;
+        }
+    }
+
+    void TakeOff(i16 away)
+    {
+        grounded = false;
+        remainderX = 0;
+        remainderY = 0;
+        velocityX = 0;
+        velocityY = Hop.IdleTakeoff;
+        if (away < -Hop.Sight || away > Hop.Sight) { return; }
+        // A hop lasts 66 frames: about a 64th of the way in each.
+        velocityX = away < -Hop.MaxRun ? -Hop.MaxRun : away > Hop.MaxRun ? Hop.MaxRun : away;
+        velocityY = Hop.Takeoff;
+        facingLeft = away < 0;
+        Sfx.Play(BoingSfx);
+    }
+
+    u8 Frame()
+    {
+        if (grounded) { return rest < 15 || rest > 41 ? 7 : 8; }
+        return velocityY < 0 ? 9 : 8;
+    }
+    bool FacesLeft() => facingLeft;
+    bool Hidden() => (flash & 2) != 0;
+    // The game draws every toy from one place, which takes the sprites of one toy per slot.
+    void Draw(i16 screenX, i16 screenY) { }
+}
+
+static class Cork
+{
+    const i16 Range = 173;
+    const u8 Reload = 120;
+    const u8 Recoil = 10;
+}
+
+// Cork gun on a wooden block: it lobs a cork every two seconds while Tanky is in range.
+struct Popgun : IToy, IActor, IHitBox
+{
+    u8 health;
+    i16 x;
+    i16 y;
+    bool facingLeft;
+    bool steep;
+    u8 reload;
+    u8 flash;
+
+    pure bool IsActive() => health != 0;
+    pure i16 X() => x;
+    pure i16 Y() => y;
+    pure i16 HitLeft() => x + 5;
+    pure i16 HitTop() => y + 13;
+    pure i16 HitWidth() => 14;
+    pure i16 HitHeight() => 11;
+
+    bool Hit()
+    {
+        health -= 1;
+        flash = 9;
+        return health == 0;
+    }
+
+    void Spawn(i16 spawnX, i16 spawnY)
+    {
+        x = spawnX;
+        y = spawnY;
+        reload = Cork.Reload / 2;
+    }
+
+    ShotKind Step(i16 tankX, i16 tankFoot, i16 tankSpeed)
+    {
+        if (flash != 0) { flash -= 1; }
+        i16 away = tankX - (x + 12);
+        facingLeft = away < 0;
+        steep = away > -24 && away < 24;
+        if (away < -Cork.Range || away > Cork.Range) { return ShotKind.Tank; }
+        reload -= 1;
+        if (reload != 0) { return ShotKind.Tank; }
+        reload = Cork.Reload;
+        return ShotKind.Cork;
+    }
+
+    u8 Frame() => steep ? 12 : reload > Cork.Reload - Cork.Recoil ? 11 : 10;
+    bool FacesLeft() => facingLeft;
+    bool Hidden() => (flash & 2) != 0;
+    // The game draws every toy from one place, which takes the sprites of one toy per slot.
+    void Draw(i16 screenX, i16 screenY) { }
+}
+
+union Toy(Mouse, Drone, Hopper, Popgun) : IToy, IActor, IHitBox;
