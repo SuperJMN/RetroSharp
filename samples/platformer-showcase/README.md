@@ -140,7 +140,8 @@ its own.
 - Each coin is one bit of RAM, and the collectible runtime takes its RAM and
   vertical blank once for the program; a 16x16 box over 16x16 tiles costs
   about 5,000 Game Boy T-cycles a frame, 1,000 NES cycles and 3,500 Master
-  System T-states ("Collectibles" in the same document).
+  System T-states ("The cost of collectibles" in
+  [`docs/Portable2DInternals.md`](../../docs/Portable2DInternals.md)).
 - Each door is a few bytes of ROM columns; the SDK adds one loop over a scene's
   doors and one helper per handler ("Triggers from Tiled").
 - An activation loads the whole scene with the display off, and the camera

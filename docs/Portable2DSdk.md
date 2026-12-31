@@ -123,7 +123,9 @@ Some operations read an operand where it is stored: the position, frame, flip
 and effect of the `Sprite` draws, the position of `Camera.SetPosition`, the box
 position of the collision queries, the pixel of `Scene.TileFlagsAt` and the flag
 of `BackgroundAnimation.SetEnabled`. They read in place a constant, a variable,
-a field path or an element with a constant index, or a cast of one. Anything else is
+a field path or an element with a constant index, or a cast of one. The vertical
+coordinate of a box, and both of a scene box, may also add or subtract a
+constant, such as `y + 8`. Anything else is
 evaluated once into a local the compiler declares before the statement, which
 costs one store.
 

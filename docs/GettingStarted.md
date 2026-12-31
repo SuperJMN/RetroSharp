@@ -24,8 +24,8 @@ If the tool is already installed, update it with:
 dotnet tool update --global RetroSharp.Tool
 ```
 
-The documentation travels with the CLI: `retrosharp guide` lists its topics
-(`start`, `language`, `sdk`, `examples`, `debug`) and needs no repository.
+The documentation travels with the CLI: `retrosharp guide` lists its topics,
+such as `start`, `language` and `sdk`, and needs no repository.
 
 ## Playing the game from a terminal or coding agent
 

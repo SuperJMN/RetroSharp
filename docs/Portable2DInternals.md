@@ -280,7 +280,7 @@ SDK orders the spawns of a layer that lie in more than one band of 256 rows
 rows reach (one or two); on the taller screens of the Master System and the
 NES, whose window reaches two bands at most of its positions, it orders them
 by X and reads them in one pass. Over the walk of
-that sample's scenario (the camera right to 200 and back), its two
+a sample's scenario (the camera right to 200 and back), its two
 spawn calls and its pool's draw, for two slots and three spawns over two
 layers, take about 9,000 T-cycles a frame on Game Boy, about 3,000 CPU cycles
 on NES and about 8,400 T-states on Master System. The whole frame's mean work

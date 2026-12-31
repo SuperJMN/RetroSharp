@@ -626,7 +626,7 @@ object of the scene, eight to a byte, which the SDK keeps in a static array of
 its own for each scene and player type and which says whether the player was
 inside; nothing otherwise, and nothing in the game's types. Two calls with the same player
 type share the bits, so an object's `OnEnter` and `OnExit` run once, however
-many of those calls a frame makes. The loop takes a few bytes of locals. The
+many of those calls a frame makes. Each call takes a few bytes of locals. The
 bits clear while their scene is not the active one or an activation is pending,
 so a player who comes back starts outside every object.
 
@@ -667,4 +667,3 @@ steps for them or for the game itself; see [Enemy behaviors as source pieces](#e
 
 `ClimbPiece`, `SpringPiece` and `SpikesPiece` are climbing, springs and spikes
 for a `KinematicBody` over the game's tile kinds; see [Tile pieces](Portable2DScenes.md#tile-pieces).
-"Tile kinds".
