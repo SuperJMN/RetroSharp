@@ -36,7 +36,8 @@ than truncating it.
 
 `SdkAabbQueryPlan` in `RetroSharp.Sdk.Portable2D` owns the single box
 coordinate description (`SdkAabbBoxCoordinates`) read by every collision query
-emitter (`Portable2D{GameBoy,MasterSystem,NES}Collision`) for original map reads.
+emitter (`Portable2D{GameBoy,MasterSystem,NES}Collision`, and
+`MegaDriveCollision.cs` on Mega Drive) for original map reads.
 
 - **Origin (`SdkAabbQueryOrigin`)**: `World` queries (`Scene.Aabb*`) start at
   world pixel `(worldX, worldY)`; `Camera` queries (`Camera.Aabb*`) start at
@@ -86,7 +87,8 @@ hazard, `4` platform) and its game-defined `TileKind` code in bits 3..7
 
 `Scene.TileKindAt` and `Scene.TouchTiles` share one Portable2D collision
 operation (`SdkWorldTileKindScanCall`), lowered by `Portable2DZ80FamilyTileTouch`
-on GB/SMS/GG and `Portable2DNesCollision` on NES. For a 1x1 box the low byte
+on GB/SMS/GG, `Portable2DNesCollision` on NES and `MegaDriveCollision.cs` on
+Mega Drive. For a 1x1 box the low byte
 returns that cell's kind (`0` outside the scene); for a multi-cell box the high
 byte is an 8-row bitmask of rows that may hold a kind and the low byte is the
 earliest column in those rows (`0` when a changed cell marks a row). On Game

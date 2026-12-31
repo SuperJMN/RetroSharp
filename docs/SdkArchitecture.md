@@ -25,7 +25,7 @@ Portable2D inside the CLI's distributable is the exception, not the model.
 | Portable2D compile-time assembly | `src/RetroSharp.Sdk.Portable2D` | `TargetFrontendPreparation` composes the generic stages. `Portable2DResources` binds declarations by id. `Portable2DAnalysis` walks calls, including draws in loops and shared bodies. `Portable2DChecks` validates the typed plans and frame budgets. Static setup, Tiled, packed maps, sprite sheets and audio import belong here. |
 | Bundled SDK | `src/RetroSharp.Sdk.Bundle` | Selects the frontend and machine extensions for the CLI's resolved plugin registry and builds the Game Boy and NES world budget reports. |
 | Portable2D plugin | `src/RetroSharp.Sdk.Plugins.Portable2D` | The descriptor paired with the source package: its operation and resource descriptors, validators, per-target hooks, program analyzers and the documents they generate. It references only Plugin.Abstractions. |
-| Portable2D per-target lowering | `src/RetroSharp.Sdk.Portable2D.Z80Family`, `src/RetroSharp.Sdk.Portable2D.GameBoy`, `src/RetroSharp.Sdk.Portable2D.MasterSystem`, `src/RetroSharp.Sdk.Portable2D.NES` | Portable2D's machine-lowering assemblies (roadmap #3341 stage D), targeting the library-neutral extension seams exposed by `RetroSharp.Z80Family`, `RetroSharp.GameBoy`, `RetroSharp.MasterSystem`, and `RetroSharp.NES`. Wired by `RetroSharp.Sdk.Bundle` beside `Portable2DPlugin`; `CompilerModelArchitectureTests` forbids any target, language compiler, or SDK host project from referencing them, and forbids `RetroSharp.Sdk.Portable2D.NES` from referencing `RetroSharp.Z80Family` (ADR 0016 D3.4). |
+| Portable2D per-target lowering | `src/RetroSharp.Sdk.Portable2D.Z80Family`, `src/RetroSharp.Sdk.Portable2D.GameBoy`, `src/RetroSharp.Sdk.Portable2D.MasterSystem`, `src/RetroSharp.Sdk.Portable2D.NES`, `src/RetroSharp.Sdk.Portable2D.MegaDrive` | Portable2D's machine-lowering assemblies (roadmap #3341 stage D), targeting the library-neutral extension seams exposed by `RetroSharp.Z80Family`, `RetroSharp.GameBoy`, `RetroSharp.MasterSystem`, `RetroSharp.NES` and `RetroSharp.MegaDrive`. Wired by `RetroSharp.Sdk.Bundle` beside `Portable2DPlugin`; `CompilerModelArchitectureTests` forbids any target, language compiler, or SDK host project from referencing them, and forbids `RetroSharp.Sdk.Portable2D.NES` from referencing `RetroSharp.Z80Family` (ADR 0016 D3.4). |
 | Character art tool | `src/RetroSharp.Art` | .NET 10 `PackAsTool` command line (`retrosharp-art`) that answers about a character's Aseprite file in JSON and pictures, over the reader and checks of `RetroSharp.Sdk.Portable2D`, its only project reference (`docs/CharacterArtTool.md`). No project of the compiler references it. |
 | Optional AI package & plugin | `sdk/RetroSharp.AI`, `src/RetroSharp.Sdk.Plugins.AI` | Optional zero-hidden-cost AI SDK source package and compiler plugin (`AI.Expose`, `IAIActor`, `AI.Poll`, `AI.Emit`, `AI.Describe`/`AI.DescribeFile`, SPSC mailbox codegen, and the game's catalog, `<rom-file-name>.ai-catalog`, whose bundle holds its manifest `game.ai.json`). The plugin references only Plugin.Abstractions and has zero references from compiler, language, target, or CLI projects. |
 | AI Host core library | `src/RetroSharp.AI.Host` | Standalone .NET 10 host library (`AIManifestLoader`, `IEmulatorMemoryTransport`, `IEmulatorConnection`, `RetroArchUdpConnection`, `HeadlessEmulatorTransport`, `HeadlessMachine`, `AIGameBundle`, `AIGameCatalog`, `AIConsole`, `FrameSteppingClock`, `AIGameSession`, `AIStateReader`, `AITextFormatter`, `TiledWorldSummarizer`, `EpisodicMemoryStore`, `AIHostRuntime`, `AIToolCatalog`, `AIToolExecutor`, `AIHostBootstrap`) driving any cartridge by its game bundle with zero references to compiler, target, CLI, or SDK plugin assemblies. |
@@ -33,10 +33,10 @@ Portable2D inside the CLI's distributable is the exception, not the model.
 | AI standalone runner | `src/RetroSharp.AI.Runner` | .NET 10 `PackAsTool` automatic companion (`retrosharp-ai-runner`): an MCP client of one console's server, a local `retrosharp-ai-mcp` it starts over stdio or the service's endpoint over HTTP, with HTTP/JSON drivers for Gemini, Anthropic Claude, OpenAI-compatible endpoints, and Ollama, plus `WaitingAI` fallback guardrails (`docs/AIRunner.md`). References no project. |
 | AI scenario timeline | `src/RetroSharp.Timeline` | Unpackaged .NET 10 tool that runs a ROM headless on its target's test machine (Game Boy, Master System, Game Gear) with `RetroSharp.AI.Host` attached through `HeadlessEmulatorTransport` and `FrameSteppingClock`, plays an input timeline and host tool calls, and prints each frame's changes (typed fields, dialogue rows, watched symbols, the ROM's events and the host's observations, unsafe video writes, resets) between the host's trace lines (`docs/Timeline.md`). |
 | AI measurement | `src/RetroSharp.AI.Measure` | Unpackaged .NET 10 tool that runs a Game Boy ROM headless on `GameBoyTestCpu` behind the service (`AIConsole`, `McpHttpServer`) and plays it with the runner's `AutonomousGameRunner` and a real model: at each scene of a game's scenes file the hero is put at a place, the player talks to the companion and types a question, and it prints the replies, the time to each, the model's calls, looks and input tokens (`docs/AIRunner.md` "Measuring the talk's view"). |
-| Plugin authoring contract | `src/RetroSharp.Sdk.Plugin.Abstractions` | Packable leaf assembly in the `RetroSharp.Sdk.Plugin` namespace: immutable plugin descriptors, operand values, validation/lowering contexts, asset-importer input/results, and the minimal emitter. A resource declaration in it is library-neutral: id, factory, forms, statement or block-local, consumed resources (`docs/SdkPluginBoundary.md`, "Descriptor Shape"). It references no RetroSharp project. |
+| Plugin authoring contract | `src/RetroSharp.Sdk.Plugin.Abstractions` | Packable leaf assembly in the `RetroSharp.Sdk.Plugin` namespace: immutable plugin descriptors, operand values, validation and lowering contexts, asset-importer input/results, and the minimal emitter. A resource declaration in it is library-neutral: id, factory, forms, statement or block-local, consumed resources (`docs/SdkPluginBoundary.md`, "Descriptor Shape"). It references no RetroSharp project. |
 | Internal SDK compiler model | `src/RetroSharp.Sdk.CompilerModel` | Non-packable assembly containing the SDK host's parser-free carrier: target capabilities, resource contracts and descriptors, intrinsic descriptors (`TargetIntrinsicCatalog`), the word and byte expressions, target-neutral asset/resource types, and the reports. It owns static plugin registration, target support, and the adapter from plugin contracts to intrinsic types. Its RetroSharp project references are Core and Plugin.Abstractions; it owns no syntax walk or inference policy. |
 | Z80-family codegen | `src/RetroSharp.Z80Family` | SM83 and Z80 instruction encoding, banking, storage and language lowering. Shared library emitters live in `RetroSharp.Sdk.Portable2D.Z80Family`. |
-| Targets | `src/RetroSharp.GameBoy`, `src/RetroSharp.NES` and `src/RetroSharp.MasterSystem` (with the Game Gear as its profile) | Target descriptors, physical intrinsics, hardware services, runtime emission and ROM builders. The library's machine extensions reference these targets and lower library operations. |
+| Targets | `src/RetroSharp.GameBoy`, `src/RetroSharp.NES`, `src/RetroSharp.MasterSystem` (with the Game Gear as its profile) and `src/RetroSharp.MegaDrive` | Target descriptors, physical intrinsics, hardware services, runtime emission and ROM builders. The library's machine extensions reference these targets and lower library operations. |
 
 `RetroSharp.Sdk.CompilerModel` is intentionally not the public SDK package. It
 is an internal, non-packable assembly shared by targets, the SDK frontend, and
@@ -209,8 +209,9 @@ lower calls to machine work. In `RetroSharp.Sdk.Portable2D`,
 frontend calls. It checks each value against the target's capabilities,
 composes a scene declared column by column and places a static `Set` or
 `Fill` cell by cell. `SdkStaticSetupPlan.ApplyTo` hands the steps to the
-library's `ISdkStaticSetupTarget`. Each machine requests the result through
-`CreateBackgroundImage`.
+library's `ISdkStaticSetupTarget`. The Game Boy, NES and Master System
+machines request the result through `CreateBackgroundImage`; on Mega Drive
+`Portable2DMegaDriveLowering` applies the plan to its `MegaDriveStaticSetup`.
 
 - `Portable2DGameBoyBackgroundSetup` supplies `GameBoyBackgroundImage`
   with bytes, tile numbers, palettes, sizes and the video work to schedule.
@@ -235,8 +236,8 @@ step is a compile error until it checks or rejects it;
 `StaticSetupArchitectureTests` rejects a type test or cast over the steps in a
 target or the walk, and a target of its own step visitor. The library chooses
 the scene, tile and palette updates. The machine owns video addressing, transfer
-budgets, storage, placement and ROM output. `CompileSource` enters through the target's
-`PrepareVideoProgram` adapter. Each Portable2D extension keeps its own operation stream
+budgets, storage, placement and ROM output. On the Game Boy and the NES
+`CompileSource` enters through the target's `PrepareVideoProgram` adapter. Each Portable2D extension keeps its own operation stream
 (#5009, #5021, #5022). The Game Boy and Master System extensions collect it in
 `CreateObjectPatterns`. The NES extension uses the frontend's reachable draws for pattern
 placement, then collects the stream in `SelectProgram` once the NES resolves palette and
@@ -415,8 +416,8 @@ and reads the path once, and `TargetFrontendPreparation` executes the matching
 target-neutral importer before parsing the complete source program. Importers
 contribute generated source plus named immutable byte tables. The frontend
 validates their `u8(u8)` lookup surface and merges the tables with other
-compiler-generated tables, while Game Boy and NES keep their existing,
-target-owned placement and constant-time lookup emission. Importers do not
+compiler-generated tables, while each target owns their placement and
+constant-time lookup emission. Importers do not
 receive a target id, ROM address, bank, pointer, or shell-execution service.
 
 Ordinary project data does not use that plugin seam. A manifest may declare
@@ -463,8 +464,8 @@ parser-aware bridge: it directly references Core, Parser, the language seam,
 and `RetroSharp.Sdk.CompilerModel`. The compiler model references only
 `RetroSharp.Core` and `RetroSharp.Sdk.Plugin.Abstractions` from RetroSharp;
 Plugin.Abstractions is the leaf with no project references. Core, Parser and
-the language frontend must not reference either assembly. Game Boy, NES,
-Master System, the Z80-family library and the CLI reference the compiler model
+the language frontend must not reference either assembly. The
+targets, the Z80-family library and the CLI reference the compiler model
 directly. The targets and the Z80-family library also reference the SDK
 frontend. The Portable2D assemblies reference the frontend and their
 respective targets. No language compiler, SDK host or target project
@@ -500,7 +501,7 @@ It is not a package manager, automatic discovery system, stable binary
 compatibility promise, or migration mechanism for existing
 `RetroSharp.Portable2D` APIs.
 
-The 17 members of `TargetIntrinsicOperation` name hardware work. Library
+The members of `TargetIntrinsicOperation` name hardware work. Library
 operations have descriptor ids, contracts and library emitters. A machine
 does not need to reference any library to compile its own catalog.
 
@@ -516,7 +517,7 @@ are layer 1 of ADR 0016, with the static setup's (`SdkStaticSetupPlan`).
   `Camera.Aabb*`) in one order on every target: the
   query reads the default scene; there is a scene to read; a `Scene.Aabb`
   query fits the target's world limit (256 tiles per axis on Game Boy and NES,
-  none on the Master System) in every scene it may read, and a `Camera.Aabb`
+  none on the Master System and Mega Drive) in every scene it may read, and a `Camera.Aabb`
   query over a scene that does not repeat vertically fits it in height, naming
   an activated scene past it; a box at a constant screen X fits the target's visible width;
   and then whether the query always misses: no probe, no flag asked, or no
@@ -569,7 +570,7 @@ are layer 1 of ADR 0016, with the static setup's (`SdkStaticSetupPlan`).
   checks every frame's total against the capabilities. Once the art is placed,
   the NES extension checks the budget before assigning OAM slots. The other
   targets call the extension's `RequireSpritesFit` at that stage.
-  In all three backends,
+  In every backend,
   `Portable2DAnalysis.CollectProgram` checks the operations it collects
   against the capabilities (`Portable2DChecks.ValidateProgram`), so a
   target runs none of the library's checks itself (#5007).
@@ -595,7 +596,8 @@ are layer 1 of ADR 0016, with the static setup's (`SdkStaticSetupPlan`).
   `continue` / `return` exits), counted loops, and uncounted loops so
   `SpriteTilePlan` knows which assets are single-owner (#4571).
 - `SpriteTilePlan` computes the whole-program sprite tile and residency plan
-  once before emission for every target (#4568, #4569, #4570, #4571, roadmap #4565),
+  once before emission for Game Boy, NES, Master System and Game Gear (Mega
+  Drive keeps every drawn sprite in video memory; #4568, #4569, #4570, #4571, roadmap #4565),
   consuming `SpriteResidencyPlan` to classify every drawn sprite asset into
   `SpriteResidency` (`Resident`, `Scene`, `Paged`), pruning undrawn
   `SpriteAsset` declarations to 0 sprite tiles, applying each target's hardware
@@ -620,7 +622,7 @@ are layer 1 of ADR 0016, with the static setup's (`SdkStaticSetupPlan`).
   programs) a `Scene.IsActive(...)` hint, and projecting the build report's
   `"sprites"` section (`BuildReportSprites`) with per-scene `residentTiles`,
   `sceneTiles`, `pagedBufferTiles`, `roomLeft`, `paletteEntries`,
-  `paletteCapacity`, and `sceneAssets` across all targets. `PaletteSlotSharing.PlacePerScene` pairs
+  `paletteCapacity`, and `sceneAssets` across those targets. `PaletteSlotSharing.PlacePerScene` pairs
   with it on slot-based targets (NES) so resident sprites keep fixed physical
   slots and entry maps in `R0` while each scene reuses the remaining physical
   sprite palette slots independently.
@@ -839,7 +841,7 @@ are layer 1 of ADR 0016, with the static setup's (`SdkStaticSetupPlan`).
   as many colors on screen as the machine shows, as faithful to the art as it
   allows, never merging the light, mid and dark tones of one color ramp. Each
   target declares only its displayable hardware colors as a
-  `TargetColorPalette` (`Grayscale4`, `Rgb222`, `Rgb444`, or a fixed master
+  `TargetColorPalette` (`Grayscale4`, `Rgb222`, `Rgb333`, `Rgb444`, or a fixed master
   palette such as NES's 52 distinct visible colors), and `PalettePlan` matches
   source RGB to hardware colors and measures quantization error with one shared
   CIEDE2000 (D65) metric (`PaletteColorMetric`), returning each entry's
@@ -915,8 +917,8 @@ are layer 1 of ADR 0016, with the static setup's (`SdkStaticSetupPlan`).
   colliding hardware tones on each own palette. Game Boy uses the identity
   layout for background and the relative ramp for sprites; NES uses the packed
   layout for background scenes and the relative ramp for each sprite asset (one
-  palette, or a base and an overlay); Master System and Game Gear use the
-  packed layout for both backgrounds and sprites.
+  palette, or a base and an overlay); Master System, Game Gear and Mega Drive
+  use the packed layout for both backgrounds and sprites.
 
 - `PaletteSlotSharing` then places those per-asset palettes in a target's
   physical palette slots. Each request covers contiguous slots from its base
@@ -966,8 +968,9 @@ Adding one touches exactly these places:
 
 1. **The plugin declaration** in `Portable2DPlugin.cs`: its id, its
    `SdkPluginOperationDescriptor`, its validator, and one
-   `SdkPluginTargetLoweringDescriptor.LibraryEmitter` inside `OnAllTargets`,
-   which says every target lowers it with Portable2D's own emitter.
+   `SdkPluginTargetLoweringDescriptor.LibraryEmitter` inside `Lowerings`,
+   which says every target lowers it with Portable2D's own emitter. Mega Drive
+   takes only the operations that `Lowerings` lists for it.
 2. **The neutral registration**:
    - its id in `Portable2DIds` and, if it needs planning, a typed call in
      its family with a reader in `Portable2DAnalysis` and a capability check
@@ -984,7 +987,7 @@ Adding one touches exactly these places:
    `I16` word, which the emitter widens itself. Under
    ADR 0016 a new operation keeps its rules and refusals in a plan, and the
    case only calls its emitters: one Z80-family emitter that Game Boy and the
-   Master System share, and one NES emitter; a target adds only the hardware
+   Master System share, one NES emitter and one Mega Drive emitter; a target adds only the hardware
    primitives it lacks.
 
 The library handles calls through `TryEmitCall`, `TryEmitValueCall` and
@@ -1003,4 +1006,5 @@ lowering, even when Portable2D is absent.
   - `Portable2DOperationContracts.cs` and the operation families listed in
     the architecture test, which classify calls for lowering.
 - Every Portable2D operation has one hook, with the same lowering, on every
-  supported target, and the plugin spells no hook for a single target.
+  target that supports it (all but Mega Drive support every one), and the plugin
+  spells no hook for a single target.

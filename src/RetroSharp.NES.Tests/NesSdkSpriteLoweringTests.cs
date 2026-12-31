@@ -124,15 +124,12 @@ public sealed class NesSdkSpriteLoweringTests : SdkSpriteLoweringTests
         Assert.Equal([1, 2, 4, 4, 5], shown.Select(cells => cells[0].Y).Order());
     }
 
-    // Frames that fill different cells list their own pieces, which a draw of a run-time frame repeats as code.
-    [Theory]
-    [InlineData(4, 0)]
-    [InlineData(24, 1)]
-    public void A_sprite_whose_frames_take_much_code_to_draw_warns_and_says_what_costs_less(int frameCount, int warnings)
+    [Fact]
+    public void Two_draws_pay_for_each_extra_frame_only_once()
     {
         string[] WithoutCell(int cell) => [.. Enumerable.Range(0, 32).Select(y =>
             string.Concat(Enumerable.Range(0, 32).Select(x => (y / 8 * 4) + (x / 8) == cell % 16 ? '0' : '1')))];
-        var build = ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(
+        int Bytes(int frameCount) => ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(
             """
             import RetroSharp.Portable2D;
             SpriteAsset Hero = Sprite.Asset("hero.aseprite");
@@ -144,20 +141,44 @@ public sealed class NesSdkSpriteLoweringTests : SdkSpriteLoweringTests
                 while (true) {
                     Video.WaitVBlank();
                     Sprite.Draw(Hero, x, 40, frame, left);
+                    Sprite.Draw(Hero, x, 96, frame, left);
                     frame = (frame + 1) & 3;
                     left = !left;
                 }
             }
             """,
-            NesTestAssets.WriteSprite("hero.aseprite", Tones, [.. Enumerable.Range(0, frameCount).Select(WithoutCell)]));
+            NesTestAssets.WriteSprite("hero.aseprite", Tones, [.. Enumerable.Range(0, frameCount).Select(WithoutCell)])).Report.CodeOwners.Sum(range => range.Length);
 
-        var costs = build.Report.AssetWarnings.Where(warning => warning.Code == DiagnosticCodes.CostlyConstruct).Select(warning => warning.Message).ToArray();
-        Assert.Equal(warnings, costs.Length);
-        Assert.All(costs, warning =>
-        {
-            Assert.Contains("NES sprite asset 'Hero' takes ", warning, StringComparison.Ordinal);
-            Assert.Contains("its 24 frames, which differ. Draw it from one place", warning, StringComparison.Ordinal);
-        });
+        // Twelve more frames of fifteen pieces, with room for five bytes per piece and five per frame.
+        Assert.InRange(Bytes(16) - Bytes(4), 0, 12 * (15 * 5 + 5));
+    }
+
+    [Fact]
+    public void An_empty_frame_hides_the_previous_pieces_and_keeps_the_next_draw()
+    {
+        var run = Target.Run(
+            """
+            import RetroSharp.Portable2D;
+            SpriteAsset Shot = Sprite.Asset("blink.aseprite");
+            void Main() {
+                Video.Init();
+                u8 frame = 0;
+                while (true) {
+                    Sprite.Draw(Shot, 40, 48, frame);
+                    Sprite.Draw(Shot, 80, 48, 0);
+                    Video.WaitVBlank();
+                    frame = frame == 2 ? 0 : frame + 1;
+                }
+            }
+            """,
+            NesTestAssets.WriteSprite("blink.aseprite", Tones,
+                [Rows(16, 8, "1111111100000000"), Rows(16, 8, "0000000000000000"), Rows(16, 8, "0000000011111111")]));
+        run.RunFrames(12);
+
+        var frames = run.PublishedSprites.Select(cells => cells.Select(cell => cell.X).ToArray()).ToArray();
+        Assert.Contains(frames, xs => xs.SequenceEqual([40, 80]));
+        Assert.Contains(frames, xs => xs.SequenceEqual([80]));
+        Assert.Contains(frames, xs => xs.SequenceEqual([48, 80]));
     }
 
     // A draw names a frame with a byte, so it shows the 256th and never those past it, whether all frames show the same

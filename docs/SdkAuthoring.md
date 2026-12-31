@@ -52,7 +52,7 @@ descriptor when the contract version or PE assembly version changes. A tool
 update with the same contract version does not itself require recompilation.
 Source API changes may require edits to games and source libraries even when
 the managed ABI stays unchanged. Product package upgrades are explicit
-dependency changes and should be tested on both targets.
+dependency changes and should be tested on every target the game builds for.
 
 Run `python3 tools/sdk_stage/stage_sdk.py --version V --feed /absolute/new/local-feed` from
 a clean committed checkout with [PyYAML installed](../CONTRIBUTING.md#development-setup)
@@ -307,8 +307,8 @@ post-link renderer during analysis:
 - `SdkPluginProgramAnalysis.DeclareSidecar(suffix, render)` registers a
   post-link sidecar. `suffix` is appended to the full ROM file name
   (`<rom-file-name><suffix>`, e.g. `game.gb.meta.json`, `game.nes.meta.json`)
-  beside the emitted ROM on every target (`gb`, `nes`, `sms`, `gg`), so
-  multi-target builds with shared ROM stems do not collide. `suffix` must start
+  beside the emitted ROM on `gb`, `nes`, `sms` and `gg` (Mega Drive rejects a
+  build whose plugin declares a sidecar), so multi-target builds with shared ROM stems do not collide. `suffix` must start
   with `.`, have no leading or trailing whitespace, no path separators, no `..`
   traversal, no trailing `.`, and no illegal filename characters, and must be
   unique (case-insensitively) across all active plugins in the build.

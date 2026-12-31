@@ -53,6 +53,6 @@ NES baseline tests. The consumers explicitly pass the local Portable2D package,
 confirm the width query result, observe materialized OAM DMA coordinates on both
 targets, and enforce zero unsafe VRAM/PPU or OAM writes.
 
-Normal runner edits never update fixtures or baselines. Add a new versioned
+Edits to a game never update fixtures or baselines. Add a new versioned
 fixture when a contract needs a materially different stable input; do not
 silently replace an existing version.

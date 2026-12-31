@@ -43,8 +43,8 @@ The source exercises the static calls shared by the target lowerers:
 - `Tilemap.Fill(x, y, width, height, tile)`
 - `Video.Present()`
 
-Private `[target("gb")]`, `[target("nes")]`, and `[target("sms")]` helper
-variants keep each target's palette values, coordinates, and map dimensions
+Private `[target("...")]` helper variants, one set for each of the five
+targets, keep each target's palette values, coordinates, and map dimensions
 inside one physical source file. The Master System variant places the scene on
 its 32x24 visible map and writes RGB222 colors (black, orange, red, white).
 Target selection removes the non-matching variants at compile time, so the
@@ -54,11 +54,11 @@ targets the neutral sample identity supports.
 Parameterless helper functions group the calls. Top-level `const` values and a
 tile enum name the static data without changing the emitted setup work.
 
-NES and the Master System draw with their built-in tiles 1-5. The Game Boy has
+The NES, the Master System, the Game Gear and Mega Drive draw with their built-in tiles 1-5. The Game Boy has
 no built-in tiles, so the sample declares its art as
 `assets/sprites/background-tiles.png` (cloud, hill, spike, ground and brick) and its
 Game Boy helpers draw tiles 6-10 through the `GbTile` enum, the tiles where a
 sprite asset's art starts. The other targets carry that Game Boy-only art too
 until a portable background-tile resource exists (#1423).
 
-For the first runtime sprite/scroll loop sample, see `../runner`.
+For the first runtime sprite/scroll loop sample, see `../../benchmarks/runner`.

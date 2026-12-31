@@ -19,7 +19,7 @@ Build the NES ROM:
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target nes --out cross-target-2d-scroll.nes cross-target-2d-scroll.rcs
 ```
 
-Build the Master System ROM (tracked as `cross-target-2d-scroll.sms`, with its `.sms.json` functional scenario):
+Build the Master System ROM (its functional scenario is `validation/scenarios/tiled-cross-target-2d-scroll.sms.json`):
 
 ```bash
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target sms --out cross-target-2d-scroll.sms cross-target-2d-scroll.rcs

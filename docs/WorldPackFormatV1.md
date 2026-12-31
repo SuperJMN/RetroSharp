@@ -261,10 +261,11 @@ never requires the visual plane.
 The v1 staging contract has no dynamic allocation and no compressed-input
 buffer. The decoder reads the target-owned ROM source directly into a slot.
 
-- Two visual chunk slots, each `64 * visualIdBytes` bytes.
+- Two visual chunk slots, each `64 * visualIdBytes` bytes. A Game Boy program
+  with a packed camera and 1-byte visual IDs keeps six.
 - Two collision chunk slots, each `64 * collisionIdBytes` bytes.
-- Two target edge slots. A Game Boy slot is 21 tile bytes, matching its current
-  maximum tile-write edge. An NES slot is 60 tile bytes plus 16 attribute
+- Two target edge slots. A Game Boy slot is 23 tile bytes: a 21-tile row and
+  one spare tile at each end for diagonal movement. An NES slot is 60 tile bytes plus 16 attribute
   bytes, the column of the tallest static band: a 60-row band covers both
   vertical name tables and reaches 16 blocks (#1615, #2289).
 
@@ -320,10 +321,13 @@ without changing the pack topology.
 | Fixed staging | Full `stage1` (1-byte IDs) | V1 maximum (2-byte IDs) |
 | --- | ---: | ---: |
 | Two visual slots + two collision slots | 256 bytes | 512 bytes |
-| Two Game Boy edge slots | 42 bytes | 42 bytes |
-| **Game Boy total** | **298 bytes** | **554 bytes** |
+| Two Game Boy edge slots | 46 bytes | 46 bytes |
+| **Game Boy total** | **302 bytes** | **558 bytes** |
 | Two NES edge slots (60 tiles and 16 attribute bytes each) | 152 bytes | 152 bytes |
 | **NES total** | **408 bytes** | **664 bytes** |
+
+The six visual slots of a Game Boy packed camera take 256 bytes more than the
+first column shows, which also makes 558.
 
 The NES reserves 616 bytes, so its pack takes 2-byte IDs for visual or collision
 IDs, not both (#2289); the build refuses that combination naming the two sizes.

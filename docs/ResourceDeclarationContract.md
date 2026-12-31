@@ -32,7 +32,7 @@ The parser recognizes only the existing generic shape `type name = expression`.
 It does not know about sprites, assets, paths, palettes, targets, or handles.
 Portable2D metadata owns the factory name, declaration type, operand roles,
 accepted forms, defaults, and portable validation. Shared frontend preparation
-binds and erases the declaration. Game Boy and NES consume the same neutral
+binds and erases the declaration. Every target consumes the same neutral
 descriptor through target-owned adapters.
 
 After binding and final generated-program normalization, the declarations enter
@@ -51,7 +51,8 @@ every target, composing the scene of `Scene.Column`, `Scene.Flags` and
 `Scene.Map` with `SdkWorldColumns`, and the planner refuses a second scene
 source for every target. Portable2D.GameBoy's
 `Portable2DGameBoyBackgroundSetup`, Portable2D.NES's
-`Portable2DNesBackgroundSetup` and Portable2D.MasterSystem's `Portable2DMasterSystemBackgroundSetup` remain
+`Portable2DNesBackgroundSetup`, Portable2D.MasterSystem's
+`Portable2DMasterSystemBackgroundSetup` and Portable2D.MegaDrive's `MegaDriveStaticSetup` remain
 responsible for supported asset variants, file conversion, palettes, tile/world
 addressing, capacity limits, physical placement, and target-specific
 diagnostics. The argument counts of `Scene.Load`, `Scene.Column` and
@@ -69,7 +70,7 @@ materialization interface.
 the `Sfx.Asset(name, "path")` statement form is rejected like the other
 resource statements.  The handle uses the generic `sfx_asset` identity, the
 canonical package/resource/top-level/name tuple.  The spelling and compile-time
-identity do not create a portable SFX payload interpretation.  GB and NES retain variant
+identity do not create a portable SFX payload interpretation.  Each target retains variant
 resolution, VGM/VGZ validation, trace conversion, channel policy, placement,
 and audio runtime behavior. The #876 counterevidence is preserved in the historical
 [`Portable2DSfxAssetSliceQualification.md`](history/portable2d-extraction/Portable2DSfxAssetSliceQualification.md);
@@ -117,7 +118,7 @@ finds it with the run-time tilemap writes, the plan parses it into the same
 step (`RuntimePrints`) and loads its glyphs with the others, and the Z80
 family's `Z80FamilyTextCells` and the NES's `Portable2DNesTextCells`
 (#3263) keep its cells in RAM for the frame boundary to queue. A print in a
-program with a scene is refused for now.
+program that builds its scene with `Scene.Map` is refused.
 
 ## Straight-line block-local Sprite tracer
 
@@ -163,7 +164,7 @@ exception, not user-visible resource parameters.
 A guard runs immediately after binding and again after generated-program
 finalization. It rejects a reintroduced factory, a non-canonical or unknown
 resource reference, a resource-valued transient capture, and an arbitrary
-runtime value placed in a target `AssetRef` operand before either target runs.
+runtime value placed in a target `AssetRef` operand before any target runs.
 Top-level behavior, authored lifecycle, and target-owned physical placement are
 unchanged.
 
@@ -207,19 +208,18 @@ In static setup planning and target materialization:
     starting at `GameBoyObjectPatternWindow.FirstPatternTile` (6), while background patterns start at
     `GameBoyBackgroundImage.FirstTile` (1, after the blank tile 0).
   * In the shared region, sprites start at `GameBoyObjectPatternWindow.FirstPatternTile` (6) or, when the generated background patterns reach past it, at the first even tile after them.
+  * Once split, the background reads tile numbers 0 to 127 at `$9000` and 128
+    to 255 at `$8800`, where the sprite tiles past 128 lie, so it keeps 255
+    tiles less each sprite tile past 128 (`GameBoyBackgroundTiles`, #4485).
   * The glyphs of a setup `Text.Print` in a program with scenes (#3234) take
     the generated background tiles 1 to G, before every scene's patterns, so
     the scenes' patterns start at tile G + 1, and the glyphs count in the
-    split decision and the 128-tile check. Where such a program passes one of those limits, the
-    error is the glyphs' own, at the first print, naming the fonts and the
-    scenes.
-  * Error precedence follows binder and materialization order: if split regions
-    are forced and background tiles exceed 128, the signed background limit
-    error
-    (`"Generated Game Boy background tiles exceed the 128 directly addressable tiles in the signed background region."`)
-    takes precedence over sprite tile range checks.
-  * When background tiles fit (<= 128) but sprite tiles exceed 256, the VRAM
-    index range error RS3302
+    split decision and in the background's room. Where such a program passes
+    that room, the error is the glyphs' own, naming the fonts and the scenes;
+    without glyphs it names the scenes and the sprite tiles that take the room.
+    Beside more than 128 sprite tiles the glyphs must also end by background
+    tile 127, or the error names them and their fonts.
+  * When sprite tiles pass the pattern window, the VRAM index range error RS3302
     (`"Game Boy sprite asset '{name}' exceeds the 256 tile VRAM index range together with the tiles placed before it."`)
     is raised in the file of the first sprite asset that crosses tile 256, with
     a note at its declaration.
@@ -323,7 +323,7 @@ declaration's arguments as it types any call's (#2978). The effective interface 
 the two forms above, which the binder reads by `SdkResourceFactoryContract`, the
 canonical interface for tooling. The physical metadata encoding may reuse the
 existing resource descriptor registry, but it must remain package-owned and be
-available before either target adapter runs.
+available before any target adapter runs.
 
 Later resource consumers also expose the handle role honestly:
 
@@ -334,7 +334,8 @@ void Sprite.Draw(SpriteAsset asset,
                  i16 y,
                  i16 frame,
                  bool flipX = false,
-                 i16 paletteSlot = 0)
+                 i16 paletteSlot = 0,
+                 Effect effect = Effect.None)
 ```
 
 These package-facade parameters are compile-time `AssetRef` positions. They do
@@ -358,18 +359,20 @@ SdkResourceBinder.Bind(
     ProgramSyntax,
     SdkResourceDeclarationRegistry,
     Binders,            // the library's SdkResourceDeclarationBinder per resource id
+    NameBinding,
     BaseDirectory,
     TargetId)
     -> ResourceBoundProgram
 ```
 
-For the first tracer, the result contains:
+The result contains:
 
 ```text
 ResourceBoundProgram
   RuntimeProgram
   Handles
-  SpriteAssets
+  Resources
+  DeclarationSpans
 
 SdkResourceHandle
   Name
@@ -379,10 +382,10 @@ SdkResourceHandle
   LexicalOwnerPath
   Symbol
 
-SpriteAssetDeclaration
+SdkPluginSpriteAssetResourceDeclaration
   Handle
-  DeclaredPath
-  MaxPaletteSlots
+  Descriptor            // the declared path and MaxPaletteSlots
+  Span
 ```
 
 `ProgramSyntax` gains a generic `TopLevelDeclarations` collection populated
@@ -446,11 +449,11 @@ the package-qualified bound handle before facade erasure. Target intrinsic
 operand descriptors may still validate target lowering shape, but they do not
 discover or reconstruct requirement bindings.
 
-Both target adapters receive the same `SpriteAssetDeclaration`:
+Every target adapter receives the same `SdkPluginSpriteAssetResourceDeclaration`:
 
 ```text
 GameBoy adapter -> variant selection, DMG conversion, 8x16 pieces, VRAM budgets
-NES adapter      -> variant selection, layers/palettes, 8x8 pieces, PPU budgets
+NES adapter     -> variant selection, layers/palettes, 8x8 pieces, PPU budgets
 ```
 
 The descriptor contains no target id, bank, address, pointer, physical tile id,
