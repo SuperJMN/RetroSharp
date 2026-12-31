@@ -10,16 +10,25 @@ it over the walk, each animation at its own tick:
 frame = Animation.Over(BlinkDown, eyes, WalkDown, step);
 ```
 
+Button A changes the small shield for a large one, also in the middle of a step
+or a blink:
+
+```csharp
+if (large) { frame = Sprite.Variant(Pim, "shield/large", frame); }
+```
+
 `assets/sprites/pim.aseprite` has the parts `body`, `head` and `shield`, its
 top-level layers and groups. The tags `walk-down`, `walk-up` and `walk-side` draw
 the three; `blink-down` and `blink-side`, only the head. The layer `head` of the
 group `points` marks the neck with one pixel in each frame, so the blinking head
 goes up and down with the walk. The shield passes behind the body in the frames
-that say so, with or without a blink. From behind there are no eyes to close, so
-the walk up plays alone.
+that say so, with or without a blink. Its two drawings are the groups `small`
+and `large` inside `shield`: the visible one is what Pim starts with. From behind
+there are no eyes to close, so the walk up plays alone.
 
 To see it change, draw another eye in a frame of `blink-down`, save and build
-again: it shows in every step. From the root of the repository, `retrosharp-art`
+again: it shows in every step. The build report (`--build-report-out`) says in
+`spriteVariants` what the large shield adds. From the root of the repository, `retrosharp-art`
 lists the parts each tag moves:
 
 ```bash

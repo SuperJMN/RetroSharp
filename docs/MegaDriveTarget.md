@@ -137,16 +137,17 @@ once the last slice fits. All frames stay in VRAM (1,535 tiles plus
 blank tile zero), so changing frame needs only a table update. The
 build report includes the pending sprite table.
 
-A character whose animations play one over another (`Animation.Over`,
-Portable2D "Animations by parts") is drawn in parts: each distinct drawing of
+A character whose animations play one over another, or that changes a variant of
+a part while the game runs (`Animation.Over` and `Sprite.Variant`, Portable2D
+"Animations by parts" and "Variants of a part"), is drawn in parts: each distinct drawing of
 a part is stored once, cut to its pixels and into rectangles up to 32×32, and a
 table in ROM gives each frame number its list of pieces, 12 bytes each, with
 the place of each under both flips of each axis. A draw walks the list of its
 frame and writes one table entry per piece that shows, the piece in front
 first; it reserves as many entries as the frame with the most pieces and hides
-the rest. `samples/character-parts` takes 67 tiles and 3,176 bytes of ROM this
-way, tables included, against 384 tiles and 12,288 bytes whole, and its
-heaviest step costs 5,398 cycles against 4,752, of the frame's 128,006. A
+the rest. `samples/character-parts` takes 73 tiles and 4,336 bytes of ROM this
+way, tables included, against 720 tiles and 23,040 bytes whole, and its
+heaviest step costs 5,602 cycles against 4,956, of the frame's 128,006. A
 character goes whole when a draw in parts would pass 64 sprites, 16 on a line
 or 256 sprite pixels on a line, when the program's draws in parts pass the 64
 entries or 16 sprites on a line the build can add up, when its lists pass
@@ -155,7 +156,7 @@ program shows sprite tiles as background cells; when neither form fits, the
 build fails and names what each takes. The build report's `spriteForms`
 section lists each such character with its form, what decided it, and for both
 forms the tiles, ROM bytes, sprites in a frame and on a line, and sprite pixels
-on a line. Sprites without `Animation.Over` are stored whole and generate the
+on a line. Sprites without either call are stored whole and generate the
 same code as before.
 
 ## Background color

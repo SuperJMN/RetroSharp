@@ -6,7 +6,7 @@ using RetroSharp.Sdk.Portable2D;
 /// <summary><c>info</c>: every property the SDK reads or works out from a file.</summary>
 internal static class InfoCommand
 {
-    private static readonly string[] Sections = ["files", "tags", "layers", "frames", "drawings", "colors", "points"];
+    private static readonly string[] Sections = ["files", "tags", "layers", "frames", "drawings", "colors", "points", "variants"];
 
     public static int Run(Arguments arguments, TextWriter output)
     {
@@ -66,9 +66,11 @@ internal static class InfoCommand
             Points = Section("points", () => file.Points.Where(point => selection.Takes(point.Layer)).Select(point => new
             {
                 point.Name,
+                Variant = point.Variant?.Path,
                 Frames = selection.Frames.Select(frame => new { Frame = frame + 1, point.Places[frame]?.X, point.Places[frame]?.Y }),
                 Problems = point.Problems.Count == 0 ? null : point.Problems.Select(Json.Of),
             })),
+            Variants = Section("variants", () => file.Variants.Where(selection.Takes).Select(variant => new { Name = variant.Path, variant.Part, Initial = variant.Visible })),
             ConsoleColors = only.Contains("colors") ? Json.ConsoleColors(selection) : null,
         });
         return Program.Done;

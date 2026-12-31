@@ -290,6 +290,53 @@ public sealed class ArtToolTests : IDisposable
             Listed(Answer(0, "check hero.aseprite")["hints"]!).Where(hint => hint.Contains("\"part-", StringComparison.Ordinal)));
     }
 
+    // A sword of three variants: the long one has no drawing in frame 2 and nothing marks its tip there, and none has no layer.
+    [Fact]
+    public void The_variants_of_a_part_are_told_with_their_points_and_what_would_go_wrong_with_each()
+    {
+        TestAseprite Knight(int longFlags) => new TestAseprite(8, 4).Layer("body").Layer("sword", type: 1)
+            .Layer("short", type: 1, level: 1).Layer("blade", level: 2).Layer("long", layerFlags: longFlags, type: 1, level: 1).Layer("blade", level: 2).Layer("none", layerFlags: 0, type: 1, level: 1)
+            .Layer("points", type: 1).Layer("sword", type: 1, level: 1).Layer("tip", level: 2).Layer("long", type: 1, level: 2).Layer("tip", level: 3)
+            .Slice("box", (0, 0, 0, 8, 4))
+            .Frame(100, Cel.Of(0, 0, 0, "1"), Cel.Of(3, 1, 0, "2"), Cel.Of(5, 1, 0, "44"), Cel.Of(9, 1, 0, "1"), Cel.Of(11, 2, 0, "1"))
+            .Frame(100, Cel.Of(0, 0, 0, "1"), Cel.Of(3, 1, 0, "2"), Cel.Of(9, 1, 0, "1"));
+        Write("hero", Knight(0));
+
+        var info = Answer(0, "info hero.aseprite");
+        Assert.Equal(
+            """[{"name":"sword/short","part":"sword","initial":true},{"name":"sword/long","part":"sword","initial":false},{"name":"sword/none","part":"sword","initial":false}]""",
+            Text(info["variants"]));
+        Assert.Equal(["sword/tip ", "sword/tip sword/long"], info["points"]!.AsArray().Select(point => $"{point!["name"]} {point["variant"]}"));
+
+        var check = Answer(1, "check hero.aseprite");
+        Assert.Equal(
+            ["""{"rule":"point-missing","file":"hero.aseprite","frame":2,"layer":"points/sword/long/tip"} 'hero.aseprite': point 'sword/tip' is missing in frame 2; draw its pixel there in layer 'points/sword/long/tip'."""],
+            Listed(check["problems"]!));
+        Assert.Equal(
+            ["""{"rule":"variant-missing","file":"hero.aseprite","layer":"sword/long","values":{"frames":[2]}} 'hero.aseprite': variant 'sword/long' has no drawing in 1 of 2 frames, where another of 'sword' has one."""],
+            Listed(check["hints"]!));
+
+        // Two that show at once are layers as any other, until a game asks for one.
+        Write("hero", Knight(1));
+        Assert.Equal("[]", Text(Answer(0, "info hero.aseprite")["variants"]));
+        Assert.Contains("part 'sword' shows 2 of its variants, 'sword/short', 'sword/long'; leave visible only the one", string.Concat(Listed(Answer(1, "check hero.aseprite")["hints"]!)));
+    }
+
+    // Only the long sword draws in the hit, and over the walk it hangs lower than the canvas, which only a game that puts it on meets.
+    [Fact]
+    public void Check_hints_at_an_animation_over_another_that_a_hidden_variant_would_break()
+    {
+        Write("hero", new TestAseprite(4, 4).Layer("legs").Layer("sword", type: 1).Layer("short", type: 1, level: 1).Layer("blade", level: 2)
+            .Layer("long", layerFlags: 0, type: 1, level: 1).Layer("blade", level: 2).Layer("points", type: 1).Layer("sword", level: 1)
+            .Frame(100, Cel.Of(0, 0, 3, "1"), Cel.Of(3, 0, 1, "2"), Cel.Of(5, 0, 1, "2"), Cel.Of(7, 0, 1, "1"))
+            .Frame(100, Cel.Of(5, 0, 0, "2", "2", "2", "2"), Cel.Of(7, 0, 0, "1"))
+            .Tag("walk", 0, 0).Tag("hit", 1, 1));
+
+        Assert.Equal(
+            ["""{"rule":"part-cut","file":"hero.aseprite","tag":"hit","frame":2,"layer":"sword"} 'hero.aseprite': tag 'hit' over 'walk' puts part 'sword' past the canvas, frame 2 over frame 1; make the canvas larger."""],
+            Listed(Answer(0, "check hero.aseprite")["hints"]!).Where(hint => hint.Contains("\"part-", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public void Two_layers_of_one_path_are_a_hint_and_each_counts_its_own_drawings()
     {

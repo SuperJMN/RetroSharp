@@ -100,20 +100,11 @@ internal static class Portable2DAnimationsOver
 
             if (pair.Problem is { } problem) throw new Portable2DError(at, problem + hint);
             if (firsts.ContainsKey(pair)) return;
-            var counts = sprites.Played.Where(each => each.Sprite == over.Sprite).Select(each => each.Over).Append(pair)
-                .Select(each => (each.Over, each.Under, Count: Count(each.Over) * Count(each.Under))).ToArray();
-            var total = over.File.Frames + counts.Sum(each => each.Count);
-            if (total > Portable2DSprites.MostFrames)
-            {
-                throw new Portable2DError(at, $"{over.Sprite.Name} would have {total} frames, and a sprite has at most {Portable2DSprites.MostFrames}: {over.File.Frames} of '{over.File.File}' and "
-                    + $"{string.Join(", ", counts.Select(each => $"{each.Count} of '{each.Over}' over '{each.Under}'"))}. Give the animations fewer drawings.{hint}");
-            }
-
-            firsts[pair] = total - counts[^1].Count;
+            var played = sprites.PlayedOf(over.Sprite).Select(each => Portable2DSprites.FramesOf(over.File, each)).ToArray();
+            Portable2DSprites.RequireFrames(at, over.Sprite, over.File, [.. played, Portable2DSprites.FramesOf(over.File, pair)], hint);
+            firsts[pair] = over.File.Frames + played.Sum(each => each.Count);
             sprites.Played.Add((over.Sprite, pair));
             analysis.DeclareFact(Portable2DPlugin.AnimationOverFactId, firsts[pair], at, [over.Symbol, under.Symbol]);
-
-            int Count(string tag) => over.File.Tags.Single(each => each.Name == tag).Count;
         }
     }
 }

@@ -145,7 +145,7 @@ public sealed partial class Portable2DNesExtension : NesMachineExtension, IPorta
         var background = Background.Image.Runtime;
         var patterns = Portable2DNesSpritePatterns.Of(objectPatterns);
         var hud = patterns.StaticSetup.Hud;
-        return BuildReportSections.Of(
+        var sections = BuildReportSections.Of(
             split is not null
                 ? hud.Report(
                     "a split of the screen, at screen rows",
@@ -155,6 +155,7 @@ public sealed partial class Portable2DNesExtension : NesMachineExtension, IPorta
             patterns.Report(
                 background.SpritePalettes,
                 map => background.MapOpaqueSpriteEntries.TryGetValue(map, out var count) ? count : null));
+        return sections.Concat(patterns.TilePlan.VariantReport());
     }
 
     public override NesBackgroundImage? CreateBackgroundImage(NesBackgroundSetup setup)

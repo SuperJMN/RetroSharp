@@ -368,7 +368,7 @@ public sealed class SpriteArtTests : IDisposable
 
         // raise moves the shield, whose tip it has at 0, and leaves the feet where the walk has them.
         Assert.Equal(["(0, 1) (0, 2)", "(0, 0) (0, 0)", "(0, 2) (1, 2)"],
-            file.With([new("raise", "walk", 5)]).Points.Select(point => string.Join(' ', point.Places.Skip(5))));
+            file.With([new("raise", "walk", 5)], []).Points.Select(point => string.Join(' ', point.Places.Skip(5))));
     }
 
     [Fact]
@@ -413,6 +413,57 @@ public sealed class SpriteArtTests : IDisposable
             .Frame(100, Cel.Of(0, 0, 0, "1"), Cel.Of(1, 0, 0, "1"), Cel.Of(3, 0, 0, "1"))
             .Frame(100, Cel.Of(blinks == "head" ? 1 : 0, 0, 0, "1"), Cel.Of(3, 0, 0, "1"))
             .Tag("walk", 0, 0).Tag("blink", 1, 1);
+    }
+
+    // Variants
+
+    // Of three swords, b is as a in the first frame only: then it moves, passes over the arm, or holds its tip elsewhere. c is
+    // as b where b moves, and as a in the others. The point of the shield, which differs in the two, is of no sword.
+    [Fact]
+    public void A_frame_with_a_variant_is_the_one_of_the_first_of_its_part_that_looks_the_same_and_has_the_same_points()
+    {
+        Cel[] Frame(Cel b, int tip, int c = 0) =>
+        [
+            Cel.Of(2, 0, 0, "22"), b, Cel.Of(6, c, 0, "22"), Cel.Of(7, 0, 0, "1"), Cel.Of(10, 0, 1, "4"), Cel.Of(12, 1, 1, "4"),
+            Cel.Of(15, 0, 0, "4"), Cel.Of(17, tip, 0, "4"), Cel.Of(19, 2, 1, "4"), Cel.Of(21, 3, 1, "4"),
+        ];
+        var hero = new TestAseprite(4, 2);
+        Part("sword", "a", "b", "c").Layer("arm");
+        Part("shield", "round", "tall").Layer("points", type: 1).Layer("sword", type: 1, level: 1).Layer("tip", level: 2).Layer("b", type: 1, level: 2).Layer("tip", level: 3)
+            .Layer("shield", type: 1, level: 1).Layer("rim", level: 2).Layer("tall", type: 1, level: 2).Layer("rim", level: 3)
+            .Frame(100, Frame(Cel.Of(4, 0, 0, "22"), tip: 0))
+            .Frame(100, Frame(Cel.Of(4, 1, 0, "22"), tip: 0, c: 1))
+            .Frame(100, Frame(Cel.Of(4, 0, 0, "22") with { Order = 4 }, tip: 0))
+            .Frame(100, Frame(Cel.Of(4, 0, 0, "22"), tip: 1))
+            .Write(directory, "hero.aseprite");
+
+        var read = SpriteArt.ReadForGame(Path.Combine(directory, "hero.aseprite"), "gb")!;
+
+        Assert.Equal(
+            ["sword/a 0,0,0,0", "sword/b 0,1,1,1", "sword/c 0,1,0,0", "shield/round 3,3,3,3", "shield/tall 4,4,4,4"],
+            read.Variants.Select(variant => $"{variant.Name} {string.Join(',', variant.Look.Alike)}"));
+        Assert.Equal(["sword/a", "shield/round"], read.Variants.Where(variant => variant.Initial).Select(variant => variant.Name));
+
+        TestAseprite Part(string part, params string[] variants) => variants.Index().Aggregate(hero.Layer(part, type: 1), (art, variant) =>
+            art.Layer(variant.Item, layerFlags: variant.Index == 0 ? 1 : 0, type: 1, level: 1).Layer("only", level: 2));
+    }
+
+    [Theory]
+    [InlineData("repeated", "'hero.aseprite': 2 groups are 'sword/b'; give each variant a name of its own.")]
+    [InlineData("hidden", "'hero.aseprite': part 'sword' is hidden, so none of its variants shows; make it visible.")]
+    [InlineData("none", "'hero.aseprite': part 'sword' shows none of its variants; leave visible only the one the character starts with, or an empty group such as 'sword/none'.")]
+    [InlineData("blend", "'hero.aseprite': layer 'blade' has a blend mode other than Normal; set it to Normal, or merge the layer down.")]
+    public void What_keeps_a_variant_from_being_put_on_says_what_to_do_in_the_file(string wrong, string message)
+    {
+        new TestAseprite(4, 2).Layer("sword", layerFlags: wrong == "hidden" ? 0 : 1, type: 1)
+            .Layer("a", layerFlags: wrong == "none" ? 0 : 1, type: 1, level: 1).Layer("blade", level: 2)
+            .Layer("b", layerFlags: 0, type: 1, level: 1).Layer("blade", level: 2, blend: wrong == "blend" ? 1 : 0)
+            .Layer(wrong == "repeated" ? "b" : "c", layerFlags: 0, type: 1, level: 1)
+            .Frame(100, Cel.Of(2, 0, 0, "1"), Cel.Of(4, 0, 0, "2")).Write(directory, "hero.aseprite");
+
+        var read = SpriteArt.ReadForGame(Path.Combine(directory, "hero.aseprite"), "gb")!;
+
+        Assert.Equal(message, read.Variants.First(variant => variant.Name == "sword/b").Look.Problem);
     }
 
     private IReadOnlyList<string> Problems(TestAseprite art)

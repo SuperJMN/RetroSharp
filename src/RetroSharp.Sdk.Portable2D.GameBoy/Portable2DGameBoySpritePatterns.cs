@@ -20,7 +20,7 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
     // The object palettes' opaque entries a build report counts: three in each of OBP0 and OBP1.
     private const int PaletteCapacity = 6;
 
-    private sealed record MaterializedAsset(string Symbol, GameBoyCompiledSpriteAsset Asset);
+    private sealed record MaterializedAsset(string Symbol, SpriteSheet Sheet, GameBoyCompiledSpriteAsset Asset);
 
     internal static SpriteDrawTarget SpriteTarget { get; } = new("Game Boy", GameBoyTarget.Capabilities.SpriteCount);
 
@@ -164,9 +164,11 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
                     entry.Asset.TileData,
                     info?.Scenes,
                     info?.KeptResidentBy,
-                    FrameSlices: !NumbersTilesAsBackground && entry.Asset.FrameCount <= byte.MaxValue ? entry.Asset.FrameTileSlices() : null,
+                    FrameSlices: entry.Asset.FrameTileSlices(),
                     MaxConcurrentInstances: info?.MaxConcurrentInstances ?? 1,
-                    MultiInstanceDraws: info?.MultiInstanceDraws);
+                    MultiInstanceDraws: info?.MultiInstanceDraws,
+                    Sheet: entry.Sheet,
+                    Pageable: !NumbersTilesAsBackground && entry.Asset.FrameCount <= byte.MaxValue);
             })
             .ToArray();
         var hasMultipleScenes = residency.DeclaredScenes.Count > 1;
@@ -350,7 +352,7 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
             assets,
             assetsByDisplayName,
             ambiguousAssetNames);
-        entriesInLoadOrder.Add(new MaterializedAsset(symbol, asset));
+        entriesInLoadOrder.Add(new MaterializedAsset(symbol, sheet, asset));
     }
 
     private void Apply(SpriteTilePlan plan)

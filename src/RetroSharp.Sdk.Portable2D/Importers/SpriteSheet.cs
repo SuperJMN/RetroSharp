@@ -29,10 +29,16 @@ public sealed record SpriteSheet(
     public IReadOnlyList<SpriteTag> Tags { get; init; } = [];
 
     /// <summary>
-    /// The frames as the drawings of the character's parts, when the program plays an animation of it over another;
-    /// null otherwise, and in a PNG.
+    /// The frames as the drawings of the character's parts, when the program plays an animation of it over another
+    /// or puts a variant on it; null otherwise, and in a PNG.
     /// </summary>
     public SpriteParts? Parts { get; init; }
+
+    /// <summary>
+    /// The variants the program puts on the character besides those its file shows, each with the frames that wear it; none
+    /// in a PNG.
+    /// </summary>
+    public IReadOnlyList<(string Name, IReadOnlyList<int> Frames)> Variants { get; init; } = [];
 
     /// <summary>The pixels of <paramref name="picture"/> that show, by row and column.</summary>
     internal static PaletteRgb?[,] Opaque(AsepriteColor[] picture, int width, int height)

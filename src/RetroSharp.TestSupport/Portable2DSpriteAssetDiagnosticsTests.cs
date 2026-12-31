@@ -178,7 +178,7 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
     [Fact]
     public void A_run_time_pose_needs_a_frame_number_the_file_does_not_use()
     {
-        const string Rejected = "'Animation.Pose' argument 2 is computed at run time, and 'meter.aseprite' has 256 frames, any of Animation.Over included: with more than 255, no number is left for a position the tag does not have. Move some frames to another sprite, or use a constant.";
+        const string Rejected = "'Animation.Pose' argument 2 is computed at run time, and 'meter.aseprite' has 256 frames, any of Animation.Over and Sprite.Variant included: with more than 255, no number is left for a position the tag does not have. Move some frames to another sprite, or use a constant.";
         Compile(255, "at");
         Compile(256, "1");
         Assert.Equal(Rejected, DiagnosticAssert.ThrowsAt(() => Compile(256, "at"), DiagnosticCodes.SdkArgumentOutOfRange, "at").Message);
@@ -263,6 +263,97 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
         "Hero would have 363 frames, and a sprite has at most 256: 123 of 'hero.aseprite' and 60 of 'blink' over 'walk', 180 of 'blink' over 'creep'. Give the animations fewer drawings.")]
     public void What_an_animation_cannot_play_over_is_reported_where_the_game_plays_it(string over, string at, string message) =>
         Assert.Equal("Animation.Over: " + message, DiagnosticAssert.ThrowsAt(() => Target.Compile(Over(over), Bodies()), DiagnosticCodes.PluginSourceError, at).Message);
+
+    // Hero shows one sword of three and one hat of two, but both capes; the feathered hat is not in Mega Drive's file, whose
+    // ring is another at the start, and the long sword, 8 lines tall, does not fit where the walk has it, a pixel lower.
+    [Theory]
+    [InlineData("Sprite.Variant(Hero, \"sword/lnog\", at)", "\"sword/lnog\"", "Sprite.Variant: 'hero.aseprite' has no variant 'sword/lnog'; it has 'sword/short', 'sword/long', 'sword/none', 'hat/plain', 'hat/feathered', 'ring/gold', 'ring/iron', 'cape/red', 'cape/blue'.")]
+    [InlineData("Wear(Hero, \"sword\")", "\"sword\"", "Sprite.Variant: 'hero.aseprite' has no variant 'sword'; it has 'sword/short', 'sword/long', 'sword/none', 'hat/plain', 'hat/feathered', 'ring/gold', 'ring/iron', 'cape/red', 'cape/blue'.")]
+    [InlineData("Sprite.Variant(Other, \"sword/long\", at)", "\"sword/long\"", "Sprite.Variant: 'other.aseprite' has no variant 'sword/long', nor any other. A variant is a group of an Aseprite file inside the top-level group of its part, and the others of the part are hidden: add 'sword/long'.")]
+    [InlineData("Sprite.Variant(at == 0 ? Hero : Other, \"hat/tall\", at)", "\"hat/tall\"", "Sprite.Variant: no sprite declared at top level has a variant 'hat/tall'.")]
+    [InlineData("Sprite.Variant(Hero, at == 0 ? \"sword/long\" : \"sword/none\", at)", "at == 0 ? \"sword/long\" : \"sword/none\"", "Sprite.Variant: the name of a variant is a constant string, such as \"sword/long\"; to choose between variants while the game runs, choose between calls.")]
+    [InlineData("Sprite.Variant(Hero, \"sword/none\", 3)", "3", "Sprite.Variant: 'hero.aseprite' has no frame 3; its frames are 0 to 2.")]
+    [InlineData("Sprite.Variant(Hero, \"cape/red\", at)", "\"cape/red\"", "Sprite.Variant: 'hero.aseprite': part 'cape' shows 2 of its variants, 'cape/red', 'cape/blue'; leave visible only the one the character starts with.")]
+    [InlineData("Sprite.Variant(Hero, \"hat/feathered\", at)", "\"hat/feathered\"", "Sprite.Variant: 'hero.md.aseprite' and 'hero.aseprite' are files of one character, and variant 'hat/feathered' is only in 'hero.aseprite': add group 'hat/feathered' to 'hero.md.aseprite'.")]
+    [InlineData("Sprite.Variant(at == 0 ? Hero : Other, \"ring/iron\", at)", "\"ring/iron\"", "Sprite.Variant: 'hero.md.aseprite' and 'hero.aseprite' are files of one character, and part 'ring' starts with 'ring/iron' in the first and 'ring/gold' in the second: leave the same one visible in both.")]
+    [InlineData("Sprite.Variant(Hero, \"sword/long\", Animation.Over(Hit, 0, Walk, at))", "\"sword/long\"", "Sprite.Variant: 'hero.aseprite': tag 'hit' over 'walk' puts part 'sword' past the canvas, frame 3 over frame 1; make the canvas larger.")]
+    [InlineData("Tip(Sprite.Variant(Hero, \"sword/none\", at))", "\"sword/tip\"", "Sprite.Point: 'hero.aseprite': point 'sword/tip' is not marked with variant 'sword/none'; add layer 'points/sword/none/tip', or 'points/sword/tip' for every variant without one of its own.")]
+    public void A_variant_the_art_does_not_give_in_every_file_is_reported_where_the_game_asks_for_it(string worn, string at, string message)
+    {
+        var directory = DirectoryWith("hero.aseprite", Hero(feathered: true, gold: true).Encode());
+        Hero(feathered: false, gold: false).Write(directory, "hero.md.aseprite");
+        new TestAseprite(8, 8).Layer("body").Frame(100, TestAseprite.Cel.Of(0, 0, 0, "1")).Frame(100, TestAseprite.Cel.Of(0, 1, 0, "1")).Write(directory, "other.aseprite");
+        string Source(string frame) =>
+            $$"""
+              import RetroSharp.Portable2D;
+              SpriteAsset Hero = Sprite.Asset("hero.aseprite");
+              SpriteAsset Other = Sprite.Asset("other.aseprite");
+              AnimationClip Walk = Animation.Clip(Hero, "walk");
+              AnimationClip Hit = Animation.Clip(Hero, "hit");
+              SpriteFrame Wear(SpriteAsset who, string name) { return Sprite.Variant(who, name, 0); }
+              SpriteFrame Tip(SpriteFrame frame) { SpritePoint tip = Sprite.Point(Hero, "sword/tip", frame); Sprite.Draw(Hero, tip.x, 0, 0); return frame; }
+              void Main() { Video.Init(); u8 at = 0; while (true) { SpriteFrame frame = {{frame}}; Sprite.Draw(Hero, 40, 40, frame); Video.WaitVBlank(); } }
+              """;
+
+        // What is wrong with a variant stops only a game that puts it on.
+        Target.Compile(Source("Tip(Sprite.Variant(Hero, \"sword/long\", Sprite.Variant(Hero, \"hat/plain\", at)))"), directory);
+        Assert.Equal(message, DiagnosticAssert.ThrowsAt(() => Target.Compile(Source(worn), directory), DiagnosticCodes.PluginSourceError, at).Message);
+
+        static TestAseprite Hero(bool feathered, bool gold)
+        {
+            var art = new TestAseprite(8, 8).Layer("body").Layer("sword", type: 1);
+            Variant("short", true).Layer("blade", level: 2);
+            Variant("long", false).Layer("blade", level: 2);
+            Variant("none", false).Layer("hat", type: 1);
+            Variant("plain", true);
+            if (feathered) Variant("feathered", false);
+            art.Layer("ring", type: 1);
+            Variant("gold", gold);
+            Variant("iron", !gold).Layer("cape", type: 1);
+            Variant("red", true);
+            Variant("blue", true).Layer("points", type: 1).Layer("sword", level: 1).Layer("sword", type: 1, level: 1)
+                .Layer("short", type: 1, level: 2).Layer("tip", level: 3).Layer("long", type: 1, level: 2).Layer("tip", level: 3);
+            var points = feathered ? 17 : 16;
+            TestAseprite.Cel[] Cels(int y) =>
+                [TestAseprite.Cel.Of(3, 1, y, "2"), TestAseprite.Cel.Of(5, 1, y, y == 0 ? ["2", "2", "2", "2", "2", "2", "2", "2"] : ["2"]), .. new[] { points, points + 3, points + 5 }.Select(layer => TestAseprite.Cel.Of(layer, 1, y, "1"))];
+            return art.Frame(100, [TestAseprite.Cel.Of(0, 0, 0, "1"), .. Cels(1)]).Frame(100, [TestAseprite.Cel.Of(0, 1, 0, "1"), .. Cels(1)]).Frame(100, Cels(0))
+                .Tag("walk", 0, 1).Tag("hit", 2, 2);
+
+            TestAseprite Variant(string name, bool visible) => art.Layer(name, layerFlags: visible ? 1 : 0, type: 1, level: 1);
+        }
+    }
+
+    // 60 frames, and in 40 of them each of two swords looks different, as each of two shields does in another 40.
+    [Fact]
+    public void Variants_that_would_make_too_many_frames_are_reported_where_the_game_puts_the_last_one_on()
+    {
+        TestAseprite.Cel Dot(int layer, int frame) => TestAseprite.Cel.Of(layer, frame % 8, frame / 8, "1");
+        var art = new TestAseprite(8, 8).Layer("sword", type: 1);
+        foreach (var part in new[] { "sword", "shield" })
+        {
+            if (part == "shield") art.Layer(part, type: 1);
+            foreach (var (name, flags) in new[] { ("a", 1), ("b", 0), ("c", 0) }) art.Layer(name, flags, type: 1, level: 1).Layer("only", level: 2);
+        }
+
+        for (var frame = 0; frame < 60; frame++)
+        {
+            art.Frame(100, [.. frame < 40 ? [Dot(4, frame), Dot(6, frame + 1)] : Array.Empty<TestAseprite.Cel>(), .. frame >= 20 ? [Dot(11, frame), Dot(13, frame + 1)] : Array.Empty<TestAseprite.Cel>()]);
+        }
+
+        var directory = DirectoryWith("hero.aseprite", art.Encode());
+        string Source(string worn) =>
+            $$"""
+              import RetroSharp.Portable2D;
+              SpriteAsset Hero = Sprite.Asset("hero.aseprite");
+              void Main() { Video.Init(); u8 at = 0; while (true) { at = (at + 1) & 31; SpriteFrame frame = at; {{worn}} Sprite.Draw(Hero, 40, 40, frame); Video.WaitVBlank(); } }
+              """;
+        const string Swords = "frame = Sprite.Variant(Hero, \"sword/b\", frame); frame = Sprite.Variant(Hero, \"sword/c\", frame); frame = Sprite.Variant(Hero, \"shield/b\", frame);";
+
+        Target.Compile(Source(Swords), directory);
+        Assert.Equal(
+            "Sprite.Variant: Hero would have 300 frames, and a sprite has at most 256: 60 of 'hero.aseprite' and 40 of 'sword/b', 40 of 'sword/c', 40 of 'shield/b', 40 of 'shield/c', 80 of several variants at once. Give the animations fewer drawings.",
+            DiagnosticAssert.ThrowsAt(() => Target.Compile(Source(Swords + " frame = Sprite.Variant(Hero, \"shield/c\", frame);"), directory), DiagnosticCodes.PluginSourceError, "\"shield/c\"").Message);
+    }
 
     [Fact]
     public void An_animation_chosen_at_run_time_among_none_cannot_play_over_another() =>

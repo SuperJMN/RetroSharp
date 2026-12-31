@@ -657,7 +657,8 @@ internal static class MasterSystemSpritePalette
                 byScene,
                 FrameSlices: frameInfo.Slices,
                 MaxConcurrentInstances: info?.MaxConcurrentInstances ?? 1,
-                MultiInstanceDraws: info?.MultiInstanceDraws);
+                MultiInstanceDraws: info?.MultiInstanceDraws,
+                Sheet: raw.Source);
         }
 
         var tileTarget = CreateTileTarget(
@@ -719,6 +720,7 @@ internal static class MasterSystemSpritePalette
                         TileData = copy.TileData,
                         TileDataByScene = original.TileDataByScene?.ToDictionary(pair => pair.Key, _ => copy.TileData, StringComparer.Ordinal),
                         FrameSlices = copy.BuildFrameSlices().Slices,
+                        Sheet = null,
                     });
                 })
                 .ToArray();

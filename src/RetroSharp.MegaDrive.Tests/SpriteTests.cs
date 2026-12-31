@@ -1500,6 +1500,33 @@ public sealed class SpriteTests : IDisposable
         AnimationsOverScenario.AssertShown((x, y) => At(x, y) == At(0, 0) ? null : At(x, y));
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("md")]
+    public void A_variant_put_on_a_character_is_all_it_shows_of_its_part_in_every_frame(string? ownFile)
+    {
+        SpriteVariantsScenario.WriteArt(folder.FullName, ownFile);
+        var source = SpriteVariantsScenario.Source;
+        var screen = new Screen(Build(source[(source.IndexOf(';') + 1)..]));
+        screen.FirstPicture();
+
+        SpriteVariantsScenario.AssertPlays(() =>
+        {
+            var picture = screen.Frame();
+            int At(int x, int y) => BitConverter.ToInt32([.. Pixel(picture, x, y), 0]);
+            return (x, y) => At(x, y) == At(0, 0) ? null : At(x, y);
+        });
+    }
+
+    [Fact]
+    public void The_report_gives_the_frames_and_the_tiles_that_each_variant_the_program_uses_adds()
+    {
+        SpriteVariantsScenario.WriteKnight(folder.FullName);
+        var source = SpriteVariantsScenario.ReportSource;
+
+        SpriteVariantsScenario.AssertReported(Build(source[(source.IndexOf(';') + 1)..]).Sections, tiles: 1);
+    }
+
     [Fact]
     public void A_character_in_parts_says_so_in_the_report_with_what_each_form_takes()
     {

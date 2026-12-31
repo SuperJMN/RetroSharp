@@ -512,11 +512,12 @@ The implementation uses these message shapes:
 | Tag too long for a clip | `Animation clip 'Run': tag 'run' of 'player.aseprite' lasts 300 ticks of 60 Hz (5000 ms), and a clip lasts 255 at most; shorten its frames, or split it into two tags.` |
 | Pose a clip does not have | `'Animation.Pose' argument 2 asks for drawing 4 of animation clip 'BatteryLevel', which has 4 drawings. Choose one from 0 to 3.` |
 | Pose of a tag whose files differ in drawings | `'Animation.Pose' argument 1 needs a tag with as many drawings in every file of the character, and tag 'level' has 4 in 'battery.aseprite' and 8 in 'battery.md.aseprite'. Give them the same number.` |
-| Run-time pose of a file with more than 255 frames | `'Animation.Pose' argument 2 is computed at run time, and 'battery.aseprite' has 300 frames, any of Animation.Over included: with more than 255, no number is left for a position the tag does not have. Move some frames to another sprite, or use a constant.` |
+| Run-time pose of a file with more than 255 frames | `'Animation.Pose' argument 2 is computed at run time, and 'battery.aseprite' has 300 frames, any of Animation.Over and Sprite.Variant included: with more than 255, no number is left for a position the tag does not have. Move some frames to another sprite, or use a constant.` |
 | Point the sprite's file does not have (at the call) | `Sprite.Point: 'player.aseprite' has no point 'hnad'; it has 'hand', 'neck'.` |
 | Point read by the game that a frame lacks (at the call) | `Sprite.Point: 'player.aseprite': point 'hand' is missing in frame 3; draw its pixel there in layer 'points/hand'.` |
 | Animation played over one of another sprite (at the call) | `Animation.Over: HeroBlink is an animation of Hero and CatWalk of Cat; an animation plays over another of its own sprite.` |
 | Animations whose combinations do not fit (at the call) | `Animation.Over: Hero would have 363 frames, and a sprite has at most 256: 123 of 'hero.aseprite' and 60 of 'blink' over 'walk', 180 of 'blink' over 'creep'. Give the animations fewer drawings.` |
+| Variant the sprite's file does not have (at the call) | `Sprite.Variant: 'player.aseprite' has no variant 'sword/lnog'; it has 'sword/short', 'sword/long'.` |
 
 Target-specific limits keep target-specific diagnostics after the shared checks;
 for example, Game Boy and NES may report different maximum frame dimensions.
@@ -546,6 +547,7 @@ SpriteFrame Animation.Frame(AnimationClip clip, i16 tick)
 u8 Animation.Advance(AnimationClip clip, i16 tick)
 SpriteFrame Animation.Pose(AnimationClip clip, i16 index)
 SpriteFrame Animation.Over(AnimationClip over, i16 overTick, AnimationClip under, i16 tick)
+SpriteFrame Sprite.Variant(SpriteAsset sprite, string name, SpriteFrame frame)
 ```
 
 `clip` is a compile-time `AssetRef`; `tick`, `index` and the returned frame or

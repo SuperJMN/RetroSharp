@@ -56,6 +56,9 @@ public sealed record SdkStaticSetupPlan(
     // analyzer gave the first frame of each pair, in that order within a sprite.
     public IReadOnlyList<SpriteOver> AnimationOvers { get; init; } = [];
 
+    /// <summary>The frames each sprite, by its symbol, has with variants its file does not show, in the order of their numbers.</summary>
+    public IReadOnlyList<(string Sprite, SpriteLook Look)> SpriteLooks { get; init; } = [];
+
     // The run-time Text.Print calls that Portable2D's cover analyzer proved only ever run while the scene is covered
     // (#4059), by their authored call span; empty when no cover is reached.
     public IReadOnlySet<SourceSpan> CoveredPrints { get; init; } = new HashSet<SourceSpan>();

@@ -17,6 +17,7 @@ Declaring and drawing sprites, animating them, and the effects of a sprite or of
 | `Sprite.Point(asset, "name", frame[, flipX[, flipY]])` | The place of a point of the sprite's Aseprite file in that frame, with those flips ([Points of the art](#points-of-the-art)): a `SpritePoint`, whose `i16` fields `x` and `y` count from the corner `Sprite.Draw` places. The name is a constant string. |
 | `Animation.Frame(clip, tick)` | Resolve a clip frame, a [`SpriteFrame`](#the-frame-of-a-sprite), for the supplied tick. A looping clip wraps around its total duration; a one-pass clip shows its held frame from its end on. Constant ticks fold. On Mega Drive, a clip queried at run time uses one 256-byte table indexed by the byte counter. |
 | `Animation.Over(over, overTick, under, tick)` | The frame, a `SpriteFrame`, of two animations of a sprite played together, each at its own tick: `over` moves the parts of the character it draws and `under` the rest ([Animations by parts](#animations-by-parts)). |
+| `Sprite.Variant(asset, "sword/long", frame)` | The same frame, a `SpriteFrame`, with another variant of one part of the character, such as the sword it holds ([Variants of a part](#variants-of-a-part)). The name is a constant string. |
 | `Animation.Pose(clip, index)` | The frame of the drawing at position `index` of the clip, a `SpriteFrame`, counted from 0 ([Drawings picked by a number](#drawings-picked-by-a-number)). A constant position folds, and one past the last is rejected, saying how many the clip has. One computed at run time is read as a byte, as a tick is, and past the last `Sprite.Draw` shows nothing. |
 | `Animation.Advance(clip, tick)` | The tick after `tick`, a `u8`, for a counter the game keeps in a byte: `tick + 1`, except at the clip's last tick, where a looping clip starts over at 0 and a one-pass clip stays. A constant tick folds; a runtime one costs a compare and an increment, with no table and no extra storage. |
 
@@ -60,9 +61,9 @@ except those of a character it draws in parts ([Animations by parts](#animations
 
 ### The frame of a sprite
 
-A frame has a type of its own, `SpriteFrame`. `Animation.Frame`, `Animation.Over`
-and `Animation.Pose` return one, and `Sprite.Draw`, `Sprite.DrawWorld`,
-`Sprite.DrawTransformed` and `Sprite.Point` take one. A game keeps it in a
+A frame has a type of its own, `SpriteFrame`. `Animation.Frame`, `Animation.Over`,
+`Animation.Pose` and `Sprite.Variant` return one, and `Sprite.Draw`, `Sprite.DrawWorld`,
+`Sprite.DrawTransformed`, `Sprite.Point` and `Sprite.Variant` take one. A game keeps it in a
 variable, a field, an array or a parameter, chooses between two and draws it
 later:
 
@@ -80,7 +81,7 @@ a draw too.
 
 A frame is no number, so `frame + 1`, `frame < 4` and `u8 n = frame;` are errors:
 which frame comes next is the animation's to say, and what the build numbers a
-frame of `Animation.Over` is its own. Compare two frames with `==`, and count in
+frame of `Animation.Over` or `Sprite.Variant` is its own. Compare two frames with `==`, and count in
 a `u8` what the game counts: `Sprite.Draw(Coin, x, y, first + step)`. Where the
 number itself is wanted, a cast says so: `(u8)frame`.
 
@@ -121,6 +122,9 @@ tick = Animation.Advance(HeroWalk, tick);
   as a hand, and is never drawn ([Points of the art](#points-of-the-art)).
 - **Parts.** Each top-level layer or group is a part of the character, which an
   animation may move on its own ([Animations by parts](#animations-by-parts)).
+- **Variants.** The groups directly inside a part are its variants when one of
+  them is visible and the others hidden, and the game may change which one shows
+  ([Variants of a part](#variants-of-a-part)).
 - **A file for one console.** `hero.nes.aseprite` beside `hero.aseprite`
   replaces it on the NES, as with any image. It may have other colors, sizes
   and numbers of drawings. The game stays the same, so every build checks that
@@ -251,10 +255,10 @@ does not call `Animation.Over` pays nothing for its parts.
 
 **Mega Drive draws the parts apart.** Its sprites are large and it shares no
 tiles between frames, so storing every combination whole would repeat the
-character once per combination. There a character that `Animation.Over` names
-keeps each distinct drawing of a part once, also when the drawing only moves
-between frames, and each frame, the file's own and the combinations, is a list
-of the drawings it shows and where. The calls and the frame number are the
+character once per combination. There a character that `Animation.Over` or
+[`Sprite.Variant`](#variants-of-a-part) names keeps each distinct drawing of a
+part once, also when the drawing only moves between frames, and each frame, the
+file's own and the combinations, is a list of the drawings it shows and where. The calls and the frame number are the
 same, and the picture too. The build chooses per character and says it in the
 build report's `spriteForms` section: the form (`in parts` or `whole`), what
 decided it, and the tiles, ROM bytes with tables, hardware sprites in a frame
@@ -275,6 +279,67 @@ and at a part that needs a point.
 
 The `character-parts` sample walks in four directions and blinks at its own pace
 on the five targets.
+
+### Variants of a part
+
+A character picks up a longer sword, or puts on a helmet. Its file holds them
+all, and the game says which one shows in the frame it is about to draw:
+
+```csharp
+SpriteFrame frame = Animation.Frame(HeroWalk, tick);
+if (hasLongSword) { frame = Sprite.Variant(Hero, "sword/long", frame); }
+Sprite.Draw(Hero, x, y, frame, facingLeft);
+```
+
+The game keeps what the character wears, in a variable of its own, and asks for
+it in every frame. The call changes that part and nothing else: the step of the
+walk, the blink over it and the variants of the other parts stay, so one call
+for each part dresses the character. Of two calls for one part, the last wins,
+and naming the variant the file shows goes back to it.
+
+In Aseprite:
+
+- **A variant is a group directly inside the top-level group of its part**, such
+  as `short`, `long` and `none` inside `sword`. Its name is its path,
+  `sword/long`. What is inside the group is free.
+- **The visible one is what the character starts with.** Hide the others. The
+  build draws them when the game asks for them.
+- **An empty group is a variant too**, such as `sword/none` for a hand with
+  nothing in it. A variant with no drawing in some frame shows nothing there.
+- **Layers that are not variants always show**: those of the other parts, and
+  those directly inside the group of the part.
+- **A point may differ with the variant.** The layer `points/sword/long/tip` is
+  the point `sword/tip` while the character has the long sword, and
+  `points/sword/tip` is that of every variant without one of its own. The game
+  reads `"sword/tip"` from the frame, whatever the character wears.
+- **Every file of a character has the same variants** and starts with the same
+  ones. The drawings may differ.
+
+What is wrong is an error at the call: a name the file does not have, with the
+ones it has, a variant that is missing in the file of another console, a part
+that shows none or several of its groups, or a point the game reads that some
+variant it uses does not mark. A sprite chosen at run time may be any that has a
+variant of that name, and one that has none keeps its frame. A name chosen at
+run time is an error: choose between two calls.
+
+**Cost.** Each variant the game names adds a frame for each frame, combinations
+of `Animation.Over` included, in which the character looks different or a point
+of the part moves, and with variants in two parts, one for each pair of them. A
+sprite has 256 frames at most; past them the error says how many each variant
+takes. Tiles are stored where they differ, as in any frame, and Mega Drive draws
+the parts apart ([Animations by parts](#animations-by-parts)).
+At run time a call is a lookup in a table of a byte for each frame, and a sprite
+chosen at run time is compared with each that has the variant. The next draw shows
+the new variant whole, never parts of two. A variant that no call names takes
+nothing.
+
+The build report's `spriteVariants` section lists, for each sprite, the variants
+the game puts on it with the `frames` that show each and the `tiles` that only
+those frames use.
+
+`retrosharp-art info --only variants` lists the variants of a file, and `check`
+reports what would go wrong with each. In the `character-parts` sample a button
+changes the shield in the middle of a step, on the five targets.
 
 ### Drawings picked by a number
 
@@ -301,7 +366,7 @@ differ.
 A number computed at run time is compared with the positions one by one, as
 `Animation.Frame` does with its ticks, and Mega Drive reads a 256-byte table for
 each clip. It needs a sprite of 255 frames at most, those of
-`Animation.Over` included.
+`Animation.Over` and `Sprite.Variant` included.
 
 ### Hardware pieces
 
