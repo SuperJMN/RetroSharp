@@ -1479,13 +1479,6 @@ class RunTests(unittest.TestCase):
             os.kill(pid, signal.SIGKILL)
             self.fail(f"{what} outlived the run")
 
-    def test_projects_run_jobs_at_a_time(self) -> None:
-        code, output = self.finish(self.start({name: {"seconds": 0.5} for name in ("A.Tests", "B.Tests", "C.Tests")}, jobs=2))
-
-        self.assertEqual(0, code, output)
-        self.assertIn("Running 3 test project(s), 2 at a time on 6 core(s) each.", output)
-        self.assertEqual(2, self.most_at_once(), "the run did not keep two projects running, or ran more")
-
     def test_the_projects_at_once_share_the_cores_of_the_run_and_never_outnumber_them(self) -> None:
         for what, count, jobs, cores, at_once, share in (
             ("a project alone has every core", 1, 5, 12, 1, 12),
@@ -1496,10 +1489,11 @@ class RunTests(unittest.TestCase):
         ):
             with self.subTest(what):
                 self.events.write_text("")
-                code, output = self.finish(self.start({f"{index}.Tests": {"seconds": 0.5} for index in range(count)}, jobs=jobs, cores=cores))
+                code, output = self.finish(self.start({f"{index}.Tests": {"seconds": 1} for index in range(count)}, jobs=jobs, cores=cores))
 
                 self.assertEqual(0, code, output)
-                self.assertEqual(at_once, self.most_at_once())
+                self.assertIn(f"Running {count} test project(s), {at_once} at a time on {share} core(s) each.", output)
+                self.assertEqual(at_once, self.most_at_once(), "the run did not keep its projects at once running, or ran more")
                 self.assertEqual({str(share)}, {threads for _, threads in self.notes("threads")}, "xUnit's threads are not the project's share")
                 # The runtime reads the count as hexadecimal.
                 self.assertEqual({format(share, "x")}, {heaps for _, heaps in self.notes("heaps")}, "the collector's heaps are not the project's share")
