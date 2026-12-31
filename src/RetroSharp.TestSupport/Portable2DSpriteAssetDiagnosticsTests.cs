@@ -130,14 +130,48 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
               SpriteAsset Lamp = Sprite.Asset("lamp.aseprite");
               AnimationClip Rest = Animation.Clip(Lamp, "rest");
               AnimationClip Still = Animation.Clip(Lamp, "still");
-              u8 Pick(u8 number) { return Animation.Pose(Walk, number); }
-              u8 PickRest(u8 number) { return Animation.Pose(Rest, number); }
+              SpriteFrame Pick(u8 number) { return Animation.Pose(Walk, number); }
+              SpriteFrame PickRest(u8 number) { return Animation.Pose(Rest, number); }
               void Main() { Video.Init(); u8 tick = 0; while (true) { tick += 1; Sprite.Draw(Pip, 40, 40, {{frame}}); Video.WaitVBlank(); } }
               """;
 
         // Only what is posed needs as many: a tag may be animated with other drawings.
         Target.Compile(Source("Animation.Frame(Walk, tick)"), directory);
         Assert.Equal(message, DiagnosticAssert.ThrowsAt(() => Target.Compile(Source(pose), directory), code, at).Message);
+    }
+
+    // A frame names itself (#429): every call that gives one gives a SpriteFrame, and every one that shows it takes a number of
+    // the file too, but the frame is no number to compute with.
+    [Theory]
+    [InlineData("shown = Animation.Frame(Rest, tick) + 1;", "Animation.Frame(Rest, tick)", DiagnosticCodes.AggregateOperand)]
+    [InlineData("shown = Animation.Pose(Rest, tick) + 1;", "Animation.Pose(Rest, tick)", DiagnosticCodes.AggregateOperand)]
+    [InlineData("tick = Animation.Frame(Rest, tick);", "Animation.Frame(Rest, tick)", DiagnosticCodes.StructCopyMismatch)]
+    [InlineData("tick = Animation.Over(Head, 0, Rest, tick);", "Animation.Over(Head, 0, Rest, tick)", DiagnosticCodes.StructCopyMismatch)]
+    [InlineData("Sprite.Draw(Lamp, 40, 40, far);", "far", DiagnosticCodes.ValueMayNotFit)]
+    [InlineData("Sprite.DrawWorld(Lamp, 40, 40, far);", "far", DiagnosticCodes.ValueMayNotFit)]
+    [InlineData("Sprite.DrawTransformed(Lamp, 40, 40, far, false, true);", "far", DiagnosticCodes.ValueMayNotFit)]
+    [InlineData("Sprite.Point(Lamp, \"hand\", far);", "far", DiagnosticCodes.ValueMayNotFit)]
+    public void A_frame_is_drawn_and_kept_but_is_no_number(string use, string at, string code)
+    {
+        TestAseprite.Cel Cel(int layer, int pixel) => TestAseprite.Cel.Of(layer, pixel, 1, "1");
+        var directory = DirectoryWith("lamp.aseprite", new TestAseprite(8, 8).Layer("body").Layer("head").Layer("points", type: 1).Layer("hand", level: 1)
+            .Frame(100, Cel(0, 1), Cel(1, 2), Cel(3, 3)).Frame(100, Cel(0, 2), Cel(1, 3), Cel(3, 3)).Frame(100, Cel(1, 4), Cel(3, 3))
+            .Tag("rest", 0, 1).Tag("head", 2, 2).Encode());
+        string Source(string statement) =>
+            $$"""
+              import RetroSharp.Portable2D;
+              SpriteAsset Lamp = Sprite.Asset("lamp.aseprite");
+              AnimationClip Rest = Animation.Clip(Lamp, "rest");
+              AnimationClip Head = Animation.Clip(Lamp, "head");
+              void Main() {
+                  Video.Init();
+                  u8 tick = 0; i16 far = 0; SpriteFrame shown = 1;
+                  while (true) { tick += 1; far += 300; {{statement}} Sprite.Draw(Lamp, 8, 8, shown); Video.WaitVBlank(); }
+              }
+              """;
+
+        Target.Compile(Source("shown = tick > 9 ? 2 : Animation.Frame(Rest, tick); if (shown == 2) { shown = Animation.Over(Head, 0, Rest, tick); } Sprite.Draw(Lamp, 40, 40, tick); shown = (SpriteFrame)((u8)shown + 1);"), directory);
+        DiagnosticAssert.ThrowsAt(() => Target.Compile(Source(use), directory), code, at);
     }
 
     // At run time a position the tag does not have is frame 255, which a file with more frames would show.
@@ -157,7 +191,7 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
                   import RetroSharp.Portable2D;
                   SpriteAsset Meter = Sprite.Asset("meter.aseprite");
                   AnimationClip Level = Animation.Clip(Meter, "level");
-                  void Main() { u8 at = 0; u8 shown = 0; while (true) { at += 1; shown += Animation.Pose(Level, {{index}}); Video.WaitVBlank(); } }
+                  void Main() { u8 at = 0; SpriteFrame shown = 0; while (true) { at += 1; shown = Animation.Pose(Level, {{index}}); Sprite.Draw(Meter, 40, 40, shown); Video.WaitVBlank(); } }
                   """,
                 DirectoryWith("meter.aseprite", art.Tag("level", 0, 1).Encode()));
         }
@@ -225,7 +259,7 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
     [InlineData("Animation.Over(High, 0, Walk, 0)", "High", "'hero.aseprite': tag 'high' over 'walk' puts part 'head' past the canvas, frame 123 over frame 1; make the canvas larger.")]
     [InlineData("Animation.Over(at == 0 ? High : Blink, 0, Walk, 0)", "at == 0 ? High : Blink",
         "'hero.aseprite': tag 'high' over 'walk' puts part 'head' past the canvas, frame 123 over frame 1; make the canvas larger. A clip chosen while the game runs may be any of its sprite's; name both in each call to keep to those the game plays together.")]
-    [InlineData("Animation.Over(Blink, 0, Walk, 0) + Animation.Over(Blink, at, Creep, 0)", "Blink",
+    [InlineData("at == 0 ? Animation.Over(Blink, 0, Walk, 0) : Animation.Over(Blink, at, Creep, 0)", "Blink",
         "Hero would have 363 frames, and a sprite has at most 256: 123 of 'hero.aseprite' and 60 of 'blink' over 'walk', 180 of 'blink' over 'creep'. Give the animations fewer drawings.")]
     public void What_an_animation_cannot_play_over_is_reported_where_the_game_plays_it(string over, string at, string message) =>
         Assert.Equal("Animation.Over: " + message, DiagnosticAssert.ThrowsAt(() => Target.Compile(Over(over), Bodies()), DiagnosticCodes.PluginSourceError, at).Message);
@@ -238,8 +272,8 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
                 () => Target.Compile(
                     """
                     import RetroSharp.Portable2D;
-                    u8 Play(AnimationClip over, AnimationClip under) { return Animation.Over(over, 0, under, 0); }
-                    void Main() { AnimationClip none; u8 at = 0; while (true) { at = Play(none, none); Video.WaitVBlank(); } }
+                    SpriteFrame Play(AnimationClip over, AnimationClip under) { return Animation.Over(over, 0, under, 0); }
+                    void Main() { AnimationClip none; SpriteFrame frame = 0; while (true) { frame = Play(none, none); Video.WaitVBlank(); } }
                     """,
                     Bodies()),
                 DiagnosticCodes.PluginSourceError, "none").Message);
@@ -263,8 +297,8 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
           AnimationClip Blink = Animation.Clip(Hero, "blink");
           AnimationClip High = Animation.Clip(Hero, "high");
           AnimationClip Cat = Animation.Clip(Other, "walk");
-          u8 Play(AnimationClip below) { return Animation.Over(Blink, 0, below, 0); }
-          void Main() { Video.Init(); u8 at = 0; while (true) { at = {{over}}; Sprite.Draw(Hero, 40, 40, at); Video.WaitVBlank(); } }
+          SpriteFrame Play(AnimationClip below) { return Animation.Over(Blink, 0, below, 0); }
+          void Main() { Video.Init(); u8 at = 0; while (true) { at += 1; SpriteFrame frame = {{over}}; Sprite.Draw(Hero, 40, 40, frame); Video.WaitVBlank(); } }
           """;
 
     private static string Bodies()

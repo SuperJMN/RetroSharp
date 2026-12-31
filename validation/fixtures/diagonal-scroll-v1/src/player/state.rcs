@@ -7,7 +7,7 @@ struct PlayerState : ICameraTarget
     Pixel y;
     i8 velocityY;
     bool grounded;
-    Pixel displayFrame;
+    SpriteFrame displayFrame;
     bool displayFlipX;
     Pixel animTick;
     bool jumping;

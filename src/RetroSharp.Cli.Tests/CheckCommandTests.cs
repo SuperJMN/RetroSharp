@@ -256,7 +256,7 @@ public sealed class CheckCommandTests : IDisposable
             call, "RS1600", message, "gg");
 
     [Theory]
-    [InlineData("Sprite.Draw(Marker, 8, 5, 256)", "256", "'Sprite.Draw' argument 4 must be between 0 and 255 on Game Gear.")]
+    [InlineData("Sprite.Draw(Marker, 8, 5, 255)", "255", "'Sprite.Draw' argument 4 asks for frame 255 of sprite 'Marker', which has 1 frame on Game Gear. Use frame 0, or draw the others in an Aseprite file: 'marker.png' is one still picture.")]
     [InlineData("Sprite.DrawWorld(Marker, 8, 5, 2)", "2", "'Sprite.DrawWorld' argument 4 asks for frame 2 of sprite 'Marker', which has 1 frame on Game Gear. Use frame 0, or draw the others in an Aseprite file: 'marker.png' is one still picture.")]
     public void A_sprite_frame_out_of_range_points_to_the_frame_in_the_draw(string call, string located, string message)
     {

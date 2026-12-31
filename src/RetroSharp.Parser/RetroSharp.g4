@@ -13,7 +13,7 @@ qualifiedIdentifier: IDENTIFIER ('.' IDENTIFIER)*;
 // contextual, as `scope` is: an identifier everywhere else.
 globalQualifier: {CurrentToken.Text == "global"}? IDENTIFIER '::';
 
-enumDeclaration: 'enum' IDENTIFIER '{' enumMember (',' enumMember)* ','? '}';
+enumDeclaration: attrs 'enum' IDENTIFIER '{' (enumMember (',' enumMember)* ','?)? '}';
 enumMember: IDENTIFIER ('=' expression)?;
 
 typeAliasDeclaration: 'type' IDENTIFIER '=' type ';';

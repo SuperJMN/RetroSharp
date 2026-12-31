@@ -110,8 +110,7 @@ internal static class StaticInterfaceLowerer
                     RewriteConcreteValue(constant.Value, globals, $"constant '{constant.Name}'")).From(constant))
                 .ToList();
             var enums = program.Enums
-                .Select(enumeration => new EnumSyntax(
-                    enumeration.Name,
+                .Select(enumeration => enumeration.WithMembers(
                     enumeration.Members
                         .Select(member => new EnumMemberSyntax(
                             member.Name,
@@ -119,7 +118,7 @@ internal static class StaticInterfaceLowerer
                                 value,
                                 globals,
                                 $"enum member '{spellings.TypeName(enumeration.Name)}.{member.Name}'"))).From(member))
-                        .ToList()).From(enumeration))
+                        .ToList()))
                 .ToList();
             var declarations = program.TopLevelDeclarations
                 .Select(declaration => declaration.With(

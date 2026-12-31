@@ -109,7 +109,7 @@ struct EnemyState : IActor
         if (screenX >= -Enemy.Size && screenX <= Viewport.Width &&
             screenY >= -Enemy.Size && screenY <= Viewport.Height)
         {
-            u8 frame = mode == EnemyMode.Walking ? (u8)Animation.Frame(CrawlerWalk, animTick) : 0;
+            SpriteFrame frame = mode == EnemyMode.Walking ? Animation.Frame(CrawlerWalk, animTick) : 0;
             Sprite.DrawTransformed(CrawlerSprite, screenX, screenY, frame, facingLeft, flipY, 0);
         }
     }

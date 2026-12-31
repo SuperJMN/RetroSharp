@@ -16,11 +16,11 @@ public sealed class GameBoySdkAnimationLoweringTests
                               AnimationClip Run = Animation.Clip(Hero, "run");
                               void Main() {
                                   Video.Init();
-                                  i16 f0 = Animation.Frame(Run, 0);
-                                  i16 f5 = Animation.Frame(Run, 5);
-                                  i16 f6 = Animation.Frame(Run, 6);
-                                  i16 f17 = Animation.Frame(Run, 17);
-                                  i16 f18 = Animation.Frame(Run, 18);
+                                  i16 f0 = (i16)Animation.Frame(Run, 0);
+                                  i16 f5 = (i16)Animation.Frame(Run, 5);
+                                  i16 f6 = (i16)Animation.Frame(Run, 6);
+                                  i16 f17 = (i16)Animation.Frame(Run, 17);
+                                  i16 f18 = (i16)Animation.Frame(Run, 18);
                                   while (true) { }
                               }
                               """;
@@ -43,7 +43,7 @@ public sealed class GameBoySdkAnimationLoweringTests
                               void Main() {
                                   Video.Init();
                                   i16 tick = 18;
-                                  i16 frame = Animation.Frame(Run, tick);
+                                  i16 frame = (i16)Animation.Frame(Run, tick);
                               }
                               """;
 

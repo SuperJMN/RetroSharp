@@ -473,7 +473,9 @@ Literals:
   is a compile error that names its range. The type is chosen before `sizeof`,
   `offsetof`, `countof` and const array elements fold, so an enum whose members
   use them is stored in a byte, and a value of it outside 0..255 is a compile
-  error.
+  error. An integer stored in an enum must fit that type as in any integer
+  (section 2): with a `Tile` of one byte, `Tile t = 300;` and `Tile t = word;`
+  of an `i16` nothing bounds are errors (RS1134, RS1144).
 - An enum converts to and from an integer, so `u8 n = Tile.Brick;`,
   `Tile t = 1;`, `Tile.Brick + 1` and flags combined with `|` compile, but a
   value of one enum is never stored, passed or returned where another enum is
@@ -496,6 +498,20 @@ Literals:
   enum or, to keep its number, cast it, as in `let a = c ? A.X : (A)(B.P);`: an
   explicit cast, `(B)a`, converts a value of one enum to another by its number,
   not by its member's name.
+- An `[opaque]` enum is a type whose values are no numbers, such as the SDK's
+  `[opaque] enum SpriteFrame { }`. It may have no members. A number or a value of
+  another plain enum converts to it with no cast, if it fits the type that stores
+  it, so `SpriteFrame f = 2;` compiles, and a `?:` or a `switch` expression with
+  one of its values beside numbers gives the opaque enum, as
+  `let f = hurt ? 2 : walk;` does. A value of it is stored, passed, returned,
+  compared with `==` and `!=`, also with a number or a value of another enum,
+  and switched on by single values, and does nothing else as it is: arithmetic,
+  an order comparison, a range of case values, an index or a condition is an
+  error at the value (RS1149), a store in a number or in another enum is RS1104, and a range
+  `for` over it is RS1135. A cast gives its number, `(u8)f`. It is stored as any
+  enum, and costs nothing over the integer that stores it. C# needs a struct
+  with a conversion of its own for this, and RetroSharp has no user-defined
+  conversions.
 - Current cartridge-target support: a fixed union reserves one `u8` tag at byte
   offset 0 and an alignment-1 payload region beginning at byte offset 1. The
   payload is exactly as large as the largest declared case; case fields overlap
@@ -1556,8 +1572,8 @@ void Main()
   `static`, `inline` or `pure`, as C# writes them, and the attributes written
   before and after those modifiers are one list (an `extern` function's
   attributes come first, section 7). Of the type declarations, a struct takes
-  the one attribute `[text_sink]` (section 11, "Interpolated text"); the others
-  take none.
+  the one attribute `[text_sink]` (section 11, "Interpolated text") and an enum
+  the one attribute `[opaque]` (section 3); the others take none.
 - A parameter takes attributes before its type, as C# writes them:
   `static bool SetTile(i16 x, i16 y, [tile_name] i16 tile)`. The language gives
   them no meaning of its own, and they do not outlive parsing; an SDK reads them
@@ -2514,7 +2530,7 @@ ConstExpr     = Literal | EarlierConstIdent | SizeOf | OffsetOf | CountOf
 SizeOf        = "sizeof" "(" Type ")" ;
 OffsetOf      = "offsetof" "(" Type "," Ident ")" ;
 CountOf       = "countof" "(" QualifiedIdent ")" ;
-EnumDecl      = Attribute* "enum" Ident "{" EnumMember ("," EnumMember)* ","? "}" ;
+EnumDecl      = Attribute* "enum" Ident "{" (EnumMember ("," EnumMember)* ","?)? "}" ;
 EnumMember    = Ident ("=" Expr)? ;
 ConformanceList = ":" QualifiedIdent ("," QualifiedIdent)* ;
 InterfaceDecl = Attribute* "interface" Ident ConformanceList? "{" InterfaceMethod* "}" ;

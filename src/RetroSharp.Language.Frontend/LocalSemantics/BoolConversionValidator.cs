@@ -10,7 +10,8 @@ namespace RetroSharp.Language.Frontend;
 /// rejected. A constant stored in a <c>u8</c>, <c>i8</c>, <c>u16</c> or <c>i16</c> carries that
 /// type's suffix, if any, and fits its range. A <c>bool</c> is never incremented, added to, negated or complemented.
 /// A value of one enum is never stored, passed or returned where another enum is declared, unless cast: both are
-/// numbers, and the same member name can hold another value in each.
+/// numbers, and the same member name can hold another value in each. An opaque enum takes a value of any of them, and a
+/// value of it is stored in no other type unless cast.
 /// An integer value whose type holds values its destination does not converts there without a cast only when what
 /// a reader sees at the store, in the same function, proves it fits (<see cref="ProvenRange"/>, #3025).
 /// A <c>string</c> is a compile-time constant with no storage (#2978): nothing holds one at run time (a local, a global,
@@ -250,6 +251,9 @@ internal static class BoolConversionValidator
                     CheckExpression(loop.End, scope);
                     errors.Add(Diagnostics.At(loop.Span, DiagnosticCodes.BoolConversion, $"Cannot count with bool '{spellings.Variable(loop.Identifier)}' in a range for: a bool is always 0 or 1, and a range for steps a number. Count with a u8 and compare it, or loop over false and true explicitly."));
                     break;
+                case RangeForSyntax loop when types.IsOpaque(loop.Type):
+                    integerErrors.Add(Diagnostics.At(loop.Span, DiagnosticCodes.EnumConversion, $"Cannot count with '{spellings.Variable(loop.Identifier)}' in a range for: its type '{spellings.TypeName(loop.Type)}' is an opaque enum, which is no number. Count with an integer such as a u8 and store it in a '{spellings.TypeName(loop.Type)}'."));
+                    break;
                 case SwitchSyntax switchSyntax:
                     CheckExpression(switchSyntax.Subject, scope);
                     foreach (var pattern in switchSyntax.Cases.SelectMany(item => item.Patterns))
@@ -274,8 +278,10 @@ internal static class BoolConversionValidator
                             errors.Add(Diagnostics.At(value.Span, DiagnosticCodes.BoolConversion, $"Cannot return {Describe(value, scope)} from bool helper '{spellings.Spell(function.Name)}': a bool is always 0 or 1. Return a comparison such as `value != 0`, or true or false."));
                         }
 
-                        ReportIntegerStore(currentFunction.Type, value, result, scope);
-                        ReportEnumStore(currentFunction.Type, value, result, scope);
+                        if (!ReportEnumStore(currentFunction.Type, value, result, scope))
+                        {
+                            ReportIntegerStore(currentFunction.Type, value, result, scope);
+                        }
                     });
                     break;
             }
@@ -306,9 +312,18 @@ internal static class BoolConversionValidator
             {
                 CheckExpression(initializer, scope);
 
-                // A ref local is another name for its target, not a store: FixedAggregateRefValidator judges the target.
+                // A ref local is another name for its target, not a store: FixedAggregateRefValidator judges the target, but
+                // an enum's type here, since what stores the enum has taken its place by then.
                 if (declaration.IsRefLocal)
                 {
+                    if (initializer is RefArgumentSyntax reference
+                        && types.Of(reference.Target, scope) is { Error: null, DeclaredType: { } target }
+                        && target != declaration.Type && (EnumOf(target) ?? EnumOf(declaration.Type)) is not null)
+                    {
+                        integerErrors.Add(Diagnostics.At(initializer.Span, DiagnosticCodes.FixedAggregateRefViolation,
+                            FixedAggregateRefValidator.AliasOfOtherType(declaration, target, spellings)));
+                    }
+
                     return;
                 }
 
@@ -326,14 +341,18 @@ internal static class BoolConversionValidator
             });
 
             // A let of values of one enum is that enum, as `let a = A.Y;` is. One whose parts carry several enums, as
-            // `let a = c ? A.X : B.P;` does, holds its first part's, and every other enum in it is an error there. (A
-            // const array, also immutable, holds elements, which carry no enum here.)
+            // `let a = c ? A.X : B.P;` does, holds its first part's, and every other enum in it is an error there, unless
+            // one is opaque, which the others convert to. (A const array, also immutable, holds elements, which carry no
+            // enum here.)
             var letEnum = declaration is { IsImmutable: true, Initialization.HasValue: true }
-                ? EnumParts(declaration.Initialization.Value, scope).Select(part => part.Type).FirstOrDefault()
+                ? EnumParts(declaration.Initialization.Value, scope).Select(part => part.Type).OrderBy(type => !types.IsOpaque(type)).FirstOrDefault()
                 : null;
-            if (letEnum is not null)
+            if (letEnum is not null
+                && !ReportEnumStore(letEnum, declaration.Initialization.Value, destination, scope, isLet: true)
+                && types.IsOpaque(letEnum))
             {
-                ReportEnumStore(letEnum, declaration.Initialization.Value, destination, scope, isLet: true);
+                // The numbers chosen beside a value of an opaque enum are stored in that enum.
+                ReportIntegerStore(letEnum, declaration.Initialization.Value, destination, scope);
             }
         }
 
@@ -371,10 +390,14 @@ internal static class BoolConversionValidator
                 errors.Add(Diagnostics.At(value.Span, DiagnosticCodes.BoolConversion, $"Cannot store {Describe(value, scope)} in {destination.Place(BoolType)}: a bool is always 0 or 1. Use a comparison such as `value != 0`, or true or false."));
             }
 
-            ReportEnumStore(destinationType, value, destination, scope);
+            // A value of another enum does not convert whatever its number, so that is its one error.
+            var otherEnum = ReportEnumStore(destinationType, value, destination, scope);
             if (!typeFollowsValue)
             {
-                ReportIntegerStore(destinationType, value, destination, scope);
+                if (!otherEnum)
+                {
+                    ReportIntegerStore(destinationType, value, destination, scope);
+                }
             }
             else if (TryGetIntegerLiteralSuffixType(value, out var suffixType, out _))
             {
@@ -415,8 +438,14 @@ internal static class BoolConversionValidator
         // Any other integer value must be proved to fit (ReportUnprovenFit).
         private void ReportIntegerStore(string declaredType, ExpressionSyntax value, Destination destination, TypeScope scope)
         {
-            // An enum stored in a word holds what that word holds.
+            // An enum holds what the integer that stores it holds, whatever its members are, and is named as one.
             var destinationType = types.DeclaredValue(declaredType).Type!;
+            if (EnumOf(declaredType) is { } destinationEnum)
+            {
+                destinationType = IntegerTypes.Contains(destinationType) ? destinationType : "u8";
+                destination = destination with { Template = destination.Place(EnumPlace(destinationEnum)), CanWiden = false };
+            }
+
             if (value is BinaryExpressionSyntax { Compound: not null } operation)
             {
                 ReportCompoundStore(destinationType, operation, destination, scope);
@@ -493,16 +522,18 @@ internal static class BoolConversionValidator
             var scalar = LetTypeInference.IsScalarOrEnumType(destinationType, enums.Keys);
             var valueType = types.Of(value, scope);
             if (!scalar && types.FieldsOf(destinationType) is null
-                || valueType is not { Error: null, Type: { } type }
-                || applicability.Match(valueType, destinationType) != ArgumentMatch.None)
+                || valueType is not { Error: null, DeclaredType: { } type }
+                || applicability.Match(valueType with { Type = type }, destinationType) != ArgumentMatch.None)
             {
                 return false;
             }
 
             var written = ExpressionSourceText.Write(value, currentFunction, spellings);
-            var place = EnumOf(destinationType) is { } destinationEnum ? $"enum {EnumName(destinationEnum)}" : spellings.TypeName(destinationType);
+            var place = EnumOf(destinationType) is { } destinationEnum ? EnumPlace(destinationEnum) : spellings.TypeName(destinationType);
             // A union has no fields of its own: a field is a case's, which a type pattern selects.
-            var reason = !scalar
+            var reason = types.IsOpaque(type)
+                ? $"an opaque enum converts to no other type. Store it in a '{spellings.TypeName(type)}'{(scalar && destinationType != BoolType ? $", or cast it, as in ({spellings.TypeName(destinationType)}){(value is IdentifierSyntax or MemberAccessSyntax or IndexExpressionSyntax or FunctionCall ? written : $"({written})")}, to use its number" : string.Empty)}."
+                : !scalar
                 ? $"only a value of type '{place}' stores there. Build one, such as {place} {{ ... }}, instead."
                 : program.Unions.Any(union => union.Name == type)
                     ? "it converts to no number or enum. Select one of its cases with a type pattern and store a field of that case instead."
@@ -514,17 +545,19 @@ internal static class BoolConversionValidator
         // A value of one enum where another is declared, unless cast: the member name it reads as can hold another
         // value there. Each part of the value that carries an enum is checked; a number converts to an enum and back,
         // so literals and arithmetic stay accepted. Generated code is not held to it: AssertGenerated leaves it out.
-        private void ReportEnumStore(string destinationType, ExpressionSyntax value, Destination destination, TypeScope scope, bool isLet = false)
+        // Returns whether it reported.
+        private bool ReportEnumStore(string destinationType, ExpressionSyntax value, Destination destination, TypeScope scope, bool isLet = false)
         {
-            if (EnumOf(destinationType) is not { } destinationEnum)
+            if (EnumOf(destinationType) is not { } destinationEnum || types.IsOpaque(destinationEnum))
             {
-                return;
+                return false;
             }
 
             var expected = enums[destinationEnum];
             var target = EnumName(destinationEnum);
             var place = currentFunction is not null && spellings.AuthoredName(currentFunction) is { } function ? $" in function '{function}'" : string.Empty;
-            foreach (var (part, type) in EnumParts(value, scope).Where(part => part.Type != destinationEnum))
+            var others = EnumParts(value, scope).Where(part => part.Type != destinationEnum).ToList();
+            foreach (var (part, type) in others)
             {
                 var written = ExpressionSourceText.Write(part, currentFunction, spellings);
                 // A member the expected enum declares too is that member; a cast would keep the number, not the name.
@@ -535,6 +568,8 @@ internal static class BoolConversionValidator
                     : $"Write a member of {target}{(expected.Members.FirstOrDefault() is { } first ? $", such as {target}.{first.Name}," : string.Empty)} or, to keep its number, {(isLet ? "cast this part" : "cast it")}: ({target})({written}).";
                 integerErrors.Add(Diagnostics.At(part.Span, DiagnosticCodes.EnumConversion, $"Cannot store '{written}'{place}, a value of enum {EnumName(type)}, in {destination.Place($"enum {target}")}: one enum does not convert to another, and their members can hold different values. {advice}"));
             }
+
+            return others.Count != 0;
         }
 
         // The parts of a value that carry an enum: the value, or each branch of a conditional or a switch and each
@@ -554,6 +589,9 @@ internal static class BoolConversionValidator
         // An enum as its author writes it. A name another type shares, such as a game's Effect beside the SDK's,
         // is written with its namespace: RetroSharp.Portable2D.Effect.
         private string EnumName(string type) => spellings.TypeName(type);
+
+        // An enum as the declared type of a place; an opaque one is a type of its own, whose members are not its values.
+        private string EnumPlace(string type) => types.IsOpaque(type) ? EnumName(type) : $"enum {EnumName(type)}";
 
         private void Report(IEnumerable<(ExpressionSyntax At, bool IsLiteral, string Message)> found)
         {
@@ -621,17 +659,26 @@ internal static class BoolConversionValidator
                 var errors = RangeError(destinationType, value, constantValue, min, max, destination, bitPattern) is { } error
                     ? [(value, false, error)]
                     : new List<(ExpressionSyntax At, bool IsLiteral, string Message)>();
-                // A constant conditional is checked as a whole, and each of its branches for the suffix it carries.
-                return value is ConditionalExpressionSyntax whole
-                    ? errors.Concat(Branches(whole, suffixOnly: true))
-                    : errors;
+                // A constant selection is checked as a whole, and each of its values for the suffix it carries.
+                return errors.Concat(Selected(suffixOnly: true));
             }
 
-            return value is ConditionalExpressionSyntax conditional ? Branches(conditional, suffixOnly) : [];
+            return Selected(suffixOnly);
 
-            IEnumerable<(ExpressionSyntax At, bool IsLiteral, string Message)> Branches(ConditionalExpressionSyntax conditional, bool suffixOnly) =>
-                RangeErrors(destinationType, conditional.WhenTrue, destination, scope, bitPattern, suffixOnly)
-                    .Concat(RangeErrors(destinationType, conditional.WhenFalse, destination, scope, bitPattern, suffixOnly));
+            // The errors of the values a ?: or a switch selects; none for any other value.
+            IEnumerable<(ExpressionSyntax At, bool IsLiteral, string Message)> Selected(bool suffixOnly)
+            {
+                return value switch
+                {
+                    ConditionalExpressionSyntax conditional => Errors(conditional.WhenTrue, scope).Concat(Errors(conditional.WhenFalse, scope)),
+                    SwitchExpressionSyntax switchExpression => switchExpression.Arms.SelectMany(arm => Errors(arm.Value, scope.CreateCase(arm.Patterns)))
+                        .Concat(switchExpression.DefaultValue.HasValue ? Errors(switchExpression.DefaultValue.Value, scope) : []),
+                    _ => [],
+                };
+
+                IEnumerable<(ExpressionSyntax At, bool IsLiteral, string Message)> Errors(ExpressionSyntax selected, TypeScope within) =>
+                    RangeErrors(destinationType, selected, destination, within, bitPattern, suffixOnly);
+            }
         }
 
         private string? RangeError(string type, ExpressionSyntax source, int value, int min, int max, Destination destination, bool bitPattern)

@@ -51,7 +51,7 @@ struct PlayerState : ICameraTarget
 
     inline void Draw()
     {
-        u8 frame = 0;
+        SpriteFrame frame = 0;
         if (!grounded)
         {
             frame = 4;

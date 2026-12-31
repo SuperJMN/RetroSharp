@@ -7,7 +7,7 @@ void Main()
 {
     Video.Init();
 
-    u8 sampledFrame = 0;
+    SpriteFrame sampledFrame = 0;
     u8 step = 0;
 
     while (true)

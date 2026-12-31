@@ -27,7 +27,7 @@ struct Pilot : ICameraTarget, IClimbBody, IHitBox
     HorizontalMotion motion;
     RespawnMotion respawn;
     // The frame the game draws; a finished respawn sets 0, the standing frame.
-    u8 displayFrame;
+    SpriteFrame displayFrame;
     bool displayFlipX;
     // The run clock, advanced by the run speed every other step and wrapped at the game's cycle.
     u8 animTick;

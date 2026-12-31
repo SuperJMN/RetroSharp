@@ -23,7 +23,7 @@ static class Animation
 
     // The frame of the clip shown at tick. A looping clip wraps around its total duration; a one-pass clip
     // shows its held frame from its end on. A constant tick folds to a constant frame.
-    static u8 Frame(i16 name, i16 tick)
+    static SpriteFrame Frame(i16 name, i16 tick)
     {
         return portable2d_animation_frame(name, tick);
     }
@@ -40,7 +40,7 @@ static class Animation
     // number picks instead of the time, such as a battery's level: Sprite.Draw(Battery, x, y, Animation.Pose(Level, health)).
     // The way back of a ping-pong clip is not counted. A constant past the last is an error, and a number computed at
     // run time past it draws nothing. Every file of the character must have as many drawings in the tag.
-    static u8 Pose(i16 name, i16 index)
+    static SpriteFrame Pose(i16 name, i16 index)
     {
         return portable2d_animation_pose(name, index);
     }
@@ -51,7 +51,7 @@ static class Animation
     // Aseprite file, and a point with its name in the group points says where under puts it in each frame. The build
     // stores every combination of the two animations' drawings, so name both clips: one chosen while the game runs may
     // be any of the sprite's.
-    static u8 Over(AnimationClip over, i16 overTick, AnimationClip under, i16 tick)
+    static SpriteFrame Over(AnimationClip over, i16 overTick, AnimationClip under, i16 tick)
     {
         return __rs_animation_Over(over, overTick, under, tick);
     }

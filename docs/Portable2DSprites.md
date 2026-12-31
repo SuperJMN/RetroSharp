@@ -15,9 +15,9 @@ Declaring and drawing sprites, animating them, and the effects of a sprite or of
 | `Sprite.DrawWorld(asset, worldX, worldY, frame[, flipX[, paletteSlot[, effect]]])` | Project a full-word world position against the published camera before drawing, both in the active scene's pixels in any activated scene; offscreen pieces are clipped without coordinate wrap, as `Sprite.Draw` clips a 16-bit screen position. |
 | `Sprite.DrawTransformed(asset, x, y, frame, flipX, flipY[, paletteSlot[, effect]])` | Draw with horizontal and vertical transforms. `effect` (default `Effect.None`) is the sprite effect of all three draws ([Sprite effects](#sprite-effects)). |
 | `Sprite.Point(asset, "name", frame[, flipX[, flipY]])` | The place of a point of the sprite's Aseprite file in that frame, with those flips ([Points of the art](#points-of-the-art)): a `SpritePoint`, whose `i16` fields `x` and `y` count from the corner `Sprite.Draw` places. The name is a constant string. |
-| `Animation.Frame(clip, tick)` | Resolve a clip frame, a `u8`, for the supplied tick. A looping clip wraps around its total duration; a one-pass clip shows its held frame from its end on. Constant ticks fold. On Mega Drive, a clip queried at run time uses one 256-byte table indexed by the byte counter. |
-| `Animation.Over(over, overTick, under, tick)` | The frame, a `u8`, of two animations of a sprite played together, each at its own tick: `over` moves the parts of the character it draws and `under` the rest ([Animations by parts](#animations-by-parts)). |
-| `Animation.Pose(clip, index)` | The frame of the drawing at position `index` of the clip, a `u8`, counted from 0 ([Drawings picked by a number](#drawings-picked-by-a-number)). A constant position folds, and one past the last is rejected, saying how many the clip has. One computed at run time is read as a byte, as a tick is, and past the last `Sprite.Draw` shows nothing. |
+| `Animation.Frame(clip, tick)` | Resolve a clip frame, a [`SpriteFrame`](#the-frame-of-a-sprite), for the supplied tick. A looping clip wraps around its total duration; a one-pass clip shows its held frame from its end on. Constant ticks fold. On Mega Drive, a clip queried at run time uses one 256-byte table indexed by the byte counter. |
+| `Animation.Over(over, overTick, under, tick)` | The frame, a `SpriteFrame`, of two animations of a sprite played together, each at its own tick: `over` moves the parts of the character it draws and `under` the rest ([Animations by parts](#animations-by-parts)). |
+| `Animation.Pose(clip, index)` | The frame of the drawing at position `index` of the clip, a `SpriteFrame`, counted from 0 ([Drawings picked by a number](#drawings-picked-by-a-number)). A constant position folds, and one past the last is rejected, saying how many the clip has. One computed at run time is read as a byte, as a tick is, and past the last `Sprite.Draw` shows nothing. |
 | `Animation.Advance(clip, tick)` | The tick after `tick`, a `u8`, for a counter the game keeps in a byte: `tick + 1`, except at the clip's last tick, where a looping clip starts over at 0 and a one-pass clip stays. A constant tick folds; a runtime one costs a compare and an increment, with no table and no extra storage. |
 
 A draw's position, frame and flip may be any expression, such as `x + 4` or
@@ -56,6 +56,36 @@ in the build report, whose `sprites` section gives each asset's tiles. A drawing
 that moves sideways is stored again, unless it moves by whole tiles: a piece that
 starts left of the screen is hidden whole on the NES and the Master System, so
 cutting it elsewhere would change what shows there. Mega Drive stores every frame.
+
+### The frame of a sprite
+
+A frame has a type of its own, `SpriteFrame`. `Animation.Frame`, `Animation.Over`
+and `Animation.Pose` return one, and `Sprite.Draw`, `Sprite.DrawWorld`,
+`Sprite.DrawTransformed` and `Sprite.Point` take one. A game keeps it in a
+variable, a field, an array or a parameter, chooses between two and draws it
+later:
+
+```csharp
+SpriteFrame frame = Animation.Frame(HeroWalk, tick);
+if (hurt > 0) { frame = 2; }
+Sprite.Draw(Hero, x, y, frame, facingLeft);
+```
+
+A number names a frame of the file, counted from 0, with no cast: `frame = 2`,
+`Sprite.Draw(Hero, x, y, 0)`, `frame = hurt ? 2 : Animation.Frame(HeroWalk, tick)`
+or a `u8` the game counts itself. The number must fit the type as in any other
+assignment: 300, or an `i16` that no check bounds, is an error at that place, in
+a draw too.
+
+A frame is no number, so `frame + 1`, `frame < 4` and `u8 n = frame;` are errors:
+which frame comes next is the animation's to say, and what the build numbers a
+frame of `Animation.Over` is its own. Compare two frames with `==`, and count in
+a `u8` what the game counts: `Sprite.Draw(Coin, x, y, first + step)`. Where the
+number itself is wanted, a cast says so: `(u8)frame`.
+
+A frame takes one byte. The type is an `[opaque]` enum of the language
+(see "Structs, enums, and memory layout" in the language reference), which costs
+nothing over that byte.
 
 ### Sprites from Aseprite files
 

@@ -90,7 +90,7 @@ public abstract class SdkSpriteLoweringTests
     }
 
     [Theory]
-    [InlineData("i16 x = px + 180; i16 frame = f + 1; Sprite.Draw(Shot, x, 64, frame);", "Sprite.Draw(Shot, px + 180, 64, f + 1);")]
+    [InlineData("i16 x = px + 180; SpriteFrame frame = f + 1; Sprite.Draw(Shot, x, 64, frame);", "Sprite.Draw(Shot, px + 180, 64, f + 1);")]
     [InlineData("u8 c = f - 8; Sprite.Draw(Shot, (i8)c, 64, 0);", "Sprite.Draw(Shot, (i8)(f - 8), 64, 0);")]
     [InlineData("i16 x = px + 180; i16 y = py + 4; DrawShot(x, y, 0, false);", "DrawShot(px + 180, py + 4, 0, false);")]
     public void An_expression_draw_argument_matches_the_output_and_cost_of_its_handwritten_local(string handwritten, string expression)

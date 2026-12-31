@@ -260,20 +260,26 @@ public static partial class Portable2DPlugin
                     i16 y;
                 }
 
+                // A frame of a sprite: what Animation.Frame, Animation.Over and Animation.Pose return and a draw shows. A game
+                // keeps it, passes it, compares it with == and chooses between two. A number names a frame of the file,
+                // counted from 0, as in frame = hurt ? 2 : Animation.Frame(Walk, tick), but a frame is no number: only a cast,
+                // such as (u8)frame, gives one, and what it gives for a frame of Animation.Over is the build's own.
+                [opaque] enum SpriteFrame { }
+
                 // The frame of two animations played together, from the document that the game analyzer adds.
-                [extension] u8 __rs_animation_Over(AnimationClip over, i16 overTick, AnimationClip under, i16 tick) { return 0; }
+                [extension] SpriteFrame __rs_animation_Over(AnimationClip over, i16 overTick, AnimationClip under, i16 tick) { return 0; }
 
                 // Reads the points the game asks for from the tables of the document that the game analyzer adds.
-                [extension] void __rs_sprite_Point(ref SpritePoint point, SpriteAsset sprite, string name, u8 frame, bool flipX, bool flipY) { }
+                [extension] void __rs_sprite_Point(ref SpritePoint point, SpriteAsset sprite, string name, SpriteFrame frame, bool flipX, bool flipY) { }
 
                 [intrinsic("RetroSharp.Portable2D.SpriteWidth")]
                 pure extern u8 portable2d_sprite_width(i16 spriteId);
                 [intrinsic("RetroSharp.Portable2D.SpriteDraw")]
-                extern void portable2d_sprite_draw(i16 spriteId, i16 x, i16 y, i16 frame, bool flipX, i16 paletteSlot, Effect effect);
+                extern void portable2d_sprite_draw(i16 spriteId, i16 x, i16 y, SpriteFrame frame, bool flipX, i16 paletteSlot, Effect effect);
                 [intrinsic("RetroSharp.Portable2D.SpriteDrawWorld")]
-                extern void portable2d_sprite_draw_world(i16 spriteId, i16 x, i16 y, i16 frame, bool flipX, i16 paletteSlot, Effect effect);
+                extern void portable2d_sprite_draw_world(i16 spriteId, i16 x, i16 y, SpriteFrame frame, bool flipX, i16 paletteSlot, Effect effect);
                 [intrinsic("RetroSharp.Portable2D.SpriteDrawTransformed")]
-                extern void portable2d_sprite_draw_transformed(i16 spriteId, i16 x, i16 y, i16 frame, bool flipX, bool flipY, i16 paletteSlot, Effect effect);
+                extern void portable2d_sprite_draw_transformed(i16 spriteId, i16 x, i16 y, SpriteFrame frame, bool flipX, bool flipY, i16 paletteSlot, Effect effect);
                 // Logical sprites drawn from Aseprite or PNG art. Each target splits a frame into its hardware pieces, colors and
                 // palettes. Drawing is immediate: every frame boundary shows the sprites drawn since the previous one,
                 // so a sprite stays visible only while the game draws it on every frame.
@@ -291,7 +297,7 @@ public static partial class Portable2DPlugin
                     // SpritePoint hand = Sprite.Point(Hero, "hand", frame, facingLeft), and what is drawn at x + hand.x,
                     // y + hand.y follows the hand. A layer hand of the file's top-level group points marks it with one
                     // pixel in each frame. The name is a constant; only the points a game reads take ROM.
-                    static SpritePoint Point(SpriteAsset sprite, string name, u8 frame, bool flipX = false, bool flipY = false)
+                    static SpritePoint Point(SpriteAsset sprite, string name, SpriteFrame frame, bool flipX = false, bool flipY = false)
                     {
                         SpritePoint point;
                         __rs_sprite_Point(ref point, sprite, name, frame, flipX, flipY);
@@ -305,14 +311,14 @@ public static partial class Portable2DPlugin
                     // 0..255. x, y, frame and flipX may be any expression: one that is not a constant or a stored value is
                     // stored once, before the call, in a local of the type let gives it, which is u8 for a byte
                     // expression: with an i8 y, write (i8)(y - 8) to keep its sign.
-                    static void Draw(i16 spriteId, i16 x, i16 y, i16 frame, bool flipX = false, i16 paletteSlot = 0, Effect effect = Effect.None)
+                    static void Draw(i16 spriteId, i16 x, i16 y, SpriteFrame frame, bool flipX = false, i16 paletteSlot = 0, Effect effect = Effect.None)
                     {
                         if (effect == Effect.None || __rs_sprite_shows(effect)) { portable2d_sprite_draw(spriteId, x, y, frame, flipX, paletteSlot, effect); }
                     }
                     // Draws one frame at world coordinates: subtracts the camera position, and draws nothing when the
                     // sprite lies past the viewport's sides or bottom or more than 32 pixels above its top, so a game may
                     // call it for every sprite of the world. Otherwise like Draw, with the same effect parameter.
-                    static void DrawWorld(i16 spriteId, i16 worldX, i16 worldY, i16 frame, bool flipX = false, i16 paletteSlot = 0, Effect effect = Effect.None)
+                    static void DrawWorld(i16 spriteId, i16 worldX, i16 worldY, SpriteFrame frame, bool flipX = false, i16 paletteSlot = 0, Effect effect = Effect.None)
                     {
                         i16 screenX = worldX - portable2d_camera_x();
                         i16 screenY = worldY - portable2d_camera_y();
@@ -323,7 +329,7 @@ public static partial class Portable2DPlugin
                     }
                     // Draws one frame like Sprite.Draw, mirrored horizontally (flipX), vertically (flipY) or both, around
                     // the sprite's logical box.
-                    static void DrawTransformed(i16 spriteId, i16 x, i16 y, i16 frame, bool flipX, bool flipY, i16 paletteSlot = 0, Effect effect = Effect.None)
+                    static void DrawTransformed(i16 spriteId, i16 x, i16 y, SpriteFrame frame, bool flipX, bool flipY, i16 paletteSlot = 0, Effect effect = Effect.None)
                     {
                         if (effect == Effect.None || __rs_sprite_shows(effect)) { portable2d_sprite_draw_transformed(spriteId, x, y, frame, flipX, flipY, paletteSlot, effect); }
                     }

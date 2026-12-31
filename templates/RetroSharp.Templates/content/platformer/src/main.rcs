@@ -94,7 +94,7 @@ struct Walker : IActor, IHitBox
 
     void Draw(i16 screenX, i16 screenY)
     {
-        u8 frame = WalkerRules.DefeatedFrame;
+        SpriteFrame frame = WalkerRules.DefeatedFrame;
         if (defeatedSteps == 0)
         {
             frame = Animation.Frame(WalkerWalk, animationTick);

@@ -7,7 +7,7 @@ void Main()
 {
     u8 tick = 255;
     u8 started = 0;
-    u8 sampledFrame = 0;
+    SpriteFrame sampledFrame = 0;
     u8 done = 0;
 
     started = 1;

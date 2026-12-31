@@ -34,7 +34,7 @@ internal static class Portable2DAnimationsOver
         var body = new StringBuilder();
         foreach (var (index, (over, under)) in pairs.Index())
         {
-            string Frame(Clip clip, string tick) => $"Animation.Frame({clip.Symbol.GlobalName}, {tick})";
+            string Frame(Clip clip, string tick) => $"(u8)Animation.Frame({clip.Symbol.GlobalName}, {tick})";
             body.AppendLine($"    if (over == {over.Symbol.GlobalName} && under == {under.Symbol.GlobalName}) {{");
             if (Pair(over, under) is { } pair)
             {
@@ -52,7 +52,7 @@ internal static class Portable2DAnimationsOver
             body.AppendLine("    }");
         }
 
-        analysis.AddSource("animations_over", $"u8 __rs_animation_Over(AnimationClip over, i16 overTick, AnimationClip under, i16 tick)\n{{\n{body}    return 0;\n}}\n");
+        analysis.AddSource("animations_over", $"SpriteFrame __rs_animation_Over(AnimationClip over, i16 overTick, AnimationClip under, i16 tick)\n{{\n{body}    return 0;\n}}\n");
 
         // The clip of a tag, unless the build refuses it, or its sprite, at its declaration.
         Clip? Read(SdkPluginSymbol symbol) =>

@@ -28,7 +28,7 @@ void Main()
             tick = 0;
         }
 
-        u8 frame = 0;
+        SpriteFrame frame = 0;
         if (walking)
         {
             facingLeft = left;

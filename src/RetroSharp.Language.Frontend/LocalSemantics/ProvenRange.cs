@@ -145,6 +145,8 @@ internal sealed class ProvenRange(ExpressionTypes types, IEnumerable<EnumSyntax>
                     break;
                 }
             case RangeForSyntax loop:
+                visit(loop, seen);
+
                 // Walked as the for it is sugar for, so its start is judged and its counter narrowed identically.
                 WalkStatement(RangeForLowerer.Lower(loop), scope, aliases, view, visit);
                 break;
