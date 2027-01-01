@@ -62,6 +62,15 @@ public sealed class PsgAssets(string? fmPlatform = null)
             return;
         }
 
+        if (fmPlatform != null && VgmImporter.IsSpc(declared))
+        {
+            PsgAsset CompileFm(string path, VgmFrameStream stream) =>
+                PsgTraceCompiler.Compile(interpretation.HandleSymbol, interpretation.DisplayName, path, stream, loops: true);
+            music.Add(interpretation.HandleSymbol, VgmImporter.Load(
+                [declared], VgmChip.Ym2612, interpretation.DisplayName, warnings, CompileFm, CompileFm));
+            return;
+        }
+
         PsgAsset Load(IReadOnlyList<string> candidates) => LoadAudio(
             candidates,
             interpretation.HandleSymbol,

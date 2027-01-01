@@ -28,7 +28,7 @@ Pause button and reports a Pause press as `Start` held for one poll.
 | Signature | Semantics |
 | --- | --- |
 | `Audio.Init()` | Initialize portable audio state. |
-| `MusicAsset Name = Music.Asset(path)` | Declare compile-time BGM from a VGM/VGZ log, or from a music envelope. A target plays its own chip's variant of the log (`.gb.vgz`, `.nes.vgz`, `.sms.vgz`) or an unsuffixed log of its own chip natively; otherwise `SoulConverter` converts another supported variant on the fly (`gb` tries `.gb`, unsuffixed, `.nes`, `.sms`; `nes` tries `.nes`, unsuffixed, `.gb`, `.sms`; `sms`/`gg`/`md` try `.sms`, unsuffixed, `.nes`, `.gb`) and surfaces conversion losses and skipped silent logs as `RS2007` warnings. A build fails at the declaration only when none of those logs exists, naming the accepted files and any unplayed variants found. The envelope is a JSON file `{ "format": "retrosharp.music.v1", "platforms": { "gb": { "format": "vgm", "path": "theme.gb.vgz" }, ... } }` whose `gb`, `nes`, and `sms` entries are tried in the same per-target order. Every variant is checked on every target, and an error lies in the envelope's file. |
+| `MusicAsset Name = Music.Asset(path)` | Declare compile-time BGM from an SPC snapshot, a VGM/VGZ log or a music envelope. A target plays its own chip's variant of the log (`.gb.vgz`, `.nes.vgz`, `.sms.vgz`) or an unsuffixed log of its own chip natively; otherwise `SoulConverter` converts another supported variant on the fly (`gb` tries `.gb`, unsuffixed, `.nes`, `.sms`; `nes` tries `.nes`, unsuffixed, `.gb`, `.sms`; `sms`/`gg`/`md` try `.sms`, unsuffixed, `.nes`, `.gb`) and surfaces conversion losses and skipped silent logs as `RS2007` warnings. A build fails at the declaration only when none of those logs exists, naming the accepted files and any unplayed variants found. The envelope is a JSON file `{ "format": "retrosharp.music.v1", "platforms": { "gb": { "format": "vgm", "path": "theme.gb.vgz" }, ... } }` whose `gb`, `nes`, and `sms` entries are tried in the same per-target order. Every variant is checked on every target, and an error lies in the envelope's file. |
 | `Music.Play(asset)` | Start declared BGM. |
 | `Music.Stop()` | Stop BGM. |
 | `SfxAsset Name = Sfx.Asset(path)` | Declare a top-level compile-time one-shot effect from one non-empty literal path. The handle and path erase before runtime storage; generic resource binding owns identity. Each target selects or converts its log among the `.gb`/`.nes`/`.sms`/unsuffixed VGM/VGZ variants through `SoulConverter` as `Music.Asset` does (keeping only the channels the effect actually sounds on so unaffected BGM channels keep playing) and compiles its physical trace, so this declaration defines no portable audio envelope. |
@@ -36,8 +36,21 @@ Pause button and reports a Pause press as `Start` held for one poll.
 | `Sfx.Stop()` | Explicitly end the current effect; stopping while inactive is a no-op. The Portable2D product supplies the parser-free `RetroSharp.Portable2D.SfxStop` statement contract and requires its `RetroSharp.Portable2D.AudioStop` target capability. |
 | `Audio.Update()` | Advance the target audio runtime once per game tick. |
 
-VGM/VGZ is the music and effect input on every target. A file a target cannot
-play stops the build with a message saying why.
+A single Super NES snapshot works as music on all five targets. Declare
+`MusicAsset Theme = Music.Asset("theme.spc");` and call `Music.Play(Theme);`.
+SoulConverter executes its SPC700 driver during compilation, estimates the
+pitches and envelopes of its sampled instruments and arranges them for the
+target chip. Mega Drive uses the YM2612, Master System and Game Gear share
+the PSG, and NES and Game Boy use their APUs. The build reports conversion
+losses as RS2007. An xid6 loop repeats after its intro. Without a loop the
+music repeats from the beginning. No SPC player or separate sample files
+ship in the ROM. On Mega Drive, sampled percussion shares the YM2612 DAC,
+leaving five FM channels for the arrangement. Tracks without sampled drums
+can use all six. The Z80 plays the samples at 16 kHz when the game updates
+audio 60 times per second.
+
+VGM/VGZ remains available for music and effects on every target. A file a
+target cannot play stops the build with a message saying why.
 
 `Sfx.Play` plays one sound effect at a time. A later play replaces the current
 effect; `Sfx.Stop` ends it and never resumes an earlier one.

@@ -67,13 +67,20 @@ leaves the Z80 and FM chip unused in PSG-only cartridges.
 
 For FM music, place a native YM2612 log beside the existing music.
 For example, `Music.Asset("theme.vgz")` prefers `theme.md.vgz` on Mega Drive.
-The 68000 reserves the sound bus, plays register writes from both FM banks
-once per update and leaves the PSG to effects. Supply the instrument setup
-and stereo positions in the log and make its end state match the loop point.
-Each frame holds up to 254 writes. Logs with samples or PSG writes are
-rejected. Set the volume by ear in a second emulator, such as Genesis Plus GX:
+The 68000 updates both FM banks once per frame and leaves the PSG to effects.
+Supply the instrument setup and stereo positions in the log and make its end
+state match the loop point. Each frame holds up to 254 FM writes. Combined
+FM and PSG logs are unsupported.
+
+Channel six can play unsigned mono PCM from direct DAC writes or an
+uncompressed VGM type 0 bank with seeks and DAC waits. The compiler samples
+the stream at 16 kHz and shares identical pages in ROM. At 60 updates per
+second the 68000 passes 267, 267 and 266 samples to the Z80 in each group
+of three frames. The Z80 alternates between two buffers in sound RAM.
+The exact sample timing depends on how long FM writes hold the sound bus.
+Starting another track or stopping music disables the DAC and releases all
+six FM channels. Check the mix in a second emulator such as Genesis Plus GX.
 `retrodebug` plays the PSG louder against FM than other emulators do.
-Starting another track or stopping music releases all six FM channels.
 
 Declare tracks with `Music.Asset` and effects with `Sfx.Asset`. The compiler
 uses the [same log selection and conversion as Master System](adr/0006-master-system-audio-transcoding.md),

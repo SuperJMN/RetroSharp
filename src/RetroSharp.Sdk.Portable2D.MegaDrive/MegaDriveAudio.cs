@@ -3,7 +3,7 @@ namespace RetroSharp.Sdk.Portable2D.MegaDrive;
 using RetroSharp.MegaDrive;
 using RetroSharp.Sdk.CompilerModel;
 
-internal sealed class MegaDriveAudio(Cartridge rom, PsgAssets assets, RamBlockFields storage) : PsgPlayer(assets)
+internal sealed partial class MegaDriveAudio(Cartridge rom, PsgAssets assets, RamBlockFields storage) : PsgPlayer(assets)
 {
     internal MegaDriveAudio(Cartridge rom, PsgAssets assets) : this(rom, assets, new("audio")) { }
 
@@ -11,6 +11,7 @@ internal sealed class MegaDriveAudio(Cartridge rom, PsgAssets assets, RamBlockFi
     private readonly RamField music = storage.Field(4);
     private readonly RamField loop = storage.Field(4);
     private readonly RamField effect = storage.Field(4);
+    private readonly RamField dac = storage.Field(4, used: assets.Streams.Any(HasSamples));
     private readonly RamField musicWait = storage.Field(1);
     private readonly RamField effectWait = storage.Field(1);
     private const int Psg = 1, Fm = 2; // active is zero while stopped
@@ -21,6 +22,7 @@ internal sealed class MegaDriveAudio(Cartridge rom, PsgAssets assets, RamBlockFi
     private void EmitRoutinesAndData()
     {
         EmitPlayer();
+        if (HasDac) EmitDacData();
         Label(SilenceTableLabel);
         rom.Data(SilentShadow());
         foreach (var asset in Streams)
@@ -41,6 +43,15 @@ internal sealed class MegaDriveAudio(Cartridge rom, PsgAssets assets, RamBlockFi
 
     protected override void LoadMusic(PsgAsset asset)
     {
+        if (HasDac)
+        {
+            if (HasSamples(asset))
+            {
+                rom.Reference(0x41F9, DacLabel(asset));
+                rom.Instruction(0x21C8, dac);
+            }
+            else rom.Instruction(0x42B8, dac); // CLR.L dac
+        }
         rom.Reference(0x41F9, EventsLabel(asset)); // LEA stream,A0
         rom.Reference(0x43F9, LoopLabel(asset));
         if (HasFm) rom.Word(0x7000 | (asset.SourceStream.Chip == VgmChip.Ym2612 ? Fm : Psg));
@@ -63,6 +74,7 @@ internal sealed class MegaDriveAudio(Cartridge rom, PsgAssets assets, RamBlockFi
             var pending = rom.Here();
             rom.Instruction(0x0839, 0); rom.Instruction(0xA1, 0x1100);
             rom.Branch(0x6600, pending);
+            if (HasDac) InstallDacDriver();
         }
         rom.Instruction(0x4238, mask);
         rom.Branch(0x6000, MusicStopLabel);
@@ -74,8 +86,10 @@ internal sealed class MegaDriveAudio(Cartridge rom, PsgAssets assets, RamBlockFi
         else { rom.Instruction(0x11FC, Psg); rom.Word(active); }
         rom.Branch(0x6000, MusicSilenceLabel);
         Label(MusicStopLabel);
+        if (HasDac) rom.Instruction(0x42B8, dac);
         rom.Instruction(0x4238, active);
         Label(MusicSilenceLabel);
+        if (HasDac) StopDac();
         if (HasFm) SilenceFm();
         rom.Reference(0x41F9, SilenceTableLabel);
         rom.Instruction(0x43F8, shadow);
@@ -86,7 +100,12 @@ internal sealed class MegaDriveAudio(Cartridge rom, PsgAssets assets, RamBlockFi
         SilenceMusic();
     }
 
-    protected override void MusicEvent(Action emitByte) => Event(active, musicWait, music, null, emitByte);
+    protected override void MusicEvent(Action emitByte)
+    {
+        if (HasDac) RequestSoundBus();
+        Event(active, musicWait, music, null, emitByte);
+        if (HasDac) PlayDacFrame();
+    }
 
     protected override void EffectEvent(string release)
     {

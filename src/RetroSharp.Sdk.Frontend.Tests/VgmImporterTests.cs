@@ -8,12 +8,57 @@ using Xunit;
 
 public sealed class VgmImporterTests
 {
-    [Theory]
-    [InlineData(0x2A, 0x40)]
-    [InlineData(0x2B, 0x80)]
-    public void Rejects_sample_playback_in_FM_logs(byte register, byte value)
+    [Fact]
+    public void Plays_direct_DAC_and_concatenated_banks_with_subframe_waits()
     {
-        var path = WriteVgm("sample.md.vgm", 0x2C, 7_670_454, 0x52, [register, value]);
+        var path = WriteVgm("sample.md.vgm", 0x2C, 7_670_454, 0x52,
+            [0x2B, 0x80, 0x52, 0x2A, 42, 0x74,
+             0x67, 0x66, 0, 2, 0, 0, 0, 1, 2,
+             0x67, 0x66, 0, 1, 0, 0, 0, 3,
+             0xE0, 1, 0, 0, 0, 0x85, 0x8A, 0x52, 0x2A, 128]);
+
+        var stream = VgmImporter.Import(path, VgmChip.Ym2612);
+
+        Assert.Equal(new VgmRegisterWrite(0x2B, 128), Assert.Single(Assert.Single(stream.Frames).Writes));
+        var samples = Assert.Single(stream.DacFrames).Value;
+        Assert.Equal(267, samples.Length);
+        Assert.Equal(new byte[] { 42, 42, 2, 2, 3, 3, 3, 3 }, samples[..8]);
+        Assert.All(samples[8..], b => Assert.Equal(128, b));
+    }
+
+    [Fact]
+    public void Keeps_the_DAC_level_across_video_frames_until_disabled()
+    {
+        var path = WriteVgm("sample.md.vgm", 0x2C, 7_670_454, 0x52,
+            [0x2B, 128, 0x52, 0x2A, 90, 0x62, 0x74, 0x52, 0x2B, 0]);
+
+        var stream = VgmImporter.Import(path, VgmChip.Ym2612);
+
+        Assert.All(stream.DacFrames[0], b => Assert.Equal(90, b));
+        Assert.Equal(90, stream.DacFrames[1][0]);
+        Assert.Equal(90, stream.DacFrames[1][1]);
+        Assert.Equal(128, stream.DacFrames[1][2]);
+    }
+
+    [Fact]
+    public void One_second_of_DAC_playback_holds_exactly_sixteen_thousand_samples()
+    {
+        var path = WriteVgm("sample.md.vgm", 0x2C, 7_670_454, 0x52,
+            [0x2B, 128, 0x52, 0x2A, 42, 0x61, 0x44, 0xAC, 0x52, 0x2A, 128]);
+
+        var stream = VgmImporter.Import(path, VgmChip.Ym2612);
+
+        Assert.Equal(60, stream.DacFrames.Count);
+        Assert.Equal(16_000, stream.DacFrames.Values.Sum(buffer => buffer.Length));
+        Assert.Equal(266, stream.DacFrames[59].Length);
+    }
+
+    [Theory]
+    [InlineData(0x85)]
+    [InlineData(0xE0)]
+    public void Rejects_DAC_reads_and_seeks_outside_the_bank(byte command)
+    {
+        var path = WriteVgm("bad.md.vgm", 0x2C, 7_670_454, command, [1, 0, 0, 0]);
         DiagnosticAssert.ThrowsInFile(() => VgmImporter.Import(path, VgmChip.Ym2612),
             DiagnosticCodes.ResourceContentInvalid, path);
     }
@@ -278,6 +323,20 @@ public sealed class VgmImporterTests
         Assert.NotEmpty(stream.Frames);
         Assert.Contains(warnings, warning => warning.Message.Contains("converted from the SN76489 PSG trace 'fx.sms.vgm'", StringComparison.Ordinal));
         Assert.Contains(warnings, warning => warning.Message.Contains("NES 2A03 trace 'fx.nes.vgm' plays nothing on the Game Boy DMG and was skipped", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_truncated_snapshot_reports_the_binary_asset_that_cannot_be_read()
+    {
+        var path = Path.Combine(CreateTempDirectory(), "bad.spc");
+        File.WriteAllBytes(path, "SNES-SPC700 Sound File Data"u8.ToArray());
+
+        var error = DiagnosticAssert.ThrowsInFile(
+            () => VgmImporter.Load([path], VgmChip.Nes2A03, "Theme", [], (_, log) => log, (_, converted) => converted),
+            DiagnosticCodes.ResourceFileInvalid,
+            path);
+
+        Assert.Contains("incomplete SPC", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
