@@ -87,8 +87,8 @@ public sealed class GameBoyTypedSpriteResourceDeclarationTests
                                               {
                                                   Video.Init();
                                                   SpriteAsset hero = Sprite.Asset("{{spriteName}}");
-                                                  Sprite.Draw(hero, 0, 0, 0);
-                                                  Sprite.Draw(hero, 16, 0, 0);
+                                                  // Seven instances keep the sheet resident for the VRAM limit check.
+                                                  for (u8 actor in 0..7) { Sprite.Draw(hero, actor * 16, 16, 0); }
                                               }
                                               """;
 
@@ -116,8 +116,8 @@ public sealed class GameBoyTypedSpriteResourceDeclarationTests
                                                void Main()
                                                {
                                                    Video.Init();
-                                                   Sprite.Draw(Hero, 0, 0, 0);
-                                                   Sprite.Draw(Hero, 16, 0, 0);
+                                                   // Seven instances keep the sheet resident for the VRAM limit check.
+                                                   for (u8 actor in 0..7) { Sprite.Draw(Hero, actor * 16, 16, 0); }
                                                }
                                                """;
 
@@ -146,8 +146,8 @@ public sealed class GameBoyTypedSpriteResourceDeclarationTests
                                         {
                                             Video.Init();
                                             SpriteAsset hero = Sprite.Asset("{{giantSprite}}");
-                                            Sprite.Draw(hero, 0, 0, 0);
-                                            Sprite.Draw(hero, 16, 0, 0);
+                                            // Seven instances keep the sheet resident for the VRAM limit check.
+                                            for (u8 actor in 0..7) { Sprite.Draw(hero, actor * 16, 16, 0); }
                                         }
                                         """;
 
@@ -172,8 +172,8 @@ public sealed class GameBoyTypedSpriteResourceDeclarationTests
                                          void Main()
                                          {
                                              Video.Init();
-                                             Sprite.Draw(GiantHero, 0, 0, 0);
-                                             Sprite.Draw(GiantHero, 16, 0, 0);
+                                             // Seven instances keep the sheet resident for the VRAM limit check.
+                                             for (u8 actor in 0..7) { Sprite.Draw(GiantHero, actor * 16, 16, 0); }
                                          }
                                          """;
 

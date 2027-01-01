@@ -786,7 +786,15 @@ internal static class GameBoyRomBuilder
         out byte[] programBytes,
         out GameBoyUserStorage userStorage)
     {
-        var builder = BuildProgram(program, layout, payloadBytes, capacity, extensions, romDataAllocator, out userStorage);
+        // A tail bank may hold only the data that follows the code. Keep the original program in that case.
+        var builder = BuildProgram(program, layout, payloadBytes, capacity, extensions, romDataAllocator, out userStorage,
+            tryInlineData: !capacity.MainStartsInSwitchableBank);
+        if (builder.Mbc1 is { NeedsBankedData: true })
+        {
+            builder = BuildProgram(program, layout, payloadBytes, capacity, extensions, romDataAllocator, out userStorage,
+                tryInlineData: false);
+        }
+
         programBytes = builder.Build();
         return builder;
     }
@@ -798,7 +806,8 @@ internal static class GameBoyRomBuilder
         Z80FamilyProgramCapacity capacity,
         MachineExtensionSet<GameBoyMachineExtension> extensions,
         Z80FamilyRomDataAllocator romDataAllocator,
-        out GameBoyUserStorage userStorage)
+        out GameBoyUserStorage userStorage,
+        bool tryInlineData)
     {
         var ramAllocator = Z80FamilyRamAllocator.ForLayout(GameBoyRuntimeMemoryLayout.CoreStorage.WithCapacity(capacity));
         foreach (var extension in extensions.Extensions)
@@ -848,7 +857,8 @@ internal static class GameBoyRomBuilder
 
         if (layout.ProgramTailBankCount > 0)
         {
-            builder.Mbc1!.EnableBankedAddressing(
+            builder.Mbc1!.TryInlineData = tryInlineData;
+            builder.Mbc1.EnableBankedAddressing(
                 capacity.FixedBankBytes(FixedBankPayloadLimit),
                 capacity.SwitchableBankBytes(BankSize),
                 capacity.HasSmallSwitchableBanks(BankSize) ? BankSize : null);

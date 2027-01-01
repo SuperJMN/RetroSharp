@@ -28,7 +28,9 @@ internal abstract class Z80FamilyWindowedBankingModel : Z80FamilyBankingModel
     private readonly Dictionary<int, (int BankOffset, string Label)> farCallSites = [];
     // The banked routine groups kept until EmitBankedRoutines, the span emitted for each, and the emissions they are.
     private readonly List<(string Group, List<Action> Emits)> bankedRoutineGroups = [];
+    private readonly List<Z80FamilyBankedData> bankedData = [];
     private readonly List<OneBankSpan> emittedBankedGroups = [];
+    private int? firstData;
     private (int From, int To)? bankedRoutines;
     private bool bankedRoutinesBegun;
     // The spans declared to lie in one bank (EmitInOneBank), and how many are still being emitted.
@@ -205,6 +207,41 @@ internal abstract class Z80FamilyWindowedBankingModel : Z80FamilyBankingModel
     /// <summary>Whether the program has routines for <see cref="EmitBankedRoutines"/>, and so needs the far-call helper.</summary>
     public bool HasBankedRoutines => bankedRoutineGroups.Count != 0;
 
+    internal bool TryInlineData { get; set; }
+
+    private bool inlinedData;
+
+    // Try the same placement as a last bank with no cuts, including jump shortening and room for the
+    // continuation stub. Inline tables after the code may cross the bank boundary without moving the code.
+    internal bool NeedsBankedData => inlinedData && stubsEnd is { } end
+        && new Z80FamilyLayout(Builder).Place(0, end, 0, _ => true) > fixedPayloadLimit - BankContinuationStubLength;
+
+    internal Z80FamilyBankedData? CreateData(string name, string remedy)
+    {
+        if (TryInlineData)
+        {
+            inlinedData = true;
+            return null;
+        }
+
+        if (bankedRoutinesBegun)
+        {
+            throw new InternalCompilerError($"{TargetName} banked data must be declared before placing banked groups.");
+        }
+
+        var data = new Z80FamilyBankedData(Builder, this, name, remedy);
+        bankedData.Add(data);
+        return data;
+    }
+
+    internal void SelectDataBank() => EmitSelectBankFromA();
+
+    internal void RestoreFlowBank()
+    {
+        EmitLoadFlowBankToA();
+        EmitSelectBankFromA();
+    }
+
     public override void EmitBankedRoutine(Action emit, string? group = null)
     {
         if (FarCallLabel is null)
@@ -252,8 +289,34 @@ internal abstract class Z80FamilyWindowedBankingModel : Z80FamilyBankingModel
             }));
         }
 
+        foreach (var data in bankedData)
+        {
+            firstData ??= Builder.EmitCount;
+            Builder.BeginOwner(data.Name);
+            var start = Builder.Bytes.Count;
+            var span = EmitInOneBankSpan(data.Name, () =>
+            {
+                foreach (var emit in data.Blocks)
+                {
+                    emit();
+                }
+            });
+            var bytes = Builder.Bytes.Count - start;
+            if (bytes == 0)
+            {
+                throw new InternalCompilerError($"{TargetName} banked data group '{data.Name}' is empty.");
+            }
+
+            if (bytes > bankSize)
+            {
+                throw new CapacityExceededException(TargetName, data.Name, CapacityResources.ByteUnit, bytes, bankSize.Value, data.Remedy);
+            }
+
+            emittedBankedGroups.Add(span with { Data = data });
+        }
+
         bankedRoutines = (from, Builder.EmitCount);
-        if (bankedRoutineGroups.Count != 0)
+        if (emittedBankedGroups.Count != 0)
         {
             // What the program emits after them, its data, is not the last routine's.
             Builder.BeginOwner(BuildReportOwners.Runtime);
@@ -288,10 +351,8 @@ internal abstract class Z80FamilyWindowedBankingModel : Z80FamilyBankingModel
         Builder.Label(notTaken);
     }
 
-    // Each banked routine group sits in one bank (EmitBankedRoutines declares each group as one span), and the program
-    // takes no address inside a group from outside that group except as a far call's target: a plain call or jump would
-    // enter it, and a data address read it, with whatever bank the caller runs in.
-    private void ResolveBankedRoutines()
+    // Only far calls enter routines from outside. Only a pointer declared for a data group can refer to it.
+    private void ResolveBankedGroups()
     {
         if (emittedBankedGroups.Count == 0)
         {
@@ -303,26 +364,40 @@ internal abstract class Z80FamilyWindowedBankingModel : Z80FamilyBankingModel
             return;
         }
 
-        int GroupOf(int offset) => emittedBankedGroups.FindIndex(
+        OneBankSpan? GroupOf(int offset) => emittedBankedGroups.Find(
             span => span.To > span.From && offset >= layout!.Start(span.From) && offset < layout.End(span.To - 1));
 
-        var references = Builder.AbsoluteFixups.Where(fixup => !farCallSites.ContainsKey(fixup.Offset)).Select(fixup => (fixup.Offset, fixup.Label))
-            .Concat(Builder.RelativeFixups.Select(fixup => (fixup.Offset, fixup.Label)))
-            .Concat(Builder.LabelByteFixups);
-        foreach (var (offset, label) in references)
+        foreach (var span in emittedBankedGroups)
         {
-            if (Builder.Labels.TryGetValue(label, out var target)
-                && GroupOf(target) is >= 0 and var targetGroup
-                && GroupOf(offset) != targetGroup)
+            if (span.Data is not { } data) continue;
+            var bank = BankOfOffset(layout!.Start(span.From));
+            foreach (var item in data.Selections)
             {
-                throw new InternalCompilerError(
-                    $"Generated {TargetName} code outside '{emittedBankedGroups[targetGroup].What}' takes the address of '{label}', which is inside it, other than as a far call's target: its bank may not be mapped there.");
+                Builder.Bytes[layout.Start(item) + 1] = checked((byte)bank);
             }
         }
 
+        void Check(int offset, string label, Z80FamilyBankedData? data = null)
+        {
+            var group = Builder.Labels.TryGetValue(label, out var target) ? GroupOf(target) : null;
+            if (group?.Data != data || (data is null && group is not null && GroupOf(offset) != group))
+            {
+                throw new InternalCompilerError(
+                    $"Generated {TargetName} reference to '{label}' in '{group?.What}' requires the matching banked data group or a far call to a banked routine.");
+            }
+        }
+
+        foreach (var fixup in Builder.AbsoluteFixups)
+        {
+            if (!farCallSites.ContainsKey(fixup.Offset)) Check(fixup.Offset, fixup.Label, fixup.Data);
+        }
+
+        foreach (var fixup in Builder.RelativeFixups) Check(fixup.Offset, fixup.Label);
+        foreach (var (offset, label) in Builder.LabelByteFixups) Check(offset, label);
+
         foreach (var (_, (bankOffset, label)) in farCallSites)
         {
-            if (!Builder.Labels.TryGetValue(label, out var target) || GroupOf(target) < 0)
+            if (!Builder.Labels.TryGetValue(label, out var target) || GroupOf(target) is not { Data: null })
             {
                 throw new InternalCompilerError(
                     $"Generated {TargetName} far call enters '{label}', which is not one of the banked routines whose bank the far-call helper maps.");
@@ -335,7 +410,7 @@ internal abstract class Z80FamilyWindowedBankingModel : Z80FamilyBankingModel
     }
 
     // A span declared to lie in one bank: the emissions from From up to To.
-    private sealed record OneBankSpan(string What, int From, int To);
+    private sealed record OneBankSpan(string What, int From, int To, Z80FamilyBankedData? Data = null);
 
     public override void EmitInOneBank(string what, Action emit) => EmitInOneBankSpan(what, emit);
 
@@ -634,7 +709,8 @@ internal abstract class Z80FamilyWindowedBankingModel : Z80FamilyBankingModel
         while (true)
         {
             // The fixed region ends with a stub only where the program said it may end.
-            var stub = bank != 0 || cutFrom is not null;
+            // A bank holding only data has no fall-through and can use the whole window.
+            var stub = (firstData is null || from < firstData) && (bank != 0 || cutFrom is not null);
             var room = (bank == 0 ? limit : position + size) - (stub ? BankContinuationStubLength : 0);
             var least = bank != 0 ? Math.Min(from + 1, end) : cutFrom ?? 0;
             var loopsFrom = bank != 0 ? from : cutFrom ?? int.MaxValue;
@@ -646,7 +722,7 @@ internal abstract class Z80FamilyWindowedBankingModel : Z80FamilyBankingModel
                 jumps.Where(jump => jump.Backward && jump.Lo >= loopsFrom && (bank != 0 || jump.Avoidable))
                     .Select(jump => (jump.Lo, jump.Hi)));
             var (to, codeEnd) = (-1, 0);
-            for (var level = stub ? 0 : 2; level < 3 && to < 0; level++)
+            for (var level = stub || bank != 0 ? 0 : 2; level < 3 && to < 0; level++)
             {
                 var rules = level;
                 bool Excluded(int cut) => (rules < 2 && hard[cut]) || (rules < 1 && loops[cut]);
@@ -726,7 +802,9 @@ internal abstract class Z80FamilyWindowedBankingModel : Z80FamilyBankingModel
     private (int To, int CodeEnd) LargestEnd(int from, int least, int end, int position, int room, int bank, Func<int, bool> excluded)
     {
         var to = from;
-        for (var smallest = position; to < end && smallest + layout!.SmallestSize(to) <= room; to++)
+        // Even when all the code fits bank 0, banked data begins in the switchable window.
+        var last = bank == 0 ? firstData ?? end : end;
+        for (var smallest = position; to < last && smallest + layout!.SmallestSize(to) <= room; to++)
         {
             smallest += layout.SmallestSize(to);
         }
@@ -913,7 +991,7 @@ internal abstract class Z80FamilyWindowedBankingModel : Z80FamilyBankingModel
     public override void ResolveFixups()
     {
         RequireSpansInOneBank();
-        ResolveBankedRoutines();
+        ResolveBankedGroups();
         foreach (var fixup in bankFixups)
         {
             Builder.Bytes[fixup.Offset] = (byte)BankOf(fixup.Label);

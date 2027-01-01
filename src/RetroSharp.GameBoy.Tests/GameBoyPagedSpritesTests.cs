@@ -3,6 +3,7 @@ namespace RetroSharp.GameBoy.Tests;
 using RetroSharp.Sdk.Portable2D.GameBoy;
 using System.Text.Json;
 using RetroSharp.Core;
+using RetroSharp.Sdk.CompilerModel;
 using RetroSharp.GameBoy;
 using RetroSharp.Sdk.Portable2D;
 using RetroSharp.TestSupport;
@@ -10,7 +11,7 @@ using Xunit;
 
 /// <summary>
 /// Game Boy double-buffered VBlank paged sprite assets (#4586, roadmap #4565): automatic promotion of large
-/// single-owner actors (including under split-VRAM background headroom), double-buffered VBlank copy at the end of
+/// single-owner and bounded multi-instance actors (including under split-VRAM background headroom), double-buffered VBlank copy at the end of
 /// ADR 0017's order (MBC1 banked and ROM-only inline), &lt;= 2 displayed-frame latency stationary and during diagonal
 /// scrolling, ping-pong buffer reuse, frame-local sheets, multiple paged assets, out-of-range hiding, and
 /// multi-instance overflow diagnostics.
@@ -20,6 +21,105 @@ public sealed class GameBoyPagedSpritesTests
     private static readonly (byte R, byte G, byte B) ShadeLight = (255, 255, 255);
     private static readonly (byte R, byte G, byte B) ShadeMid = (170, 170, 170);
     private static readonly (byte R, byte G, byte B) ShadeDark = (0, 0, 0);
+
+    [Fact]
+    public void When_only_inline_map_data_spills_the_draw_stays_in_bank_zero_with_its_lists()
+    {
+        var directory = TestRepository.Directory("samples/audio-mixed-load");
+        var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(
+            File.ReadAllText(Path.Combine(directory, "src/main.rcs")), directory, sdkLibraryImports: [Portable2DTestLibrary.Import]);
+
+        GameBoyBankCrossing.AssertProgramBanks(build, switchableBanks: 1);
+        Assert.Contains(build.Report.Segments, segment => segment.Bank == 1 && segment.Owner == "read-only:tilemap");
+        Assert.DoesNotContain(build.Report.Segments, segment => segment.Bank > 0 && segment.Owner == "program");
+    }
+
+    private static (string Source, string Directory) BankedDraws()
+    {
+        var directory = TestTemp.NewDirectory("banked-draws").FullName;
+        WriteSignedHeroFrames(Path.Combine(directory, "hero.aseprite"), 64);
+        TestSprite.Write(Path.Combine(directory, "badge.aseprite"), 16, 16, 1,
+            (x, _) => x < 8 ? ShadeDark : ShadeLight, box: (8, 8, 8, 8));
+        return ("""
+            import RetroSharp.Portable2D;
+
+            SpriteAsset Hero = Sprite.Asset("hero.aseprite");
+            SpriteAsset Badge = Sprite.Asset("badge.aseprite");
+
+            void Main()
+            {
+                Video.Init();
+                u8 frame = 0;
+                while (true)
+                {
+                    Sprite.Draw(Badge, 24, 24, 0);
+                    Sprite.Draw(Hero, 48, 48, frame, flipX: frame != 0, paletteSlot: 0);
+                    Sprite.Draw(Badge, 100, 96, 0, flipX: true, paletteSlot: 0);
+                    Video.WaitVBlank();
+                    frame = 37;
+                }
+            }
+            """, directory);
+    }
+
+    [Fact]
+    public void Banked_tiles_alone_do_not_move_the_sprite_lists_out_of_bank_zero()
+    {
+        var (source, directory) = BankedDraws();
+        var build = GameBoyBankCrossing.Compile(source, GameBoyBankCrossing.Mbc1, directory);
+        GameBoyBankCrossing.AssertDataBankedApartFromProgram(build, "read-only:paged_sprite_0_chunk_0");
+        Assert.Equal(0, build.Report.ProgramPlacement!.SwitchableProgramBanks);
+    }
+
+    [Fact]
+    public void Draws_from_different_banks_show_flipped_paged_and_signed_pieces_without_room_in_bank_zero()
+    {
+        var (source, directory) = BankedDraws();
+        var capacity = GameBoyBankCrossing.MainInBank1 with { SwitchableBankProgramBytes = 112 };
+        var first = GameBoyBankCrossing.Compile(source, capacity, directory);
+        var resident = first.Report.ProgramPlacement!.FixedResidentBytes!.Value;
+        var build = GameBoyBankCrossing.Compile(source, capacity with { MainStartsInSwitchableBank = false, FixedBankProgramBytes = resident + 6 }, directory);
+        var lists = Assert.Single(build.Report.CodeOwners, owner => owner.Owner == "sprite piece lists");
+        Assert.True(lists.Bank > 0 && lists.Length > 6, "The lists must exceed the space left in bank 0.");
+        var draws = build.Report.CodeOwners.Where(owner => owner.Owner is "sprite_draw" or "sprite_draw_signed").ToArray();
+        Assert.All(draws, owner => Assert.Null(owner.Bank));
+        Assert.Equal("paged", build.Report.ExtensionSections.Sprites().Assets.Single(a => a.Name == "Hero").Residency);
+
+        var run = GameBoyUnderTest.Instance.Run(GameBoyUnderTest.Of(build));
+        var cpu = GameBoyUnderTest.Cpu(run);
+        cpu.EnforceProgramBankCoherence = true;
+        var callers = new HashSet<byte>();
+        cpu.OnStep = step =>
+        {
+            if (draws.Any(draw => draw.Address == step.ProgramCounter)) callers.Add(step.RomBank);
+        };
+        run.RunFrames(20);
+        Assert.True(callers.Count >= 2, "The draws no longer run from different banks.");
+
+        var cells = run.ShownSprites.ToArray();
+        Assert.Equal(37, DecodeSignedHeroFrame(run, cells, 48, 48));
+        Assert.Equal(new[]
+        {
+            (16, 16, false), (16, 24, false), (24, 16, false), (24, 24, false),
+            (48, 48, true), (48, 56, true), (56, 48, true), (56, 56, true),
+            (100, 88, true), (100, 96, true), (108, 88, true), (108, 96, true),
+        },
+            cells.Select(c => (c.X, c.Y, c.FlipX)).Order().ToArray());
+        Assert.Equal(0, run.Resets);
+        run.AssertVideoSafe();
+    }
+
+    [Fact]
+    public void Sprite_lists_larger_than_one_bank_report_their_size_and_remedy()
+    {
+        var (source, directory) = BankedDraws();
+        var capacity = GameBoyBankCrossing.MainInBank1 with { SwitchableBankProgramBytes = 64 };
+        var error = Assert.Throws<CapacityExceededException>(
+            () => GameBoyBankCrossing.Compile(source, capacity, directory));
+        Assert.Equal("sprite piece lists", error.Resource);
+        Assert.True(error.Requested > error.Capacity);
+        Assert.Contains("frames", error.Message);
+    }
 
     [Fact]
     public void Multi_scene_64_frame_paged_hero_pages_cleanly_within_2_frames_reuses_ping_pong_buffer_and_keeps_resident_and_scene_sprites_intact()
@@ -258,7 +358,125 @@ public sealed class GameBoyPagedSpritesTests
     }
 
     [Fact]
-    public void Multi_instance_loop_asset_overflowing_vram_reports_clear_paging_refusal_diagnostic()
+    public void One_sheet_in_a_counted_loop_keeps_independent_frames_and_leaves_resident_tiles_intact()
+    {
+        var directory = CreateTempDirectory();
+        try
+        {
+            WriteSignedHeroFrames(Path.Combine(directory, "swarm.aseprite"), 64);
+            WriteSignedHeroFrames(Path.Combine(directory, "badge.aseprite"), 1, assetTag: 1);
+            const string source = """
+                import RetroSharp.Portable2D;
+
+                SpriteAsset Swarm = Sprite.Asset("swarm.aseprite");
+                SpriteAsset Badge = Sprite.Asset("badge.aseprite");
+
+                void Main()
+                {
+                    Video.Init();
+                    u8 tick = 0;
+                    u8 pose = 5;
+                    while (true)
+                    {
+                        if (tick == 12) { pose = 20; }
+                        for (u8 i in 0..3)
+                        {
+                            if (tick < 12 || i != 1)
+                            {
+                                Sprite.Draw(Swarm, 16 + i * 32, 32, i + pose);
+                            }
+                        }
+                        Sprite.Draw(Badge, 112, 32, 0);
+                        tick += 1;
+                        Video.WaitVBlank();
+                    }
+                }
+                """;
+
+            var result = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(source, directory);
+            Assert.Equal(24, result.Report.ExtensionSections.Sprites().PagedBufferTiles);
+            var run = GameBoyUnderTest.Instance.Run(GameBoyUnderTest.Of(result));
+            var cpu = GameBoyUnderTest.Cpu(run);
+            int Frame(int x, int tag = 0) => DecodeSignedHeroFrame(run, run.ShownSprites.ToArray(), x, 32, tag);
+
+            for (var i = 0; i < 10; i++) cpu.RunPhysicalFrame();
+            Assert.Equal(5, Frame(16));
+            Assert.Equal(6, Frame(48));
+            Assert.Equal(7, Frame(80));
+            Assert.Equal(0, Frame(112, 1));
+            for (var i = 0; i < 14; i++) cpu.RunPhysicalFrame();
+            Assert.Equal(20, Frame(16));
+            Assert.Equal(22, Frame(80));
+            Assert.Equal(0, Frame(112, 1));
+            run.AssertVideoSafe();
+        }
+        finally
+        {
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Continuous_frame_requests_keep_every_paged_instance_animating()
+    {
+        var directory = CreateTempDirectory();
+        try
+        {
+            WriteSignedHeroFrames(Path.Combine(directory, "swarm.aseprite"), 64);
+            // The swarm fills all 256 tiles on its own. Leave room for a resident sprite.
+            WriteSignedHeroFrames(Path.Combine(directory, "badge.aseprite"), 1, assetTag: 1);
+            const string source = """
+                import RetroSharp.Portable2D;
+
+                SpriteAsset Swarm = Sprite.Asset("swarm.aseprite");
+                SpriteAsset Badge = Sprite.Asset("badge.aseprite");
+
+                void Main()
+                {
+                    Video.Init();
+                    u8 tick = 0;
+                    while (true)
+                    {
+                        for (u8 i in 0..4)
+                        {
+                            Sprite.Draw(Swarm, 32, 16 + i * 28, tick + i);
+                        }
+                        Sprite.Draw(Badge, 112, 32, 0);
+                        tick = (tick + 1) & 63;
+                        Video.WaitVBlank();
+                    }
+                }
+                """;
+
+            var result = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(source, directory);
+            Assert.Equal(32, result.Report.ExtensionSections.Sprites().PagedBufferTiles);
+            var run = GameBoyUnderTest.Instance.Run(GameBoyUnderTest.Of(result));
+            var cpu = GameBoyUnderTest.Cpu(run);
+            for (var i = 0; i < 16; i++) cpu.RunPhysicalFrame();
+            var frames = Enumerable.Range(0, 4).Select(_ => new HashSet<int>()).ToArray();
+            for (var i = 0; i < 24; i++)
+            {
+                cpu.RunPhysicalFrame();
+                var cells = run.ShownSprites.ToArray();
+                for (var slot = 0; slot < frames.Length; slot++)
+                {
+                    var frame = DecodeSignedHeroFrame(run, cells, 32, 16 + slot * 28);
+                    Assert.InRange(frame, 0, 63);
+                    frames[slot].Add(frame);
+                }
+            }
+
+            Assert.All(frames, seen => Assert.True(seen.Count > 1));
+            run.AssertVideoSafe();
+        }
+        finally
+        {
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Loop_exceeding_six_paged_slots_reports_the_instance_limit()
     {
         var directory = CreateTempDirectory();
         try
@@ -280,9 +498,9 @@ public sealed class GameBoyPagedSpritesTests
                     void Update() { f = (f + 1) & 63; }
                     void Draw()
                     {
-                        for (u8 i in 0..4)
+                        for (u8 i in 0..7)
                         {
-                            Sprite.Draw(Swarm, i * 24, 32, f);
+                            Sprite.Draw(Swarm, 32, i * 18, f);
                         }
                     }
                 }
@@ -296,8 +514,8 @@ public sealed class GameBoyPagedSpritesTests
 
             var ex = Assert.Throws<CompilerDiagnosticException>(() => GameBoyUnderTest.Instance.Build(source, directory));
             Assert.Contains("Cannot page 'Swarm'", ex.Message, StringComparison.Ordinal);
-            Assert.Contains("up to 4 times per frame", ex.Message, StringComparison.Ordinal);
-            Assert.Contains("single-owner", ex.Message, StringComparison.Ordinal);
+            Assert.Contains("up to 7 times per frame", ex.Message, StringComparison.Ordinal);
+            Assert.Contains("at most 6 concurrent instances", ex.Message, StringComparison.Ordinal);
         }
         finally
         {

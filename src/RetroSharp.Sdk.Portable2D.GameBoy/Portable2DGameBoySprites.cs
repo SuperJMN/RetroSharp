@@ -53,7 +53,8 @@ internal sealed class Portable2DGameBoySprites(
         this,
         SpriteDrawPlan.DrawnOrientations(Patterns.Operations)
             .Select(drawn => PieceSprite(drawn.Key, Patterns.Assets[drawn.Key], drawn.Value))
-            .ToArray());
+            .ToArray(),
+        Builder.BankedData("sprite piece lists", "Reduce the number of animation frames, orientations or pieces per frame."));
 
     /// <summary>The paged sprites, whose draws select a frame of their double buffer.</summary>
     internal Portable2DGameBoyPagedSprites Paged => paged ??= new(context, ram);
@@ -86,10 +87,10 @@ internal sealed class Portable2DGameBoySprites(
         }
     }
 
-    /// <summary>The period's end and the draw routines, with the frames they read, in the fixed bank.</summary>
+    /// <summary>The period's end and the draw routines and their frame tables stay in the fixed bank.</summary>
     internal void EmitRoutines()
     {
-        new Z80FamilySpriteTable(this).EmitPeriodEndRoutine();
+        new Z80FamilySpriteTable(this).EmitPeriodEndRoutine(Paged.ClearClaims);
         Pieces.EmitRoutinesAndData();
     }
 
@@ -193,7 +194,9 @@ internal sealed class Portable2DGameBoySprites(
         Z80FamilySprite sprite,
         Action<IReadOnlyList<(SdkByteExpression Expression, SpriteTransform Bit)>, SpriteTransform, Action<SpriteTransform>> emitFlipBranch,
         Func<Z80FamilySprite, SpriteTransform, string> frameTableLabel) =>
-        Paged.TryEmitFrame(draw, sprite, emitFlipBranch, frameTableLabel);
+        Paged.TryEmitFrame(draw, sprite, emitFlipBranch, frameTableLabel, Pieces);
+
+    public void EmitAfterDraw(SpriteDraw draw) => Paged.EmitAfterDraw(draw);
 
     public void EmitStoreEntry()
     {
@@ -209,6 +212,7 @@ internal sealed class Portable2DGameBoySprites(
         builder.LoadA(Draw.DrawPieceX);
         builder.StoreAToHlIncrement(); // X
         builder.Emit(0x1A, 0x13); // LD A,(DE); INC DE: the tile
+        Paged.EmitTileOffset();
         builder.StoreAToHlIncrement();
         builder.Emit(0x1A, 0x13); // LD A,(DE); INC DE: the flip bits
         builder.StoreAToHl();

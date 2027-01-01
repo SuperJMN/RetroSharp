@@ -228,6 +228,9 @@ internal sealed class Z80FamilyCodeBuilderAdapter(Z80FamilyBuilder builder) : IZ
 
     public void EmitBankedJump(byte opcode, string label) => builder.Banking.EmitBankedJump(opcode, label);
 
+    public Z80FamilyBankedData? BankedData(string name, string remedy) =>
+        builder.Banking is Z80FamilyWindowedBankingModel mapper ? mapper.CreateData(name, remedy) : null;
+
     public void EmitBankedRoutine(Action emit, string? group = null) => builder.Banking.EmitBankedRoutine(emit, group);
 
     public void EmitInOneBank(string what, Action emit) => builder.Banking.EmitInOneBank(what, emit);
