@@ -439,7 +439,7 @@ public static partial class Portable2DAnalysis
         // A user function called inside an expression, inlined: the expression it returns is walked where the call stands.
         protected virtual void UserValueFunction(FunctionCall call, FunctionSyntax function)
         {
-            Expression(LanguageFrontend.ExpandValueHelper(function, call, Functions));
+            if (Functions.ReachesTarget(call)) Expression(Functions.ValueAt(call));
         }
 
         // A user function called as a statement, inlined: its body is walked where the call stands, with each argument
@@ -449,7 +449,7 @@ public static partial class Portable2DAnalysis
             Sites.EnterExpandedCall(call);
             try
             {
-                WalkBlock(LanguageFrontend.ExpandStatementHelper(function, call, Functions));
+                WalkBlock(Functions.StatementAt(call));
             }
             finally
             {

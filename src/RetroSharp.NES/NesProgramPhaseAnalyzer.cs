@@ -408,7 +408,7 @@ internal static class NesProgramPhaseAnalyzer
                              && sharedBodies.Of(function, call) is null
                              && CallContainsFrameBoundary(call.Name)
                         => WithFrameLoopExpanded(
-                            LanguageFrontend.ExpandStatementHelper(function, call, functions).Statements,
+                            functions.StatementAt(call).Statements,
                             [.. enclosingCalls, new NesExpandedCall(call, function)]),
                     _ => null,
                 };

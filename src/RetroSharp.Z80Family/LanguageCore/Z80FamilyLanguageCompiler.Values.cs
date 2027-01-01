@@ -41,7 +41,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
 
         // Slots of a closed body are already bound. Plan its actual lanes
         // bottom up, leaving RAM allocation in caller-before-callee order.
-        var code = LowerValues(body.Expand(storageRecorder.Spell));
+        var code = LowerValues(body.Expand());
         var plan = PlanRegisters(code, new ValueCosts(code), out _, out _);
         int mask = 0;
         foreach (var op in code)

@@ -84,8 +84,9 @@ public sealed class SharedBody
         FunctionSyntax function,
         IReadOnlyDictionary<string, ExpressionSyntax> storage,
         IReadOnlyList<string> paths,
-        bool returnsValue)
+        bool returnsValue, Func<string, string> spell)
     {
+        this.spell = spell;
         Name = name;
         Function = function;
         resultParameter = InlineValueStatementLowerer.ResultParameter(function);
@@ -198,12 +199,12 @@ public sealed class SharedBody
     /// is the statement that stores the returned expression, substituted as a copy's is, in the <see cref="Result"/>,
     /// and that of a result form its statements, whose returns store the result parameter, which is that slot.
     /// </summary>
-    public BlockSyntax Expand(Func<string, string>? spell = null) =>
-        ParameterSubstitution.RequireStringsDecided(Result is { } result && resultParameter is null
+    public BlockSyntax Expand() =>
+        emitted ??= ParameterSubstitution.RequireStringsDecided(Result is { } result && resultParameter is null
             ? new BlockSyntax([new ExpressionStatementSyntax(new AssignmentSyntax(
                 new IdentifierLValue(result.Name),
                 CallExpansion.CopyValue(Function, AtSlots)))])
-            : Substitute(spell));
+            : Substitute());
 
     // The call a body's code is that of a copy at: each storage parameter given its storage, each other its slot.
     private FunctionCall AtSlots => new(Function.Name, Function.Parameters.Select(Argument).ToList());
@@ -214,7 +215,11 @@ public sealed class SharedBody
     // value parameter does, which is no variable of Main's. A function that returns a value is walked as its
     // statements too, the return among them: the estimate of a copy is the one the decision had before it chose for
     // such a function (#3819), so the choices for the functions that call it are the ones it made then.
-    internal BlockSyntax Substitute(Func<string, string>? spell = null) => CallExpansion.CopyStatement(Function, AtSlots, spell);
+    internal BlockSyntax Substitute() => atSlots ??= CallExpansion.CopyStatement(Function, AtSlots, spell);
+
+    private BlockSyntax? atSlots;
+    private BlockSyntax? emitted;
+    private readonly Func<string, string> spell;
 
     // The call a copy of the body is read at, for the decision to read a body that stays expanded as its copies are
     // written: each storage parameter as the call writes it, and each constant the call gives a value parameter (a
@@ -650,7 +655,7 @@ internal static class SharedBodies
         }
 
         private SharedBody Named(string name, FunctionSyntax function, IReadOnlyDictionary<string, ExpressionSyntax> storage, IReadOnlyList<string> paths) =>
-            bound.TryGetValue(name, out var known) ? known : bound[name] = new SharedBody(name, function, storage, paths, ReturnsValue(function));
+            bound.TryGetValue(name, out var known) ? known : bound[name] = new SharedBody(name, function, storage, paths, ReturnsValue(function), functions.Spell);
 
         // Whether a slot holds what the function returns: a scalar or an enum, as one returned expression.
         private bool ReturnsValue(FunctionSyntax function) =>

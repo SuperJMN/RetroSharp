@@ -547,7 +547,7 @@ public sealed class GenericSpecializationLowererTests
         supplied[1].Should().BeOfType<NamedArgumentSyntax>().Which.Should().Match<NamedArgumentSyntax>(
             named => named.Name == "target" && named.Expression is RefArgumentSyntax);
 
-        var substituted = LanguageFrontend.ExpandStatementHelper(apply, calls[0], LanguageFrontend.FunctionsByName(lowered));
+        var substituted = LanguageFrontend.FunctionsByName(lowered).StatementAt(calls[0]);
         var local = substituted.Statements.OfType<DeclarationSyntax>().Single();
         local.Name.Should().NotBe("supplied");
         local.Initialization.Value.Should().BeOfType<IdentifierSyntax>()

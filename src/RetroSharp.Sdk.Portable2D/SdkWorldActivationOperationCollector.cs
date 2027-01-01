@@ -344,7 +344,7 @@ internal static class SdkWorldActivationOperationCollector
             }
 
             InHelper(function, () => CollectFunctionBlock(
-                LanguageFrontend.ExpandStatementHelper(function, call, functions: functions),
+                functions.StatementAt(call),
                 PassedRuntimeIdentifiers(call)));
             return true;
         }
@@ -356,8 +356,10 @@ internal static class SdkWorldActivationOperationCollector
                 return false;
             }
 
+            if (!functions.ReachesTarget(call)) return true;
+
             InHelper(function, () => CollectFunctionExpression(
-                LanguageFrontend.ExpandValueHelper(function, call, functions),
+                functions.ValueAt(call),
                 PassedRuntimeIdentifiers(call)));
 
             return true;

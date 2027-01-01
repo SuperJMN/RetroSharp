@@ -557,7 +557,7 @@ public static partial class Portable2DAnalysis
             return false;
         }
 
-        var returned = LanguageFrontend.ExpandValueHelper(function, call, functions);
+        var returned = functions.ValueAt(call);
         return TryReadSpriteWidth(returned, functions, targetIntrinsics, resourceDeclarations, runtimeLocals, out spriteId);
     }
 

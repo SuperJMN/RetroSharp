@@ -177,7 +177,7 @@ internal sealed partial class NesRuntimeCompiler
             {
                 locals.EmitSharedBody(body, userFunctionCallStack, () =>
                 {
-                    CompileValues(body.Expand(storageRecorder.Spell));
+                    CompileValues(body.Expand());
                     builder.Return();
                 });
             }

@@ -97,7 +97,7 @@ internal static class SdkDirectCallTraversal
             try
             {
                 foreach (var item in EnumerateCore(
-                             LanguageFrontend.ExpandStatementHelper(function, call, functions: functions),
+                             functions.StatementAt(call),
                              functions,
                              resources,
                              callStack,

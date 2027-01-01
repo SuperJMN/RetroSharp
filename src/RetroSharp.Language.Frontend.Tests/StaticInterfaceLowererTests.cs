@@ -1035,9 +1035,8 @@ public class StaticInterfaceLowererTests
 
         var mainCall = CallsIn(lowered.Functions.Single(function => function.Name == "Main").Block)
             .First(call => call.Name.StartsWith("__rs_spec_", StringComparison.Ordinal));
-        var specialization = lowered.Functions.Single(function => function.Name == mainCall.Name);
 
-        var substituted = LanguageFrontend.ExpandStatementHelper(specialization, mainCall, LanguageFrontend.FunctionsByName(lowered));
+        var substituted = LanguageFrontend.FunctionsByName(lowered).StatementAt(mainCall);
 
         CallsIn(substituted).Count(call => call.Name == "NextIndex").Should().Be(1);
     }

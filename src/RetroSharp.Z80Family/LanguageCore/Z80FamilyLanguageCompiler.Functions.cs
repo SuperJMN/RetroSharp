@@ -26,7 +26,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
 
             locals.EmitSharedBody(body, userFunctionCallStack, () =>
             {
-                CompileValues(locals, bodies.TryGetValue(body, out var cached) ? cached.Code : LowerValues(body.Expand(storageRecorder.Spell)));
+                CompileValues(locals, bodies.TryGetValue(body, out var cached) ? cached.Code : LowerValues(body.Expand()));
                 builder.Emit(0xC9); // RET
             });
         }

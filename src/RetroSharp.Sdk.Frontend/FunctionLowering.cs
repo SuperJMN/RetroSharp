@@ -173,7 +173,7 @@ internal sealed partial class FunctionLowering(IFunctionProgram program, LocalSt
             code.Add(new Instruction.Enter(call, function, true));
             var enclosingExit = exit;
             exit = new BlockLabel("inline_return");
-            Block(LanguageFrontend.ExpandStatementHelper(function, call, functions, storage.Spell), nested: false);
+            Block(functions.StatementAt(call), nested: false);
             Place(exit);
             exit = enclosingExit;
             code.Add(new Instruction.Leave());
@@ -470,7 +470,7 @@ internal sealed partial class FunctionLowering(IFunctionProgram program, LocalSt
                     return Convert(Read(storage.ResolveStorage(result.Name)), type);
                 }
                 code.Add(new Instruction.Enter(call, function, false));
-                var expanded = Value(LanguageFrontend.ExpandValueHelper(function, call, functions, storage.Spell), function.Type);
+                var expanded = Value(functions.ValueAt(call), function.Type);
                 code.Add(new Instruction.Leave());
                 return Convert(expanded, type);
             case FunctionCall call:

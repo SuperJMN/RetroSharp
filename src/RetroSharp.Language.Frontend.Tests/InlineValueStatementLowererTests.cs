@@ -314,8 +314,8 @@ public sealed class InlineValueStatementLowererTests
         var call = DescendantExpressions(main.Block).OfType<FunctionCall>().Single(c => c.Name is "Pair" or "Pair$result");
         var callee = functions[call.Name];
         IEnumerable<DeclarationSyntax> declarations = callee.Type == "void"
-            ? LanguageFrontend.ExpandStatementHelper(callee, call, functions: functions).Statements.OfType<DeclarationSyntax>()
-            : ((BoundArgumentsExpressionSyntax)LanguageFrontend.ExpandValueHelper(callee, call, functions)).Bindings.OfType<DeclarationSyntax>();
+            ? functions.StatementAt(call).Statements.OfType<DeclarationSyntax>()
+            : ((BoundArgumentsExpressionSyntax)functions.ValueAt(call)).Bindings.OfType<DeclarationSyntax>();
 
         var origin = Assert.Single(
             declarations.Select(declaration => declaration.CompilerStorage).OfType<CompilerStorageOrigin>(),
@@ -501,8 +501,8 @@ public sealed class InlineValueStatementLowererTests
         var call = DescendantExpressions(functions["Main"].Block).OfType<FunctionCall>().Single(c => c.Name is "Get" or "Get$result");
         var callee = functions[call.Name];
         var decls = callee.Type == "void"
-            ? LanguageFrontend.ExpandStatementHelper(callee, call, functions: functions).Statements.OfType<DeclarationSyntax>()
-            : ((BoundArgumentsExpressionSyntax)LanguageFrontend.ExpandValueHelper(callee, call, functions)).Bindings.OfType<DeclarationSyntax>();
+            ? functions.StatementAt(call).Statements.OfType<DeclarationSyntax>()
+            : ((BoundArgumentsExpressionSyntax)functions.ValueAt(call)).Bindings.OfType<DeclarationSyntax>();
         var decl = Assert.Single(decls, d => d.CompilerStorage?.Reason == "argument for Get parameter v, held as the value at the call");
 
         Assert.Equal("V.n", decl.CompilerStorage!.Construct);

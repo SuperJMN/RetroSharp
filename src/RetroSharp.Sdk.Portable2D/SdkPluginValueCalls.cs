@@ -62,12 +62,12 @@ public static class SdkPluginValueCalls
 
         if (function.Block.Statements is [ReturnSyntax { Expression.HasValue: true }])
         {
-            return WorldHitTop(LanguageFrontend.ExpandValueHelper(function, call, functions), functions, catalog);
+            return WorldHitTop(functions.ValueAt(call), functions, catalog);
         }
 
         // Substitute arguments before pruning branches. A discarded return cannot narrow a hit top.
         var walk = new ReturnedValues();
-        walk.Visit(LanguageFrontend.ExpandStatementHelper(function, call, functions));
+        walk.Visit(functions.StatementAt(call));
         return walk.Values.Select(value => WorldHitTop(value, functions, catalog)).FirstOrDefault(hit => hit is not null);
     }
 
