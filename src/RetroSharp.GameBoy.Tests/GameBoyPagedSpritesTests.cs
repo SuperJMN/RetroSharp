@@ -11,7 +11,7 @@ using Xunit;
 
 /// <summary>
 /// Game Boy double-buffered VBlank paged sprite assets (#4586, roadmap #4565): automatic promotion of large
-/// single-owner actors (including under split-VRAM background headroom), double-buffered VBlank copy at the end of
+/// single-owner and bounded multi-instance actors (including under split-VRAM background headroom), double-buffered VBlank copy at the end of
 /// ADR 0017's order (MBC1 banked and ROM-only inline), &lt;= 2 displayed-frame latency stationary and during diagonal
 /// scrolling, ping-pong buffer reuse, frame-local sheets, multiple paged assets, out-of-range hiding, and
 /// multi-instance overflow diagnostics.
@@ -358,7 +358,66 @@ public sealed class GameBoyPagedSpritesTests
     }
 
     [Fact]
-    public void Multi_instance_loop_asset_overflowing_vram_reports_clear_paging_refusal_diagnostic()
+    public void One_sheet_in_a_counted_loop_keeps_independent_frames_and_leaves_resident_tiles_intact()
+    {
+        var directory = CreateTempDirectory();
+        try
+        {
+            WriteSignedHeroFrames(Path.Combine(directory, "swarm.aseprite"), 64);
+            WriteSignedHeroFrames(Path.Combine(directory, "badge.aseprite"), 1, assetTag: 1);
+            const string source = """
+                import RetroSharp.Portable2D;
+
+                SpriteAsset Swarm = Sprite.Asset("swarm.aseprite");
+                SpriteAsset Badge = Sprite.Asset("badge.aseprite");
+
+                void Main()
+                {
+                    Video.Init();
+                    u8 tick = 0;
+                    u8 pose = 5;
+                    while (true)
+                    {
+                        if (tick == 12) { pose = 20; }
+                        for (u8 i in 0..3)
+                        {
+                            if (tick < 12 || i != 1)
+                            {
+                                Sprite.Draw(Swarm, 16 + i * 32, 32, i + pose);
+                            }
+                        }
+                        Sprite.Draw(Badge, 112, 32, 0);
+                        tick += 1;
+                        Video.WaitVBlank();
+                    }
+                }
+                """;
+
+            var result = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(source, directory);
+            Assert.Equal(24, result.Report.ExtensionSections.Sprites().PagedBufferTiles);
+            var run = GameBoyUnderTest.Instance.Run(GameBoyUnderTest.Of(result));
+            var cpu = GameBoyUnderTest.Cpu(run);
+            int Frame(int x, int tag = 0) => DecodeSignedHeroFrame(run, run.ShownSprites.ToArray(), x, 32, tag);
+
+            for (var i = 0; i < 10; i++) cpu.RunPhysicalFrame();
+            Assert.Equal(5, Frame(16));
+            Assert.Equal(6, Frame(48));
+            Assert.Equal(7, Frame(80));
+            Assert.Equal(0, Frame(112, 1));
+            for (var i = 0; i < 14; i++) cpu.RunPhysicalFrame();
+            Assert.Equal(20, Frame(16));
+            Assert.Equal(22, Frame(80));
+            Assert.Equal(0, Frame(112, 1));
+            run.AssertVideoSafe();
+        }
+        finally
+        {
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Loop_exceeding_six_paged_slots_reports_the_instance_limit()
     {
         var directory = CreateTempDirectory();
         try
@@ -380,9 +439,9 @@ public sealed class GameBoyPagedSpritesTests
                     void Update() { f = (f + 1) & 63; }
                     void Draw()
                     {
-                        for (u8 i in 0..4)
+                        for (u8 i in 0..7)
                         {
-                            Sprite.Draw(Swarm, i * 24, 32, f);
+                            Sprite.Draw(Swarm, 32, i * 18, f);
                         }
                     }
                 }
@@ -396,8 +455,8 @@ public sealed class GameBoyPagedSpritesTests
 
             var ex = Assert.Throws<CompilerDiagnosticException>(() => GameBoyUnderTest.Instance.Build(source, directory));
             Assert.Contains("Cannot page 'Swarm'", ex.Message, StringComparison.Ordinal);
-            Assert.Contains("up to 4 times per frame", ex.Message, StringComparison.Ordinal);
-            Assert.Contains("single-owner", ex.Message, StringComparison.Ordinal);
+            Assert.Contains("up to 7 times per frame", ex.Message, StringComparison.Ordinal);
+            Assert.Contains("at most 6 concurrent instances", ex.Message, StringComparison.Ordinal);
         }
         finally
         {

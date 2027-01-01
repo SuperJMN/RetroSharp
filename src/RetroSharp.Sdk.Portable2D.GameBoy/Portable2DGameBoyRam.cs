@@ -186,7 +186,7 @@ internal sealed class Portable2DGameBoyRam
     /// sprites, the double buffers' state for its paged assets, and the recolored object palette's state for a program
     /// whose draws ask for Flash or Glow.
     /// </summary>
-    internal void ReserveSprites(IZ80FamilyRamAllocator ram, bool draws, int pagedAssets, bool recolorsPalette)
+    internal void ReserveSprites(IZ80FamilyRamAllocator ram, bool draws, int pagedSlots, bool recolorsPalette)
     {
         if (draws)
         {
@@ -195,9 +195,9 @@ internal sealed class Portable2DGameBoyRam
             SpritePasses = ram.Reserve(fields => new SpritePassesBlock(fields));
         }
 
-        if (pagedAssets > 0)
+        if (pagedSlots > 0)
         {
-            PagedSprites = ram.Reserve(fields => new PagedSpritesBlock(fields, pagedAssets));
+            PagedSprites = ram.Reserve(fields => new PagedSpritesBlock(fields, pagedSlots));
         }
 
         if (recolorsPalette)
@@ -739,20 +739,25 @@ internal sealed class Portable2DGameBoyRam
         internal RamField PassEntries { get; } = ram.Field(GameBoyLoweringMemory.Sprites.HardwareSpriteCount, "sprites");
     }
 
-    // The double buffers of the paged sprites (#4586): eight bytes per paged asset (the frames in its two buffers and its
+    // The double buffers of the paged sprites (#4586): eight bytes per paged instance (the frames in its two buffers and its
     // loading one, a word each whose high byte is 0 for none and one more than the frame's, the buffer it shows and one
-    // free), then the one copy cursor the vertical blank resumes.
-    internal sealed class PagedSpritesBlock(RamBlockFields ram, int assets) : RamBlock(ram), IRamBlock
+    // spare), then the one copy cursor the vertical blank resumes.
+    internal sealed class PagedSpritesBlock(RamBlockFields ram, int slots) : RamBlock(ram), IRamBlock
     {
         public static string Name => "paged_sprites";
 
-        internal const int BytesPerAsset = 8;
+        internal const int BytesPerSlot = 8;
+
+        // A shared paged sheet guarantees at least two slots. Their spare bytes hold the
+        // per-period claim bits and the current draw's tile offset, outside the upload cursor.
+        internal ushort Claims => SlotAddress(0, 7);
+        internal ushort DrawTileOffset => SlotAddress(1, 7);
 
         // The byte that is 0 while the asset loads no frame.
         internal const int LoadingFrameOffset = 5;
         internal const int ShownBufferBitOffset = 6;
 
-        internal RamField Slots { get; } = ram.Field(assets * BytesPerAsset, "paged sprites");
+        internal RamField Slots { get; } = ram.Field(slots * BytesPerSlot, "paged sprites");
         internal RamField CursorActive { get; } = ram.Field(1, "paged sprites");
         internal RamField CursorRemain { get; } = ram.Field(1, "paged sprites");
         internal RamField CursorBank { get; } = ram.Field(1, "paged sprites");
@@ -762,8 +767,8 @@ internal sealed class Portable2DGameBoyRam
         internal RamField CursorDestHigh { get; } = ram.Field(1, "paged sprites");
         internal RamField CursorArmMark { get; } = ram.Field(1, "paged sprites");
 
-        internal ushort SlotAddress(int assetIndex, int offset = 0) =>
-            checked((ushort)(Slots + (assetIndex * BytesPerAsset) + offset));
+        internal ushort SlotAddress(int slotIndex, int offset = 0) =>
+            checked((ushort)(Slots + (slotIndex * BytesPerSlot) + offset));
     }
 
     // Sprite Flash and Glow (#2403): what the object palette no draw uses asks of the next frame wait.

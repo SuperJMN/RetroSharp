@@ -710,8 +710,8 @@ public sealed class SetTileTests
                 while (true)
                 {
                     Video.WaitVBlank();
-                    Sprite.Draw(Hero, 8, 16, 0);
-                    Sprite.Draw(Hero, 24, 16, 0);
+                    // Seven instances keep the sheet resident for the VRAM limit check.
+                    for (u8 actor in 0..7) { Sprite.Draw(Hero, actor * 16, 16, 0); }
                 }
             }
             """;
@@ -739,8 +739,8 @@ public sealed class SetTileTests
             {
                 Video.Init();
                 Scene.Load("one.tmj");
-                Sprite.Draw(Hero, 8, 16, 0);
-                Sprite.Draw(Hero, 24, 16, 0);
+                // Seven instances keep the sheet resident for the VRAM limit check.
+                for (u8 actor in 0..7) { Sprite.Draw(Hero, actor * 16, 16, 0); }
                 for (u8 i = 0; i < 8; i += 1) { Tilemap.Set(i, 2, i); }
                 while (true)
                 {
@@ -773,8 +773,8 @@ public sealed class SetTileTests
             {
                 Video.Init();
                 Scene.Load("one.tmj");
-                Sprite.Draw(Hero, 8, 16, 0);
-                Sprite.Draw(Hero, 24, 16, 0);
+                // Seven instances keep the sheet resident for the VRAM limit check.
+                for (u8 actor in 0..7) { Sprite.Draw(Hero, actor * 16, 16, 0); }
                 Tilemap.Set(0, 2, 0);
                 Tilemap.Set(1, 2, 135);
                 Tilemap.Set(2, 2, 136);
@@ -819,8 +819,8 @@ public sealed class SetTileTests
                 while (true)
                 {
                     Video.WaitVBlank();
-                    Sprite.Draw(Hero, 8, 16, 0);
-                    Sprite.Draw(Hero, 24, 16, 0);
+                    // Seven instances keep the sheet resident for the VRAM limit check.
+                    for (u8 actor in 0..7) { Sprite.Draw(Hero, actor * 16, 16, 0); }
                 }
             }
             """;

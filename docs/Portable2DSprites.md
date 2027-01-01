@@ -473,8 +473,8 @@ Game Gear), `totalTiles`, per-asset
 (`scene`, `residentTiles`, `sceneTiles`, `pagedBufferTiles`, `roomLeft`,
 `paletteEntries`, `paletteCapacity`, and `sceneAssets`). When a large
 actor asset is automatically promoted to VBlank double-buffered paging
-(single-owner assets on Game Boy, or single-owner and bounded multi-instance
-assets on Master System and Game Gear), each instance is hidden on its very
+(single-owner and bounded multi-instance assets on Game Boy, Master System
+and Game Gear, with at most six paged instances in total on Game Boy), each instance is hidden on its very
 first draw until its initial frame finishes loading; after that it keeps
 showing its previous coherent frame while a new frame streams across VBlanks
 (with zero tearing) and swaps immediately with zero VRAM writes when

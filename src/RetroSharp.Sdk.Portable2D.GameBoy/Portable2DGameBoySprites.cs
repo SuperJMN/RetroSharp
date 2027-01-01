@@ -90,7 +90,7 @@ internal sealed class Portable2DGameBoySprites(
     /// <summary>The period's end and the draw routines and their frame tables stay in the fixed bank.</summary>
     internal void EmitRoutines()
     {
-        new Z80FamilySpriteTable(this).EmitPeriodEndRoutine();
+        new Z80FamilySpriteTable(this).EmitPeriodEndRoutine(Paged.ClearClaims);
         Pieces.EmitRoutinesAndData();
     }
 
@@ -196,6 +196,8 @@ internal sealed class Portable2DGameBoySprites(
         Func<Z80FamilySprite, SpriteTransform, string> frameTableLabel) =>
         Paged.TryEmitFrame(draw, sprite, emitFlipBranch, frameTableLabel, Pieces);
 
+    public void EmitAfterDraw(SpriteDraw draw) => Paged.EmitAfterDraw(draw);
+
     public void EmitStoreEntry()
     {
         var builder = context.Builder;
@@ -210,6 +212,7 @@ internal sealed class Portable2DGameBoySprites(
         builder.LoadA(Draw.DrawPieceX);
         builder.StoreAToHlIncrement(); // X
         builder.Emit(0x1A, 0x13); // LD A,(DE); INC DE: the tile
+        Paged.EmitTileOffset();
         builder.StoreAToHlIncrement();
         builder.Emit(0x1A, 0x13); // LD A,(DE); INC DE: the flip bits
         builder.StoreAToHl();

@@ -12,7 +12,7 @@ using Slot = RetroSharp.Sdk.Portable2D.GameBoy.Portable2DGameBoyRam.PagedSprites
 /// <summary>
 /// Portable2D's paged sprites on the Game Boy (#4586, #4906): a paged sprite keeps only two frames of tiles in VRAM, a
 /// double buffer whose off-screen half the last vertical-blank job fills from ROM while the shown half stays on screen.
-/// The draw selects the shown frame; the fixed-bank routines keep each asset's slot state, arm the copy cursor and run
+/// The draw selects the shown frame; the fixed-bank routines keep each instance's slot state, arm the copy cursor and run
 /// the job; the frames' tiles are read-only chunks of at most one 16 KiB bank.
 /// </summary>
 internal sealed class Portable2DGameBoyPagedSprites(GameBoyLoweringContext context, Portable2DGameBoyRam ram)
@@ -83,6 +83,35 @@ internal sealed class Portable2DGameBoyPagedSprites(GameBoyLoweringContext conte
     /// </summary>
     internal void EmitJobCall() => Builder.Call(JobLabel);
 
+    private readonly Dictionary<string, int> nextPreference = new(StringComparer.Ordinal);
+
+    private bool HasSharedSlots => Patterns.PagedSlotCount > Patterns.PagedAssets.Count;
+
+    internal Action? ClearClaims => HasSharedSlots ? () =>
+    {
+        Builder.XorA();
+        Builder.StoreA(State.Claims);
+    } : null;
+
+    // The piece lists describe instance zero. Only the tile number changes for another instance.
+    internal void EmitTileOffset()
+    {
+        if (!HasSharedSlots) return;
+        Builder.StoreAToHl();
+        Builder.LoadA(State.DrawTileOffset);
+        Builder.AddAFromHl();
+    }
+
+    internal void EmitAfterDraw(SpriteDraw draw)
+    {
+        var index = AssetIndex(draw.SpriteId);
+        if (index >= 0 && Patterns.PagedAssets[index].InstanceCount > 1)
+        {
+            Builder.XorA();
+            Builder.StoreA(State.DrawTileOffset);
+        }
+    }
+
     internal bool TryEmitFrame(
         SpriteDraw draw,
         Z80FamilySprite sprite,
@@ -104,8 +133,17 @@ internal sealed class Portable2DGameBoyPagedSprites(GameBoyLoweringContext conte
         Z80FamilySpritePieces.EmitFrameToHl(
             builder, context.Expressions.EmitWordExpressionToA, draw.Frame, draw.Frame.IsWord(context.Expressions.IsWordStorage), compiled.FrameCount, empty);
         builder.Emit(0x44, 0x4D); // LD B,H; LD C,L
-        builder.LoadAImmediate(checked((byte)assetIndex));
-        builder.LoadHl(State.SlotAddress(assetIndex));
+        var asset = Patterns.PagedAssets[assetIndex];
+        var firstSlot = Patterns.PagedAssets.Take(assetIndex).Sum(a => a.InstanceCount);
+        if (asset.InstanceCount == 1)
+        {
+            builder.LoadAImmediate(checked((byte)firstSlot));
+            builder.LoadHl(State.SlotAddress(firstSlot));
+        }
+        else
+        {
+            EmitClaim(draw, asset, firstSlot);
+        }
         builder.Call(SelectLabel);                              // CALL paged_sprite_select (preserves DE)
         builder.JumpAbsolute(0xDA, empty);                      // JP C, empty
 
@@ -115,16 +153,27 @@ internal sealed class Portable2DGameBoyPagedSprites(GameBoyLoweringContext conte
             builder.Emit(0x69); // LD L, C: ShownBufferBit (0 or 1)
             builder.LoadHImmediate(0);
         }
+        else if (asset.InstanceCount > 1)
+        {
+            // C is the selected buffer. Consume it before evaluating a dynamic flip.
+            var first = builder.CreateLabel("paged_sprite_first_buffer");
+            builder.LoadAFromC();
+            builder.OrAFromA();
+            builder.JumpRelative(0x28, first);
+            builder.LoadDe(checked((ushort)compiled.FrameCount));
+            builder.AddHlDe();
+            builder.Label(first);
+        }
 
         if (flips.Length != 0) builder.PushHl();
         emitFlipBranch(flips, draw.StaticTransform, flip => builder.LoadDe(frameTableLabel(sprite, flip)));
         if (flips.Length != 0) builder.PopHl();
         builder.Emit(0x29); // ADD HL, HL
         builder.AddHlDe();
-        if (!compiled.SharesPlaces)
+        if (!compiled.SharesPlaces && asset.InstanceCount == 1)
         {
             var buf0 = builder.CreateLabel("paged_sprite_fl_buf0");
-            builder.LoadA(State.SlotAddress(assetIndex, Slot.ShownBufferBitOffset));
+            builder.LoadA(State.SlotAddress(firstSlot, Slot.ShownBufferBitOffset));
             builder.OrAFromA();
             builder.JumpRelative(0x28, buf0); // JR Z, buf0
             builder.LoadDe(checked((ushort)(compiled.FrameCount * 2)));
@@ -156,8 +205,88 @@ internal sealed class Portable2DGameBoyPagedSprites(GameBoyLoweringContext conte
         EmitSelectRoutine();
         EmitCommitHlRoutine();
         EmitArmCursorRoutine();
-        EmitVBlankJob(pagedAssets.Count, usesBankedData, maxSlotTiles);
+        EmitClaimRoutines();
+        EmitVBlankJob(Patterns.PagedSlotCount, usesBankedData, maxSlotTiles);
         EmitTables(pagedAssets, framesByAsset);
+    }
+
+    private static string ClaimLabel(int slot) => $"paged_sprite_claim_{slot}";
+
+    // As on SMS, give each site a stable preference even when another draw is skipped.
+    // Repeated calls to one site fall back to another unclaimed slot in this asset's range.
+    private void EmitClaim(SpriteDraw draw, PlannedPagedSpriteAsset asset, int firstSlot)
+    {
+        var preferred = nextPreference.GetValueOrDefault(asset.Symbol);
+        nextPreference[asset.Symbol] = (preferred + (draw.Band?.Count ?? 1)) % asset.InstanceCount;
+        if (draw.Band is { } band)
+        {
+            Builder.PushBc();
+            context.Expressions.PushTemporaryDe();
+            context.Expressions.EmitByteExpressionToA(band.Owner ?? band.Index);
+            context.Expressions.PopTemporaryDe();
+            Builder.PopBc();
+            if (band.Start != 0) Builder.SubtractAImmediate(band.Start);
+            if (preferred != 0) Builder.AddAImmediate(preferred);
+        }
+        else
+        {
+            Builder.LoadAImmediate(preferred);
+        }
+        Builder.Call(ClaimLabel(firstSlot));
+    }
+
+    private void EmitClaimRoutines()
+    {
+        var first = 0;
+        foreach (var asset in Patterns.PagedAssets)
+        {
+            if (asset.InstanceCount > 1) EmitClaimRoutine(asset, first);
+            first += asset.InstanceCount;
+        }
+    }
+
+    // A = preferred instance. Return A = absolute slot, HL = slot address, preserving BC and DE.
+    private void EmitClaimRoutine(PlannedPagedSpriteAsset asset, int first)
+    {
+        var count = asset.InstanceCount;
+        var labels = Enumerable.Range(0, count).Select(i => ClaimLabel(first) + "_" + i).ToArray();
+        Builder.Label(ClaimLabel(first));
+        Builder.LoadHFromA();
+        Builder.LoadA(State.Claims);
+        Builder.LoadLFromA();
+        Builder.LoadAFromH();
+        for (var i = 0; i < count; i++)
+        {
+            Builder.CompareImmediate(i);
+            var next = Builder.CreateLabel("paged_sprite_next");
+            Builder.JumpRelative(0x20, next);
+            JumpIfFree(i);
+            Builder.Label(next);
+        }
+        // The plan bounds the number of draws, so at least one slot is free.
+        for (var i = 0; i < count - 1; i++)
+        {
+            JumpIfFree(i);
+        }
+        for (var i = count - 1; i >= 0; i--)
+        {
+            var slot = first + i;
+            Builder.Label(labels[i]);
+            Builder.Emit(0xCB, (byte)(0xC5 + 8 * slot)); // SET slot,L
+            Builder.Emit(0x7D); // LD A,L
+            Builder.StoreA(State.Claims);
+            Builder.LoadAImmediate(checked((byte)(i * 2 * asset.SlotTiles)));
+            Builder.StoreA(State.DrawTileOffset);
+            Builder.LoadAImmediate(slot);
+            Builder.LoadHl(State.SlotAddress(slot));
+            Builder.Return();
+        }
+
+        void JumpIfFree(int i)
+        {
+            Builder.Emit(0xCB, (byte)(0x45 + 8 * (first + i))); // BIT slot,L
+            Builder.JumpAbsolute(0xCA, labels[i]);
+        }
     }
 
     private int AssetIndex(string symbol)
@@ -506,7 +635,7 @@ internal sealed class Portable2DGameBoyPagedSprites(GameBoyLoweringContext conte
         builder.Emit(0xC0); // RET NZ (cursor armed for next VBlank)
 
         builder.Label(scanNext);
-        builder.LoadDe(Slot.BytesPerAsset);
+        builder.LoadDe(Slot.BytesPerSlot);
         builder.AddHlDe();
         builder.Emit(0x04); // INC B
         builder.LoadAFromB();
@@ -523,10 +652,13 @@ internal sealed class Portable2DGameBoyPagedSprites(GameBoyLoweringContext conte
         {
             var paged = pagedAssets[p];
             var frameTableLabel = FrameTableLabel(p);
-            builder.EmitLabelLowByte(frameTableLabel);
-            builder.EmitLabelHighByte(frameTableLabel);
-            builder.Emit(checked((byte)paged.BufferFirstTile));
-            builder.Emit(checked((byte)paged.SlotTiles));
+            for (var i = 0; i < paged.InstanceCount; i++)
+            {
+                builder.EmitLabelLowByte(frameTableLabel);
+                builder.EmitLabelHighByte(frameTableLabel);
+                builder.Emit(checked((byte)(paged.BufferFirstTile + i * 2 * paged.SlotTiles)));
+                builder.Emit(checked((byte)paged.SlotTiles));
+            }
         }
 
         for (var p = 0; p < pagedAssets.Count; p++)

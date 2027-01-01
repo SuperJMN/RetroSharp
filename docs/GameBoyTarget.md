@@ -163,7 +163,7 @@ other family's block, the `sprite_passes` WRAM block, at `$C340`: 296 bytes,
 of which the 216 between its marks and its entries hold nothing, so such a
 program's pool goes on from `$C468`, 128 bytes later than while the target
 held these tables (#4913 shrinks the block). One with paged sprite assets
-reserves the `paged_sprites` WRAM block (8 bytes per asset the tile plan
+reserves the `paged_sprites` WRAM block (8 bytes per instance the tile plan
 double-buffers, at most 6, plus the 8-byte VBlank upload cursor, #4586), and one whose `Flash` or `Glow` shows in
 the free palette the `sprite_effect` HRAM block. A load or store of A at an
 absolute address of `$FF00` or above is emitted as `LDH`, 12 cycles and 2 bytes
@@ -392,10 +392,11 @@ whole-program sum; per-scene `OBP0` and `OBP1` object palettes update alongside
 palettes in sync). When static resident and per-scene sprite tiles would still
 overflow the 256-tile hardware table or the split-VRAM peak ceiling beside the
 busiest scene's background tiles, `SpriteTilePlan` automatically promotes the
-largest single-owner multi-frame sprite assets (`MaxConcurrentInstances == 1`,
-up to 6 paged assets) to double-buffered VBlank paging
-(`SpritePagingMode.DoubleBufferedSlot`, #4586). Each paged asset reserves two
-even-aligned VRAM tile slots (`2 × maxFrameTiles` tiles) and stores its frame
+eligible multi-frame sprite assets to double-buffered VBlank paging
+(`SpritePagingMode.DoubleBufferedSlot`, #4586). It tries single-owner assets
+first, then assets with a bounded number of draws, up to 6 paged instances
+in total. Each instance reserves two even-aligned VRAM tile slots
+(`2 × maxFrameTiles` tiles). Instances of a sheet share its frame tables and
 pixels in whole-frame ROM chunks (`<= 16 KiB` each, placed in MBC1 banks or
 inline in ROM-only cartridges). A paged asset whose
 frames all hold their pixels in the same places emits only 2 OAM piece frames per
@@ -409,9 +410,10 @@ previous coherent frame while arming the back buffer to stream across VBlanks. P
 fixed-bank "paged sprite routines" group, the VBlank job (through the
 extension's trailing VBlank jobs) and the frame chunks (as extension ROM data,
 which asks the target to bank read-only data); the target keeps the slots'
-RAM. Large multi-instance assets drawn more than
-once per frame (for example inside a loop) cannot share one double-buffered
-slot and report a diagnostic explaining why.
+RAM. Each draw prefers a slot according to its site and, for counted loops,
+its index. A repeated draw can claim another free slot of the same sheet.
+Claims expire when the sprite table ends its period. Unbounded draws stay
+resident, so they must fit beside the other assets.
 
 `Palette.Set`, which writes a raw palette entry, and the hardware intrinsics are
 escape hatches. They are not evidence of portable SDK support.

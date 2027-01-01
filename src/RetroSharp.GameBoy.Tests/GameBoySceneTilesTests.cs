@@ -282,8 +282,8 @@ public sealed class GameBoySceneTilesTests
                 while (!Scene.AdvanceActivation()) { }
                 Scene.BeginActivate(Scene3);
                 while (!Scene.AdvanceActivation()) { }
-                Sprite.Draw(Hero, 8, 16, 0);
-                Sprite.Draw(Hero, 24, 16, 0);
+                // Seven instances keep the sheet resident for the VRAM limit check.
+                for (u8 actor in 0..7) { Sprite.Draw(Hero, actor * 16, 16, 0); }
             }
             """;
 
@@ -382,8 +382,8 @@ public sealed class GameBoySceneTilesTests
                 Scene.BeginActivate(Scene1);
                 while (!Scene.AdvanceActivation()) { }
                 {{string.Join("\n", fonts.Select((font, row) => $"Text.Print({font}, 0, {row * 4}, \"{characters}\");"))}}
-                Sprite.Draw(Hero, 8, 16, 0);
-                Sprite.Draw(Hero, 24, 16, 0);
+                // Seven instances keep the sheet resident for the VRAM limit check.
+                for (u8 actor in 0..7) { Sprite.Draw(Hero, actor * 16, 16, 0); }
             }
             """;
 

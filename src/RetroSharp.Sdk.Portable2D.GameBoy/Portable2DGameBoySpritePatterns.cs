@@ -15,7 +15,7 @@ using RetroSharp.Sdk.Portable2D;
 internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
 {
     // The paged sprite assets the tile plan double-buffers at once, whose copies share each vertical blank's one cursor.
-    private const int MaxPagedSpriteAssets = 6;
+    private const int MaxPagedSlots = 6;
 
     // The object palettes' opaque entries a build report counts: three in each of OBP0 and OBP1.
     private const int PaletteCapacity = 6;
@@ -98,6 +98,8 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
 
     /// <summary>The sprites paged through a double buffer of tiles (#4586), in the order of their slots.</summary>
     internal IReadOnlyList<PlannedPagedSpriteAsset> PagedAssets => tilePlan.PagedAssets;
+
+    internal int PagedSlotCount => PagedAssets.Sum(asset => asset.InstanceCount);
 
     /// <summary>The object palette no draw uses, in which Flash and Glow draws show (#2403), chosen from the program's draws.</summary>
     internal SdkSpriteEffectPalette EffectPalette { get; }
@@ -205,7 +207,7 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
     public int BootTileCount(string? shown) => tilePlan.HasSceneSets && shown is null
         ? tilePlan.ResidentTileCount
         : tilePlan.PeakTileCount - (tilePlan.HasPagedAssets
-            ? tilePlan.PagedAssets.Sum(asset => asset.SlotTiles * 2)
+            ? tilePlan.PagedAssets.Sum(asset => asset.SlotTiles * 2 * asset.InstanceCount)
             : 0);
 
     public IReadOnlyList<GameBoyPatternRun> BootPatterns(string? shown)
@@ -333,8 +335,10 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
         PreferredSplitEnd: GameBoyObjectPatternWindow.SplitEnd,
         WindowDescription: "the 256 tile VRAM index range",
         PagingMode: SpritePagingMode.DoubleBufferedSlot,
-        MaxPagedAssets: MaxPagedSpriteAssets,
-        MaxSplitPeakTiles: maxSplitPeakTiles);
+        MaxPagedAssets: MaxPagedSlots,
+        MaxSplitPeakTiles: maxSplitPeakTiles,
+        MaxInstancesPerPagedAsset: MaxPagedSlots,
+        MaxPagedSlots: MaxPagedSlots);
 
     private void ApplySpriteAsset(SdkPluginSpriteAssetResourceDeclaration declaration, SpriteSheet sheet)
     {

@@ -305,9 +305,12 @@ public sealed class GameBoyPerSceneSpritesTests : PerSceneSpritesTests
                     void Update() { if (Scene.IsActive(RoomA)) { Scene.Activate(RoomB); } }
                     void Draw()
                     {
-                        Sprite.Draw(HeroArt, 16, 16, f);
-                        Sprite.Draw(HeroArt, 40, 16, f);
-                        if (Scene.IsActive(RoomA)) { Sprite.Draw(FoeAArt, 48, 48, f); Sprite.Draw(FoeAArt, 72, 48, f); }
+                        // Keep both sheets above the paging limit so RoomA still overflows.
+                        for (u8 i in 0..7) { Sprite.Draw(HeroArt, 16, i * 16, f); }
+                        if (Scene.IsActive(RoomA))
+                        {
+                            for (u8 i in 0..7) { Sprite.Draw(FoeAArt, 48, i * 16, f); }
+                        }
                         if (Scene.IsActive(RoomB)) { Sprite.Draw(FoeBArt, 48, 48, f); }
                     }
                 }
