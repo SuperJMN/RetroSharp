@@ -546,7 +546,7 @@ loss (see [Sprites on a full line](Portable2DActors.md#sprites-on-a-full-line)),
 a pass draws through a method of an array element whose index is not the loop
 variable, as `things[k].Draw()`, what the band shows belongs to that element:
 the position follows the pass, and a target with multi-instance VBlank paged
-sprite slots (Master System and Game Gear, #4587) keeps each paged actor's
+sprite slots (Game Boy, Master System and Game Gear) keeps each paged actor's
 double buffer with the element, so it follows it as `ActorSlots.Draw` rotates
 bands. Each pass claims a paged slot at run time: the element's own when in
 range and unclaimed in that frame, or else the first unclaimed slot, so passes

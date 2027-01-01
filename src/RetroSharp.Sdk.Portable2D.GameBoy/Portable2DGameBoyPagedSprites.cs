@@ -410,7 +410,7 @@ internal sealed class Portable2DGameBoyPagedSprites(GameBoyLoweringContext conte
         Builder.AddHlDe();
     }
 
-    // Input: HL = &Slots[assetIndex]. The loading frame takes the hidden buffer, which the slot shows.
+    // Input: HL = &Slots[assetIndex]. Returns the same slot in DE after showing its hidden buffer.
     private void EmitCommitHlRoutine()
     {
         var builder = Builder;
@@ -615,12 +615,25 @@ internal sealed class Portable2DGameBoyPagedSprites(GameBoyLoweringContext conte
         builder.AddHlDe();
         builder.Call(CommitHlLabel);
 
-        // Hand off the active VBlank cursor to the next waiting paged asset, if any.
+        // Visit each other slot once, starting after the one just committed. Continuous
+        // requests in the first slots must leave upload turns for the later ones.
         var scan = "paged_sprite_upload_scan";
         var scanNext = "paged_sprite_upload_scan_next";
+        var inspect = "paged_sprite_upload_inspect";
+        EmitSlotFieldToHl(Slot.LoadingFrameOffset);
+        builder.LoadA(State.CursorActive);
+        builder.LoadBFromA();
+        builder.Emit(0x0E, (byte)(assetCount - 1)); // LD C, slots left
+        builder.Label(scan);
+        builder.LoadDe(Slot.BytesPerSlot);
+        builder.AddHlDe();
+        builder.Emit(0x04); // INC B
+        builder.LoadAFromB();
+        builder.CompareImmediate(assetCount);
+        builder.JumpRelative(0x38, inspect); // JR C, inspect
         builder.Emit(0x06, 0x00); // LD B, 0
         builder.LoadHl(State.SlotAddress(0, Slot.LoadingFrameOffset));
-        builder.Label(scan);
+        builder.Label(inspect);
         builder.LoadAFromHl();
         builder.OrAFromA();
         builder.JumpRelative(0x28, scanNext); // JR Z, scanNext
@@ -635,12 +648,8 @@ internal sealed class Portable2DGameBoyPagedSprites(GameBoyLoweringContext conte
         builder.Emit(0xC0); // RET NZ (cursor armed for next VBlank)
 
         builder.Label(scanNext);
-        builder.LoadDe(Slot.BytesPerSlot);
-        builder.AddHlDe();
-        builder.Emit(0x04); // INC B
-        builder.LoadAFromB();
-        builder.CompareImmediate(assetCount);
-        builder.JumpRelative(0x38, scan); // JR C, scan
+        builder.Emit(0x0D); // DEC C
+        builder.JumpRelative(0x20, scan); // JR NZ, scan
         builder.Return();
     }
 

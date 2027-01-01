@@ -417,6 +417,65 @@ public sealed class GameBoyPagedSpritesTests
     }
 
     [Fact]
+    public void Continuous_frame_requests_keep_every_paged_instance_animating()
+    {
+        var directory = CreateTempDirectory();
+        try
+        {
+            WriteSignedHeroFrames(Path.Combine(directory, "swarm.aseprite"), 64);
+            // The swarm fills all 256 tiles on its own. Leave room for a resident sprite.
+            WriteSignedHeroFrames(Path.Combine(directory, "badge.aseprite"), 1, assetTag: 1);
+            const string source = """
+                import RetroSharp.Portable2D;
+
+                SpriteAsset Swarm = Sprite.Asset("swarm.aseprite");
+                SpriteAsset Badge = Sprite.Asset("badge.aseprite");
+
+                void Main()
+                {
+                    Video.Init();
+                    u8 tick = 0;
+                    while (true)
+                    {
+                        for (u8 i in 0..4)
+                        {
+                            Sprite.Draw(Swarm, 32, 16 + i * 28, tick + i);
+                        }
+                        Sprite.Draw(Badge, 112, 32, 0);
+                        tick = (tick + 1) & 63;
+                        Video.WaitVBlank();
+                    }
+                }
+                """;
+
+            var result = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(source, directory);
+            Assert.Equal(32, result.Report.ExtensionSections.Sprites().PagedBufferTiles);
+            var run = GameBoyUnderTest.Instance.Run(GameBoyUnderTest.Of(result));
+            var cpu = GameBoyUnderTest.Cpu(run);
+            for (var i = 0; i < 16; i++) cpu.RunPhysicalFrame();
+            var frames = Enumerable.Range(0, 4).Select(_ => new HashSet<int>()).ToArray();
+            for (var i = 0; i < 24; i++)
+            {
+                cpu.RunPhysicalFrame();
+                var cells = run.ShownSprites.ToArray();
+                for (var slot = 0; slot < frames.Length; slot++)
+                {
+                    var frame = DecodeSignedHeroFrame(run, cells, 32, 16 + slot * 28);
+                    Assert.InRange(frame, 0, 63);
+                    frames[slot].Add(frame);
+                }
+            }
+
+            Assert.All(frames, seen => Assert.True(seen.Count > 1));
+            run.AssertVideoSafe();
+        }
+        finally
+        {
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Loop_exceeding_six_paged_slots_reports_the_instance_limit()
     {
         var directory = CreateTempDirectory();
