@@ -25,6 +25,9 @@ internal abstract class ConsoleScreen(int width, int height) : IDisposable
 
     internal abstract byte ByteAt(int address);
 
+    /// <summary>Whether a channel sounded as the last frame ended or, where the chip does not say, the frame wrote to it.</summary>
+    internal abstract bool Sounded { get; }
+
     public virtual void Dispose() { }
 
     internal static ConsoleScreen PowerOn(string target, byte[] rom) => target switch
@@ -47,15 +50,23 @@ internal abstract class ConsoleScreen(int width, int height) : IDisposable
 
         internal override byte ByteAt(int address) => machine.Read(address);
 
+        // NR52 holds a bit for each channel that is on.
+        internal override bool Sounded => (machine.Read(0xFF26) & 0x0F) != 0;
+
         public override void Dispose() => machine.Dispose();
     }
 
     private sealed class Nes(byte[] rom) : ConsoleScreen(256, 240)
     {
         private readonly AprNesMachine machine = new(rom);
+        private bool sounded;
+
+        internal override bool Sounded => sounded;
 
         internal override void RunFrame()
         {
+            sounded = false;
+            machine.OnWrite = (address, _) => sounded |= address is >= 0x4000 and <= 0x4013;
             while (machine.Scanline >= 240) { machine.Step(); }
             while (machine.Scanline < 240) { machine.Step(); }
         }
@@ -76,13 +87,23 @@ internal abstract class ConsoleScreen(int width, int height) : IDisposable
         internal override uint[] Picture() => machine.ScreenPixels();
 
         internal override byte ByteAt(int address) => machine.Peek((ushort)address);
+
+        internal override bool Sounded => machine.LastFramePsgWrites.Count > 0;
     }
 
     private sealed class MegaDrive(byte[] rom) : ConsoleScreen(256, 224)
     {
         private readonly MegaDriveMachine machine = new(rom, "ntsc");
+        private bool sounded;
 
-        internal override void RunFrame() => machine.RunWholeFrameFast();
+        internal override bool Sounded => sounded;
+
+        internal override void RunFrame()
+        {
+            sounded = false;
+            machine.Core.Bus.AudioObserver = _ => sounded = true;
+            machine.RunWholeFrameFast();
+        }
 
         // The 256-pixel picture lies centred in the emulator's 320-pixel raster.
         internal override uint[] Picture()

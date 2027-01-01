@@ -29,13 +29,17 @@ palette and the four shades of the Game Boy.
 | --- | --- | --- | --- |
 | `landscape` | 72x32 | `background` 0 (0-2), `ridge` 0.15 (3-5), `hills` 0.30 (6-8), `trees` 0.60 (9-11), `scene` 1 (12-15), `foreground` 1.40 (16-31). No two share a row. | X 48 to 148 and back, 1 pixel a frame, resting 30 frames at each end |
 | `overlap` | 72x32 | `background` 0.50, a 16x16 motif that repeats (3-8) and a town that never does (11-16, a post every 32 pixels); `scene` 1, a wall with openings over both | As `landscape` |
-| `diagonal` | 72x60 | `background` 0.50 across and 0.25 down, a chequered field; `scene` 1, platforms. Two digits name each mark: its row and its column. | (0, 0) to (288, 216) and back, 4 pixels a frame on both axes, then on X alone. It rests 8 frames and activates the scene again. |
+| `diagonal` | 72x60 | `background` 0.50 across and 0.25 down, a chequered field; `scene` 1, platforms. Two digits name each mark: its row and its column. Marks stand every 64 pixels across and 48 down on `background`, and every 144 across and 56 down on `scene`. | (0, 0) to (288, 216) and back, 4 pixels a frame on both axes, then on X alone. It rests 8 frames and activates the scene again. |
 | `stress` | 72x32 | `background` 0 (0-3), `hills` 0.50 (4-9), `scene` 1 (10-31) | X 0 to 200 and back, 2 pixels a frame, without a rest |
 
-The camera of `diagonal` streams on both axes past the tile map of every console. On X the picture wraps
-round that map on all five. On Y it does on all but the NES, whose four name tables hold the 60 rows.
-A 16x16 box at (72, 64) on the screen touches the platforms on 36 steps of each trip, and the hero shows
-there while it does.
+The screen shows 160x144 pixels on Game Boy and Game Gear, 256x192 on Master System (whose first 8
+columns stay blank), 256x240 on NES and 256x224 on Mega Drive. The pans of `landscape`, `overlap` and
+`stress` go past the 256-pixel tile map of Game Boy, Master System and Game Gear. They fit in the 512
+pixels of NES and Mega Drive.
+
+On X the camera of `diagonal` goes past the tile map of all five consoles, so the picture wraps round it.
+On Y it does on all but the NES, whose four name tables hold the 60 rows. A 16x16 box at (72, 64) on the
+screen touches the platforms on 36 steps of each trip, and the hero shows there while it does.
 
 `stress` adds what a game does in a frame: a HUD that counts, four sprites that walk the scene, music and
 an effect, animated water, and a lamp that `Scene.SetTile` changes every 16 steps.

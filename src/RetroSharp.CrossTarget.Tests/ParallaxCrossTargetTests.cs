@@ -35,10 +35,12 @@ internal static class ParallaxSamples
         (int, int)[] route = [.. right, .. left, .. right, .. left, (start, 0)];
         using var screen = ConsoleScreen.PowerOn(target, Build(name, target).Rom);
 
-        var (frames, positions) = new ParallaxPicture(Map(name)).Follow(screen, route, (_, _) => true);
+        // The frames the route takes, and a twentieth more.
+        var maximumFrames = (route.Length + (4 * rest)) * 21 / 20;
+        var (frames, positions) = new ParallaxPicture(Map(name)).Follow(screen, route, maximumFrames, (_, _) => true);
 
-        Assert.Equal(401, positions);
-        Assert.InRange(frames, positions + (3 * rest), (positions + (4 * rest)) * 21 / 20);
+        Assert.True(positions == route.Length, $"After {frames} frames the screen had shown {positions} of the route's {route.Length} positions.");
+        Assert.True(frames >= route.Length + (3 * rest), $"The route took {frames} frames: the camera did not rest at its ends.");
     }
 }
 
@@ -97,13 +99,18 @@ public sealed class ParallaxDiagonalCrossTargetTests
 
         for (var trips = 1; trips <= 2; trips++)
         {
-            var (frames, _) = picture.Follow(screen, trip, BesideTheHero);
+            var (frames, positions) = picture.Follow(screen, trip, trip.Length * 21 / 20, BesideTheHero);
 
-            Assert.InRange(frames, trip.Length, trip.Length * 21 / 20);
+            Assert.True(positions == trip.Length, $"After {frames} frames the screen had shown {positions} of the trip's {trip.Length} positions.");
             Assert.Equal(trips, screen.ByteAt(build.Field("trips")));
             Assert.Equal(contacts, screen.ByteAt(build.Field("lastContacts")));
-            // The program activates the scene again at the start of the route.
-            picture.RunUntilGone(screen, trip[0], BesideTheHero);
+            for (var frame = 0; picture.Shows(screen, trip[0], BesideTheHero); frame++)
+            {
+                Assert.True(frame < 60, "The program stayed at the start of the route.");
+                screen.RunFrame();
+            }
+
+            Assert.False(picture.Shows(screen, trip[1], BesideTheHero), "The program left again without activating the scene.");
         }
     }
 
@@ -114,29 +121,68 @@ public sealed class ParallaxStressCrossTargetTests
 {
     private const int Frames = 660;
 
-    // The water, the lamps and the sprites lie below this line.
+    // The lamps, the sprites and the water lie below this line of the map, in this order.
     private const int StillRows = 96;
+    private const int WalkersY = 104;
+    private const int WaterY = 112;
 
-    // On the Game Boy the camera's edge over an animated scene takes two frames now and then.
+    // On the Game Boy the camera's edge over an animated scene takes two frames now and then. The HUD takes the last
+    // row of the screen, and on the NES the last a television shows.
     [Theory]
-    [InlineData("gb", 620)]
-    [InlineData("nes", 654)]
-    [InlineData("sms", 654)]
-    [InlineData("gg", 654)]
-    [InlineData("md", 654)]
-    public void The_scene_keeps_its_pace_under_everything_a_game_does(string target, int usefulFrames)
+    [InlineData("gb", 620, 136)]
+    [InlineData("nes", 654, 224)]
+    [InlineData("sms", 654, 184)]
+    [InlineData("gg", 654, 136)]
+    [InlineData("md", 654, 216)]
+    public void The_scene_keeps_its_pace_under_everything_a_game_does(string target, int usefulFrames, int hudY)
     {
-        (int, int)[] right = [.. Enumerable.Range(0, 100).Select(x => (x * 2, 0))];
-        (int, int)[] left = [.. Enumerable.Range(1, 100).Reverse().Select(x => (x * 2, 0))];
-        (int, int)[] route = [.. Enumerable.Repeat(right.Concat(left), 4).SelectMany(trip => trip)];
+        (int X, int Y)[] right = [.. Enumerable.Range(0, 100).Select(x => (x * 2, 0))];
+        (int X, int Y)[] left = [.. Enumerable.Range(1, 100).Reverse().Select(x => (x * 2, 0))];
+        (int X, int Y)[] route = [.. Enumerable.Repeat(right.Concat(left), 4).SelectMany(trip => trip)];
         var build = ParallaxSamples.Build("stress", target);
         using var screen = ConsoleScreen.PowerOn(target, build.Rom);
+        string Box(uint[] picture, int x, int y, int width) =>
+            string.Join(' ', from row in Enumerable.Range(y, 8) from column in Enumerable.Range(x, width) select picture[(row * screen.Width) + column]);
+        bool OnScreen(int x, int width) => x >= screen.Left && x + width <= screen.Width;
+        var (walkersDue, walkersShown, hudChanges, soundingFrames) = (0, 0, 0, 0);
+        var hud = "";
+        var water = new HashSet<string>();
 
-        var (_, positions) = new ParallaxPicture(ParallaxSamples.Map("stress")).Follow(screen, route, (_, y) => y < StillRows, Frames);
+        var (_, positions) = new ParallaxPicture(ParallaxSamples.Map("stress")).Follow(
+            screen, route, Frames, (_, y) => y < StillRows, (picture, step) =>
+            {
+                // Nothing but the walkers shows over the sky here. The game draws them from its first step on.
+                foreach (var x in Enumerable.Range(0, step == 0 ? 0 : 4).Select(walker => WalkerX(walker, step) - route[step].X + 4).Where(x => OnScreen(x, 8)))
+                {
+                    walkersDue++;
+                    walkersShown += Box(picture, x, WalkersY, 8).Split(' ').Distinct().Count() > 1 ? 1 : 0;
+                }
+
+                foreach (var x in new[] { 96, 224, 352 }.Select(x => x - route[step].X).Where(x => OnScreen(x, 8)))
+                {
+                    water.Add(Box(picture, x, WaterY, 8));
+                }
+
+                var shownHud = Box(picture, 8, hudY, 24);
+                hudChanges += shownHud == hud ? 0 : 1;
+                hud = shownHud;
+                soundingFrames += screen.Sounded ? 1 : 0;
+            });
 
         Assert.InRange(positions, usefulFrames, Frames);
-        Assert.InRange(screen.ByteAt(build.Field("count")), positions / 16, (positions / 16) + 2);
         Assert.InRange(screen.ByteAt(build.Field("edits")), (positions / 16) - 2, (positions / 16) + 2);
+        Assert.True(walkersDue > Frames, $"Only {walkersDue} walkers came on screen: the route no longer shows them.");
+        Assert.Equal(walkersDue, walkersShown);
+        Assert.InRange(hudChanges, positions / 16, positions / 8);
+        Assert.InRange(water.Count, 2, 4);
+        Assert.True(soundingFrames > Frames * 3 / 4, $"The music sounded on {soundingFrames} of {Frames} frames.");
+    }
+
+    // A walker goes a pixel a step between 64 and 448, to the right first.
+    private static int WalkerX(int walker, int step)
+    {
+        var x = 96 + (walker * 40) + step;
+        return x <= 448 ? x : x <= 832 ? 896 - x : x - 768;
     }
 
     [Theory]

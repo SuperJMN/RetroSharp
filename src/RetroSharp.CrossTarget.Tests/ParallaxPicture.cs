@@ -63,10 +63,15 @@ internal sealed class ParallaxPicture
     /// <summary>
     /// Plays until the screen has shown every camera position of <paramref name="route"/>, or for
     /// <paramref name="maximumFrames"/> once it shows the first. Each displayed frame must show the position of the frame
-    /// before it or the route's next one. Returns the frames played and the positions shown, both from the first.
+    /// before it or the route's next one, and <paramref name="shownAt"/> sees it with that position's place in the route.
+    /// Returns the frames played and the positions shown, both from the first.
     /// </summary>
     internal (int Frames, int Positions) Follow(
-        ConsoleScreen screen, IReadOnlyList<(int X, int Y)> route, Func<int, int, bool> compares, int maximumFrames = int.MaxValue)
+        ConsoleScreen screen,
+        IReadOnlyList<(int X, int Y)> route,
+        int maximumFrames,
+        Func<int, int, bool> compares,
+        Action<uint[], int>? shownAt = null)
     {
         const int framesToStart = 300;
         uint[] picture;
@@ -79,6 +84,7 @@ internal sealed class ParallaxPicture
         }
         while (Mismatch(screen, picture, route[0], compares) is not null);
 
+        shownAt?.Invoke(picture, 0);
         var (frames, position) = (1, 0);
         while (position < route.Count - 1 && frames < maximumFrames)
         {
@@ -93,21 +99,16 @@ internal sealed class ParallaxPicture
             {
                 Assert.Fail($"Frame {frames} shows neither camera {route[position]} ({missedSame}) nor the next one, {route[position + 1]} ({missedNext}).");
             }
+
+            shownAt?.Invoke(picture, position);
         }
 
         return (frames, position + 1);
     }
 
-    /// <summary>Plays until the screen stops showing a camera position, as when the program loads a scene there.</summary>
-    internal void RunUntilGone(ConsoleScreen screen, (int X, int Y) camera, Func<int, int, bool> compares)
-    {
-        const int framesToGo = 60;
-        for (var frame = 0; Mismatch(screen, screen.Picture(), camera, compares) is null; frame++)
-        {
-            Assert.True(frame < framesToGo, $"The screen kept showing {camera}: the program loads no scene there.");
-            screen.RunFrame();
-        }
-    }
+    /// <summary>Whether the last frame shows the map at a camera position.</summary>
+    internal bool Shows(ConsoleScreen screen, (int X, int Y) camera, Func<int, int, bool> compares) =>
+        Mismatch(screen, screen.Picture(), camera, compares) is null;
 
     // The first pixel that does not show the map at a camera position, or null when they all do.
     private string? Mismatch(ConsoleScreen screen, uint[] picture, (int X, int Y) camera, Func<int, int, bool> compares)

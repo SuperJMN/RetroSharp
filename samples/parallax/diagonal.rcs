@@ -2,8 +2,8 @@ import RetroSharp.Portable2D;
 
 // A scene larger than every console's tile map, over a layer that moves at half its speed across and a
 // quarter down. The camera goes 4 pixels a frame on both axes, then along one, and comes back the same way.
-// Each round trip ends with a short rest and the scene activated again. A box that travels with the camera touches the scene's
-// solid tiles at the same places on every trip, and the hero shows there while it does.
+// Each round trip ends with a short rest and the scene activated again. A box that travels with the camera
+// touches the scene's solid tiles at the same places on every trip, and the hero shows there while it does.
 
 SceneAsset Platforms = Scene.Load("assets/maps/diagonal.tmj");
 SpriteAsset Hero = Sprite.Asset("../shared/managed-world/hero.png");
