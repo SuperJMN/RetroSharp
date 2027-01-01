@@ -1,0 +1,78 @@
+{
+ "type": "tileset",
+ "version": "1.10",
+ "tiledversion": "1.12.2",
+ "name": "parallax",
+ "tilewidth": 8,
+ "tileheight": 8,
+ "tilecount": 48,
+ "columns": 8,
+ "image": "parallax.png",
+ "imagewidth": 64,
+ "imageheight": 48,
+ "tiles": [
+  {
+   "id": 27,
+   "properties": [
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ]
+  },
+  {
+   "id": 28,
+   "properties": [
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ]
+  },
+  {
+   "id": 39,
+   "animation": [
+    {
+     "tileid": 39,
+     "duration": 200
+    },
+    {
+     "tileid": 40,
+     "duration": 200
+    }
+   ]
+  },
+  {
+   "id": 41,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "lamp-off"
+    }
+   ]
+  },
+  {
+   "id": 42,
+   "animation": [
+    {
+     "tileid": 42,
+     "duration": 200
+    },
+    {
+     "tileid": 43,
+     "duration": 200
+    }
+   ],
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "lamp-on"
+    }
+   ]
+  }
+ ]
+}

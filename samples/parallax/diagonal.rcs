@@ -1,0 +1,78 @@
+import RetroSharp.Portable2D;
+
+// A scene larger than every console's tile map, over a layer that moves at half its speed across and a
+// quarter down. The camera goes 4 pixels a frame on both axes, then along one, and comes back the same way.
+// Each round trip ends with a short rest and the scene activated again. A box that travels with the camera touches the scene's
+// solid tiles at the same places on every trip, and the hero shows there while it does.
+
+SceneAsset Platforms = Scene.Load("assets/maps/diagonal.tmj");
+SpriteAsset Hero = Sprite.Asset("../shared/managed-world/hero.png");
+
+static class Route
+{
+    const i16 Step = 4;
+    const i16 Right = 288;
+    const i16 Bottom = 216;
+    const u8 Rest = 8;
+}
+
+static class Probe
+{
+    const i16 X = 72;
+    const i16 Y = 64;
+    const u8 Size = 16;
+}
+
+struct RoundTrip : IGame
+{
+    u8 step;
+    bool returning;
+    bool touching;
+    // The steps of this trip on which the box touched the scene, and the last whole trip's.
+    u8 contacts;
+    u8 lastContacts;
+    u8 trips;
+    u8 rest;
+
+    pure i16 X() => step * Route.Step;
+    pure i16 Y() => X() < Route.Bottom ? X() : Route.Bottom;
+
+    void Start() { }
+
+    void Update()
+    {
+        if (rest > 0)
+        {
+            rest--;
+            if (rest == 0) { Scene.Activate(Platforms); }
+            return;
+        }
+
+        touching = Scene.AabbTiles(X() + Probe.X, Y() + Probe.Y, Probe.Size, Probe.Size, CollisionFlag.Solid);
+        if (touching) { contacts++; }
+
+        if (returning) { step--; } else { step++; }
+        Camera.SetPosition(X(), Y());
+
+        if (X() == Route.Right) { returning = true; }
+        if (step == 0)
+        {
+            returning = false;
+            lastContacts = contacts;
+            contacts = 0;
+            trips++;
+            rest = Route.Rest;
+        }
+    }
+
+    void Draw()
+    {
+        if (touching) { Sprite.Draw(Hero, Probe.X, Probe.Y, 0); }
+    }
+}
+
+void Main()
+{
+    RoundTrip game;
+    Game.Run(ref game);
+}

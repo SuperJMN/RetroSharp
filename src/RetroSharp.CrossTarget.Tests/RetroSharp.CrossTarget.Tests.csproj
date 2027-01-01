@@ -13,6 +13,7 @@
   <ItemGroup>
     <Compile Include="..\RetroSharp.TestSupport\PsgVgm.cs" Link="PsgVgm.cs" />
     <PackageReference Include="Zafiro.MegaDrive.Debug.Emulator" />
+    <PackageReference Include="Zafiro.Nes.Debug.Emulator" />
     <ProjectReference Include="..\RetroSharp.MasterSystem.Testing\RetroSharp.MasterSystem.Testing.csproj" />
     <ProjectReference Include="..\RetroSharp.Sdk.Portable2D.MasterSystem\RetroSharp.Sdk.Portable2D.MasterSystem.csproj" />
     <ProjectReference Include="..\RetroSharp.Sdk.Portable2D.MegaDrive\RetroSharp.Sdk.Portable2D.MegaDrive.csproj" />
@@ -29,7 +30,9 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\RetroSharp.Cli\RetroSharp.Cli.csproj" />
     <ProjectReference Include="..\RetroSharp.Core\RetroSharp.Core.csproj" />
+    <ProjectReference Include="..\RetroSharp.FrameBudget\RetroSharp.FrameBudget.csproj" />
     <ProjectReference Include="..\RetroSharp.GameBoy\RetroSharp.GameBoy.csproj" Aliases="global,targetGameBoy" />
     <ProjectReference Include="..\RetroSharp.NES\RetroSharp.NES.csproj" Aliases="global,targetNes" />
     <ProjectReference Include="..\RetroSharp.Sdk.CompilerModel\RetroSharp.Sdk.CompilerModel.csproj" />
@@ -46,6 +49,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\RetroSharp.Cli.Tests\ManifestBuilds.cs" Link="ManifestBuilds.cs" />
+    <Compile Include="..\RetroSharp.Cli.Tests\SdkPluginPackageFixture.cs" Link="SdkPluginPackageFixture.cs" />
+    <Compile Include="..\RetroSharp.FrameBudget.Tests\FrameBudgetBuilds.cs" Link="FrameBudgetBuilds.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\AprNesMachine.cs" Link="AprNesMachine.cs" />
     <Compile Include="..\RetroSharp.TestSupport\Portable2DTestLibrary.cs" Link="Portable2DTestLibrary.cs" />
     <Compile Include="..\RetroSharp.TestSupport\SharedBuilds.cs" Link="SharedBuilds.cs" />
     <Compile Include="..\RetroSharp.TestSupport\SharedFrontend.cs" Link="SharedFrontend.cs" />
