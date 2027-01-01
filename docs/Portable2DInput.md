@@ -46,7 +46,8 @@ losses as RS2007. An xid6 loop repeats after its intro. Without a loop the
 music repeats from the beginning. No SPC player or separate sample files
 ship in the ROM. On Mega Drive, sampled percussion shares the YM2612 DAC,
 leaving five FM channels for the arrangement. Tracks without sampled drums
-can use all six. See [Mega Drive audio](MegaDriveTarget.md) for playback details.
+can use all six. The Z80 plays the samples at 16 kHz when the game updates
+audio 60 times per second.
 
 VGM/VGZ remains available for music and effects on every target. A file a
 target cannot play stops the build with a message saying why.
