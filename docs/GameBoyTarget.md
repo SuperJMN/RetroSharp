@@ -222,6 +222,17 @@ row. A program that places sprite tiles as background (ADR 0012) keeps every
 frame cut from its first row and every cell, empty ones included, which it numbers
 in the sheet's order.
 
+When code uses switchable banks, draw routines and frame tables stay in bank 0.
+All sprite piece lists share one switchable bank. The report groups them as
+`sprite piece lists` in `codeOwners`.
+Each draw maps it once after reserving OAM entries and restores
+the program bank after reading the pieces. If the lists exceed 16 KiB, reduce
+the number of frames, orientations or pieces.
+
+Games that fit the code and lists in bank 0 keep them there,
+even when trailing map or tile data spills into a switchable bank. ROM-only
+games also keep the lists inline.
+
 `Sprite.Draw` and `Sprite.DrawTransformed` place and clip their pieces through
 the Z80 family's routine (`Z80FamilySpritePieces`, ADR 0016 D3.2), as the
 Master System and the Game Gear do. Portable2D's Game Boy lowering

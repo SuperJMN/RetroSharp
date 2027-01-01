@@ -3,6 +3,7 @@ namespace RetroSharp.GameBoy.Tests;
 using RetroSharp.Sdk.Portable2D.GameBoy;
 using System.Text.Json;
 using RetroSharp.Core;
+using RetroSharp.Sdk.CompilerModel;
 using RetroSharp.GameBoy;
 using RetroSharp.Sdk.Portable2D;
 using RetroSharp.TestSupport;
@@ -20,6 +21,105 @@ public sealed class GameBoyPagedSpritesTests
     private static readonly (byte R, byte G, byte B) ShadeLight = (255, 255, 255);
     private static readonly (byte R, byte G, byte B) ShadeMid = (170, 170, 170);
     private static readonly (byte R, byte G, byte B) ShadeDark = (0, 0, 0);
+
+    [Fact]
+    public void When_only_inline_map_data_spills_the_draw_stays_in_bank_zero_with_its_lists()
+    {
+        var directory = TestRepository.Directory("samples/audio-mixed-load");
+        var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(
+            File.ReadAllText(Path.Combine(directory, "src/main.rcs")), directory, sdkLibraryImports: [Portable2DTestLibrary.Import]);
+
+        GameBoyBankCrossing.AssertProgramBanks(build, switchableBanks: 1);
+        Assert.Contains(build.Report.Segments, segment => segment.Bank == 1 && segment.Owner == "read-only:tilemap");
+        Assert.DoesNotContain(build.Report.Segments, segment => segment.Bank > 0 && segment.Owner == "program");
+    }
+
+    private static (string Source, string Directory) BankedDraws()
+    {
+        var directory = TestTemp.NewDirectory("banked-draws").FullName;
+        WriteSignedHeroFrames(Path.Combine(directory, "hero.aseprite"), 64);
+        TestSprite.Write(Path.Combine(directory, "badge.aseprite"), 16, 16, 1,
+            (x, _) => x < 8 ? ShadeDark : ShadeLight, box: (8, 8, 8, 8));
+        return ("""
+            import RetroSharp.Portable2D;
+
+            SpriteAsset Hero = Sprite.Asset("hero.aseprite");
+            SpriteAsset Badge = Sprite.Asset("badge.aseprite");
+
+            void Main()
+            {
+                Video.Init();
+                u8 frame = 0;
+                while (true)
+                {
+                    Sprite.Draw(Badge, 24, 24, 0);
+                    Sprite.Draw(Hero, 48, 48, frame, flipX: frame != 0, paletteSlot: 0);
+                    Sprite.Draw(Badge, 100, 96, 0, flipX: true, paletteSlot: 0);
+                    Video.WaitVBlank();
+                    frame = 37;
+                }
+            }
+            """, directory);
+    }
+
+    [Fact]
+    public void Banked_tiles_alone_do_not_move_the_sprite_lists_out_of_bank_zero()
+    {
+        var (source, directory) = BankedDraws();
+        var build = GameBoyBankCrossing.Compile(source, GameBoyBankCrossing.Mbc1, directory);
+        GameBoyBankCrossing.AssertDataBankedApartFromProgram(build, "read-only:paged_sprite_0_chunk_0");
+        Assert.Equal(0, build.Report.ProgramPlacement!.SwitchableProgramBanks);
+    }
+
+    [Fact]
+    public void Draws_from_different_banks_show_flipped_paged_and_signed_pieces_without_room_in_bank_zero()
+    {
+        var (source, directory) = BankedDraws();
+        var capacity = GameBoyBankCrossing.MainInBank1 with { SwitchableBankProgramBytes = 112 };
+        var first = GameBoyBankCrossing.Compile(source, capacity, directory);
+        var resident = first.Report.ProgramPlacement!.FixedResidentBytes!.Value;
+        var build = GameBoyBankCrossing.Compile(source, capacity with { MainStartsInSwitchableBank = false, FixedBankProgramBytes = resident + 6 }, directory);
+        var lists = Assert.Single(build.Report.CodeOwners, owner => owner.Owner == "sprite piece lists");
+        Assert.True(lists.Bank > 0 && lists.Length > 6, "The lists must exceed the space left in bank 0.");
+        var draws = build.Report.CodeOwners.Where(owner => owner.Owner is "sprite_draw" or "sprite_draw_signed").ToArray();
+        Assert.All(draws, owner => Assert.Null(owner.Bank));
+        Assert.Equal("paged", build.Report.ExtensionSections.Sprites().Assets.Single(a => a.Name == "Hero").Residency);
+
+        var run = GameBoyUnderTest.Instance.Run(GameBoyUnderTest.Of(build));
+        var cpu = GameBoyUnderTest.Cpu(run);
+        cpu.EnforceProgramBankCoherence = true;
+        var callers = new HashSet<byte>();
+        cpu.OnStep = step =>
+        {
+            if (draws.Any(draw => draw.Address == step.ProgramCounter)) callers.Add(step.RomBank);
+        };
+        run.RunFrames(20);
+        Assert.True(callers.Count >= 2, "The draws no longer run from different banks.");
+
+        var cells = run.ShownSprites.ToArray();
+        Assert.Equal(37, DecodeSignedHeroFrame(run, cells, 48, 48));
+        Assert.Equal(new[]
+        {
+            (16, 16, false), (16, 24, false), (24, 16, false), (24, 24, false),
+            (48, 48, true), (48, 56, true), (56, 48, true), (56, 56, true),
+            (100, 88, true), (100, 96, true), (108, 88, true), (108, 96, true),
+        },
+            cells.Select(c => (c.X, c.Y, c.FlipX)).Order().ToArray());
+        Assert.Equal(0, run.Resets);
+        run.AssertVideoSafe();
+    }
+
+    [Fact]
+    public void Sprite_lists_larger_than_one_bank_report_their_size_and_remedy()
+    {
+        var (source, directory) = BankedDraws();
+        var capacity = GameBoyBankCrossing.MainInBank1 with { SwitchableBankProgramBytes = 64 };
+        var error = Assert.Throws<CapacityExceededException>(
+            () => GameBoyBankCrossing.Compile(source, capacity, directory));
+        Assert.Equal("sprite piece lists", error.Resource);
+        Assert.True(error.Requested > error.Capacity);
+        Assert.Contains("frames", error.Message);
+    }
 
     [Fact]
     public void Multi_scene_64_frame_paged_hero_pages_cleanly_within_2_frames_reuses_ping_pong_buffer_and_keeps_resident_and_scene_sprites_intact()

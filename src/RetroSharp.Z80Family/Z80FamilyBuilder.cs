@@ -13,7 +13,8 @@ internal readonly record struct Z80FamilyAbsoluteFixup(
     string Label,
     bool ChecksTargetBank,
     int EmitIndex = -1,
-    string Unit = "the program");
+    string Unit = "the program",
+    Z80FamilyBankedData? Data = null);
 
 /// <summary>A pending relative branch displacement, written when the program is built.</summary>
 internal readonly record struct Z80FamilyRelativeFixup(int Offset, string Label, int EmitIndex, string Unit);
@@ -960,10 +961,10 @@ internal abstract class Z80FamilyBuilder : IFunctionCopies
         EmitKeepingA(0x56);
     }
 
-    public void LoadDe(string label)
+    public void LoadDe(string label, Z80FamilyBankedData? data = null)
     {
         EmitKeepingA(0x11, 0x00, 0x00);
-        AbsoluteFixups.Add(new Z80FamilyAbsoluteFixup(Bytes.Count - 2, label, ChecksTargetBank: false));
+        AbsoluteFixups.Add(new Z80FamilyAbsoluteFixup(Bytes.Count - 2, label, ChecksTargetBank: false, Data: data));
     }
 
     public void LoadDe(ushort value)

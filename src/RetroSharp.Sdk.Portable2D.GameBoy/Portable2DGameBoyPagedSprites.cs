@@ -87,7 +87,8 @@ internal sealed class Portable2DGameBoyPagedSprites(GameBoyLoweringContext conte
         SpriteDraw draw,
         Z80FamilySprite sprite,
         Action<IReadOnlyList<(SdkByteExpression Expression, SpriteTransform Bit)>, SpriteTransform, Action<SpriteTransform>> emitFlipBranch,
-        Func<Z80FamilySprite, SpriteTransform, string> frameTableLabel)
+        Func<Z80FamilySprite, SpriteTransform, string> frameTableLabel,
+        Z80FamilySpritePieces pieces)
     {
         var assetIndex = AssetIndex(draw.SpriteId);
         if (assetIndex < 0)
@@ -136,7 +137,7 @@ internal sealed class Portable2DGameBoyPagedSprites(GameBoyLoweringContext conte
         builder.LoadDFromHl();
         builder.JumpAbsolute(done);
         builder.Label(empty);
-        builder.LoadDe(Z80FamilySpritePieces.EmptyFrameLabel);
+        pieces.LoadFrame(Z80FamilySpritePieces.EmptyFrameLabel);
         builder.Label(done);
         return true;
     }

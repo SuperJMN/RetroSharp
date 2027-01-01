@@ -1414,6 +1414,42 @@ public sealed class WindowedBankingModelTests
         Assert.Contains("'second'", exception.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("pointer")]
+    [InlineData("wrong group")]
+    [InlineData("jump")]
+    [InlineData("call")]
+    [InlineData("far call")]
+    public void Banked_data_rejects_undeclared_pointers_and_control_flow(string reference)
+    {
+        var program = new TestBuilder(farCalls: true);
+        program.Mapper.EnableBankedAddressing(FixedPayload, BankSize);
+        program.Label(TestMapper.ContinuationLabel);
+        program.Label(TestMapper.FarCallHelper);
+        var other = program.Mapper.CreateData("other", "Shrink the table.")!;
+        other.Emit(() => program.Emit(0));
+        switch (reference)
+        {
+            case "pointer": program.LoadDe("table"); break;
+            case "wrong group": other.EmitAddress("table"); break;
+            case "jump": program.JumpAbsolute("table"); break;
+            case "call": program.JumpAbsolute(0xCD, "table"); break;
+            case "far call": program.CallBanked("table"); break;
+        }
+
+        program.Mapper.EnableFixedBankContinuationStub();
+        program.Mapper.CreateData("tables", "Shrink the table.")!.Emit(() =>
+        {
+            program.Label("table");
+            program.Emit(1);
+        });
+        program.Mapper.EmitBankedRoutines();
+
+        Assert.False(program.Mapper.HasBankedRoutines);
+        var error = Assert.Throws<InternalCompilerError>(() => program.Build());
+        Assert.Contains("'table'", error.Message);
+    }
+
     // A far call enters only the routines whose bank the helper maps.
     [Fact]
     public void A_far_call_to_a_routine_outside_the_banked_routines_fails_the_build()

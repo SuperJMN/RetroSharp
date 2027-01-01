@@ -227,6 +227,8 @@ public interface IZ80FamilyCodeBuilder : ICodeLabels
 
     void EmitBankedJump(byte opcode, string label);
 
+    Z80FamilyBankedData? BankedData(string name, string remedy);
+
     void EmitBankedRoutine(Action emit, string? group = null);
 
     void EmitInOneBank(string what, Action emit);

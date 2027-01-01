@@ -1,5 +1,6 @@
 namespace RetroSharp.Sdk.Portable2D.Z80Family;
 
+using RetroSharp.Z80Family;
 using RetroSharp.Z80Family.Lowering;
 using RetroSharp.Sdk.CompilerModel;
 using RetroSharp.Sdk.Portable2D;
@@ -76,12 +77,14 @@ public sealed class Z80FamilySpritePieces
 
     private readonly IZ80FamilySpritePiecePrimitives target;
     private readonly Z80FamilySpriteTable table;
+    private readonly Z80FamilyBankedData? lists;
     private readonly IReadOnlyDictionary<string, Z80FamilySprite> sprites;
 
-    public Z80FamilySpritePieces(IZ80FamilySpritePiecePrimitives target, IReadOnlyList<Z80FamilySprite> sprites)
+    public Z80FamilySpritePieces(IZ80FamilySpritePiecePrimitives target, IReadOnlyList<Z80FamilySprite> sprites, Z80FamilyBankedData? lists = null)
     {
         // The draw finds a sprite's Y from its number alone (EmitSpriteYToHl), which the table checks.
         this.target = target;
+        this.lists = lists;
         table = new Z80FamilySpriteTable(target);
         this.sprites = sprites.ToDictionary(sprite => sprite.Symbol, StringComparer.Ordinal);
     }
@@ -271,7 +274,7 @@ public sealed class Z80FamilySpritePieces
         var flips = SpriteDrawPlan.FlipExpressions(draw).ToArray();
         if (draw.Frame is SdkWordExpression.Constant constant)
         {
-            EmitFlipBranch(flips, draw.StaticTransform, flip => Builder.LoadDe(FrameLabel(sprite, flip, constant.Value)));
+            EmitFlipBranch(flips, draw.StaticTransform, flip => LoadFrame(FrameLabel(sprite, flip, constant.Value)));
             return;
         }
 
@@ -368,7 +371,7 @@ public sealed class Z80FamilySpritePieces
         Builder.LoadDFromHl();
         Builder.JumpRelative(0x18, found); // JR
         Builder.Label(past);
-        Builder.LoadDe(EmptyFrameLabel);
+        LoadFrame(EmptyFrameLabel);
         Builder.Label(found);
     }
 
@@ -388,8 +391,11 @@ public sealed class Z80FamilySpritePieces
             EmitDrawRoutine(SignedDrawLabel, signedOffsets: true);
         }
 
-        Builder.Label(EmptyFrameLabel);
-        Builder.Emit(0x00); // no pieces
+        EmitList(() =>
+        {
+            Builder.Label(EmptyFrameLabel);
+            Builder.Emit(0x00); // no pieces
+        });
         foreach (var sprite in sprites.Values.SelectMany(sprite => sprite.Recolored is { } recolored ? [sprite, recolored] : new[] { sprite }))
         {
             foreach (var flip in sprite.Frames.Keys.OrderBy(flip => flip))
@@ -422,6 +428,7 @@ public sealed class Z80FamilySpritePieces
             return true;
         }
 
+        lists?.Select();
         Builder.Emit(0x1A);       // LD A,(DE): the piece count
         Builder.LoadLFromA();
         Builder.LoadAFromC();
@@ -507,6 +514,7 @@ public sealed class Z80FamilySpritePieces
             }
 
             Builder.Label(SpareLabel);
+            lists?.Restore();
             Builder.PopAf();
             Builder.OrAFromA();
             Builder.Emit(0xC8);       // RET Z
@@ -639,6 +647,18 @@ public sealed class Z80FamilySpritePieces
         Builder.LoadHImmediate((byte)(target.FirstY >> 8));
     }
 
+    public void LoadFrame(string label)
+    {
+        if (lists is null) Builder.LoadDe(label);
+        else lists.LoadDe(label);
+    }
+
+    private void EmitList(Action emit)
+    {
+        if (lists is null) emit();
+        else lists.Emit(emit);
+    }
+
     private void EmitFrames(Z80FamilySprite sprite, SpriteTransform flip)
     {
         var frames = sprite.Frames[flip];
@@ -647,11 +667,17 @@ public sealed class Z80FamilySpritePieces
             Builder.Label(FrameTableLabel(sprite, flip));
             for (var frame = 0; frame < frames.Count; frame++)
             {
-                Builder.EmitLabelLowByte(FrameLabel(sprite, flip, frame));
-                Builder.EmitLabelHighByte(FrameLabel(sprite, flip, frame));
+                var label = FrameLabel(sprite, flip, frame);
+                if (lists is null) Builder.EmitLabelAddress(label);
+                else lists.EmitAddress(label);
             }
         }
 
+        EmitList(() => EmitPieceLists(sprite, flip, frames));
+    }
+
+    private void EmitPieceLists(Z80FamilySprite sprite, SpriteTransform flip, IReadOnlyList<Z80FamilySpriteFrame> frames)
+    {
         // Frames that show the same tiles at the same places, such as a held pose, share one list.
         foreach (var same in Enumerable.Range(0, frames.Count).GroupBy(frame => Convert.ToHexString(PieceList(frames[frame].Pieces))))
         {
