@@ -55,6 +55,11 @@ public sealed class Cartridge(int origin) : IFunctionCopies, ICodeLabels
     public void Reference(int opcode, string label)
     {
         Word(opcode);
+        Address(label);
+    }
+
+    public void Address(string label)
+    {
         links.Add((bytes.Count, label));
         Instruction(0, 0);
     }

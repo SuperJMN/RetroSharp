@@ -107,7 +107,7 @@ internal static class Portable2DResources
 
         // Any other file is a music envelope (retrosharp.music.v1), which the target reads when it materializes the
         // asset (MusicEnvelope), so its errors, placed in the file, come after the binding errors.
-        var form = VgmImporter.IsVgm(resolvedPath)
+        var form = VgmImporter.IsVgm(resolvedPath) || VgmImporter.IsSpc(resolvedPath)
             ? SdkPluginMusicSourceForm.DirectTrace
             : SdkPluginMusicSourceForm.PortableEnvelope;
         if (form == SdkPluginMusicSourceForm.PortableEnvelope && !File.Exists(resolvedPath))

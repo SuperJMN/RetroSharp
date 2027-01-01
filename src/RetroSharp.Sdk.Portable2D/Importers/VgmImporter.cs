@@ -28,6 +28,14 @@ public sealed record VgmFrameStream(
     IReadOnlyList<VgmFrame> Frames,
     IReadOnlyList<VgmDpcmMemoryBlock> DpcmBlocks)
 {
+    // Unsigned mono PCM, one buffer per audible video frame.
+    public const int DacRate = 16_000;
+    public const int DacFrameSize = (DacRate + 59) / 60; // maximum buffer length
+    public static int DacFrameStart(int frame) => checked((int)(((long)frame * DacRate + 59) / 60));
+    public static int DacFrameLength(int frame) => DacFrameStart(frame + 1) - DacFrameStart(frame);
+
+    public IReadOnlyDictionary<int, byte[]> DacFrames { get; init; } = new Dictionary<int, byte[]>();
+
     public VgmFrameStream(
         VgmChip chip,
         int chipClockHz,
@@ -48,6 +56,8 @@ public static class VgmImporter
     private const int SampleRate = 44_100;
     private const int FrameRate = 60;
     private const int HeaderSize = 0x40;
+
+    internal static bool IsSpc(string path) => Path.GetExtension(path).Equals(".spc", StringComparison.OrdinalIgnoreCase);
 
     public static bool IsVgm(string path) =>
         Path.GetExtension(path).Equals(".vgm", StringComparison.OrdinalIgnoreCase)
@@ -79,14 +89,15 @@ public static class VgmImporter
         foreach (var path in candidates)
         {
             var bytes = ReadBytes(path);
-            var chips = DeclaredChips(bytes, path);
+            var spc = IsSpc(path);
+            var chips = spc ? [] : DeclaredChips(bytes, path);
             if (chips.Contains(targetChip))
             {
                 // A silent or invalid native log is an authoring error, not a reason to try another chip.
                 return compileNative(path, ImportBytes(bytes, path, targetChip));
             }
 
-            if (chips.Count == 0)
+            if (!spc && chips.Count == 0)
             {
                 continue;
             }
@@ -94,6 +105,8 @@ public static class VgmImporter
             ConversionResult converted;
             try
             {
+                if (spc && VgmConverter.DetectChip(bytes, path) != SoundChip.SnesDsp)
+                    throw new VgmFormatException($"Expected an SPC snapshot in '{Path.GetFileName(path)}'.");
                 converted = VgmConverter.Convert(
                     bytes,
                     ToSoulChip(targetChip),
@@ -108,17 +121,15 @@ public static class VgmImporter
                 throw ResourceFiles.Error(path, DiagnosticCodes.ResourceFileInvalid, error.Message);
             }
 
-            var sourceName = ChipName(FromSoulChip(converted.Source));
-            if (converted.IsSilent)
-            {
-                skipped.Add($"{sourceName} trace '{Path.GetFileName(path)}'");
-                continue;
-            }
-
-            var stream = ImportBytes(converted.Vgm, path, targetChip);
-            var asset = tryCompileConverted(path, stream);
+            var sourceName = spc ? "SNES SPC" : ChipName(FromSoulChip(converted.Source));
+            var asset = converted.IsSilent ? null : tryCompileConverted(path, ImportBytes(converted.Vgm, path, targetChip));
             if (asset is null)
             {
+                if (spc)
+                {
+                    throw ResourceFiles.Error(path, DiagnosticCodes.ResourceContentInvalid,
+                        $"SPC music asset '{assetName}' plays nothing on the {targetName}.");
+                }
                 skipped.Add($"{sourceName} trace '{Path.GetFileName(path)}'");
                 continue;
             }
@@ -163,6 +174,7 @@ public static class VgmImporter
 
         var frames = new SortedDictionary<int, List<VgmRegisterWrite>>();
         var dpcmBlocks = new List<VgmDpcmMemoryBlock>();
+        var dac = new DacReader(path);
         var nesDpcmDataBankOffset = 0;
         var position = commandOffset;
         var samples = 0L;
@@ -173,7 +185,8 @@ public static class VgmImporter
             switch (command)
             {
                 case 0x66:
-                    return BuildStream(chip, chipClockHz, totalSamples, loopFrame, frames, dpcmBlocks);
+                    var stream = BuildStream(chip, chipClockHz, totalSamples, loopFrame, frames, dpcmBlocks);
+                    return chip == VgmChip.Ym2612 ? dac.Finish(stream, samples) : stream;
                 case 0x61:
                     samples = checked(samples + ReadUInt16(bytes, ref position, commandOffsetForError, path));
                     break;
@@ -187,7 +200,16 @@ public static class VgmImporter
                     samples += (command & 0x0F) + 1;
                     break;
                 case 0x67:
-                    ReadDataBlock(bytes, ref position, commandOffsetForError, path, chip, dpcmBlocks, ref nesDpcmDataBankOffset);
+                    ReadDataBlock(bytes, ref position, commandOffsetForError, path, chip, dpcmBlocks, ref nesDpcmDataBankOffset, dac);
+                    break;
+                case 0xE0 when chip == VgmChip.Ym2612:
+                    RequireBytes(bytes, position, 4, commandOffsetForError, path);
+                    dac.Seek(ReadUInt32(bytes, position));
+                    position += 4;
+                    break;
+                case >= 0x80 and <= 0x8F when chip == VgmChip.Ym2612:
+                    dac.Play(samples);
+                    samples += command & 15;
                     break;
                 case 0xB3:
                     ReadTargetWrite(bytes, ref position, commandOffsetForError, path, chip, VgmChip.GameBoyDmg, samples, frames);
@@ -199,10 +221,13 @@ public static class VgmImporter
                     RequireBytes(bytes, position, 2, commandOffsetForError, path);
                     var register = bytes[position++];
                     var value = bytes[position++];
-                    if (register == 0x2A || (register == 0x2B && (value & 0x80) != 0))
+                    if (command == 0x52 && register == 0x2A)
                     {
-                        throw ResourceFiles.Error(path, DiagnosticCodes.ResourceContentInvalid, "Sampled YM2612 audio is unsupported.");
+                        dac.Write(samples, value);
+                        break;
                     }
+                    if (command == 0x52 && register == 0x2B && (value & 0x80) == 0)
+                        dac.Write(samples, 128);
                     AddWrite(frames, samples, new VgmRegisterWrite((ushort)(((command - 0x52) << 8) | register), value));
                     break;
                 case 0x50:
@@ -238,6 +263,7 @@ public static class VgmImporter
         VgmChip.GameBoyDmg => SoundChip.GameBoyDmg,
         VgmChip.Nes2A03 => SoundChip.Nes2A03,
         VgmChip.Sn76489 => SoundChip.Sn76489,
+        VgmChip.Ym2612 => SoundChip.MegaDriveYm2612,
         _ => throw new ArgumentOutOfRangeException(nameof(chip), chip, null),
     };
 
@@ -450,7 +476,8 @@ public static class VgmImporter
         string path,
         VgmChip requestedChip,
         List<VgmDpcmMemoryBlock> dpcmBlocks,
-        ref int nesDpcmDataBankOffset)
+        ref int nesDpcmDataBankOffset,
+        DacReader dac)
     {
         RequireBytes(bytes, position, 6, commandOffset, path);
         if (bytes[position++] != 0x66)
@@ -461,10 +488,13 @@ public static class VgmImporter
         var type = bytes[position++];
         var size = ReadUInt32(bytes, position);
         position += 4;
-        if (size > int.MaxValue || position + (int)size > bytes.Length)
+        if (size > bytes.Length - position)
         {
             throw ResourceFiles.Error(path, DiagnosticCodes.ResourceFileInvalid, $"VGM file '{Path.GetFileName(path)}' has data block at 0x{commandOffset:X} that extends past the end of the file.");
         }
+
+        if (requestedChip == VgmChip.Ym2612 && type == 0)
+            dac.Append(bytes.AsSpan(position, (int)size));
 
         if (requestedChip == VgmChip.Nes2A03)
         {

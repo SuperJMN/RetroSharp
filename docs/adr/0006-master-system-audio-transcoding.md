@@ -118,3 +118,12 @@ through the `SoulConverter` NuGet library (#3966), via one shared loader
   timing so converted 2A03 envelopes and triangle starts appear on frame 1.
 - On-the-fly conversion of all 16 Emberwick audio assets takes ~15–40 ms per
   target build, so converted logs are not cached on disk.
+
+## Amendment: Super NES music snapshots
+
+A direct `.spc` music declaration supplies a single input on every target.
+SoulConverter reads the snapshot and produces a target log in memory. The
+existing VGM importer compiles it and reports RS2007 losses as for converted
+logs. Mega Drive requests FM because the SPC arrangement fits the dedicated
+YM2612 music stream and leaves the PSG available for effects. Other targets
+request the same chip as for VGM fallback. SFX retain their VGM contract.

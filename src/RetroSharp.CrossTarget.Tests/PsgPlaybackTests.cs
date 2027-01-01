@@ -90,20 +90,7 @@ public sealed class PsgPlaybackTests : IDisposable
         PsgVgm.Write(Path.Combine(folder.FullName, "next.sms.vgm"), [[0xAC, 1, 0xB2]], 0);
         // Two notes, one empty frame at the loop point, then a pitch change.
         byte[] commands = [0x52, 0x28, 0xF0, 0x52, 0x28, 0xF4, 0x62, 0x62, 0x53, 0xA0, 0x56, 0x62, 0x66];
-        var header = new byte[64];
-        "Vgm "u8.CopyTo(header);
-        BitConverter.TryWriteBytes(header.AsSpan(4), 60 + commands.Length);
-        BitConverter.TryWriteBytes(header.AsSpan(8), 0x150);
-        BitConverter.TryWriteBytes(header.AsSpan(0x18), 3 * 735);
-        BitConverter.TryWriteBytes(header.AsSpan(0x1C), 64 + 7 - 0x1C);
-        BitConverter.TryWriteBytes(header.AsSpan(0x20), 2 * 735);
-        BitConverter.TryWriteBytes(header.AsSpan(0x2C), 7_670_454);
-        using (var file = File.Create(Path.Combine(folder.FullName, "theme.md.vgz")))
-        using (var gzip = new GZipStream(file, CompressionMode.Compress))
-        {
-            gzip.Write(header);
-            gzip.Write(commands);
-        }
+        WriteTheme(commands);
 
         var md = MegaDrive("""
             import RetroSharp.Portable2D;
@@ -156,6 +143,68 @@ public sealed class PsgPlaybackTests : IDisposable
         var stopped = md.Core.Ym2612.CaptureState();
         Assert.All(stopped.KeyOn, key => Assert.Equal(0, key));
         Assert.Equal(0, stopped.Registers[1, 0xB4] & 0xC0);
+    }
+
+    [Fact]
+    public void Mega_Drive_streams_PCM_on_the_Z80_and_loops_without_repeating_the_intro()
+    {
+        PsgVgm.Write(Path.Combine(folder.FullName, "theme.sms.vgz"), [[0x85, 3, 0x92]], 0);
+        byte[] commands =
+        [
+            0x52, 0x2B, 128, 0x52, 0x2A, 42, 0x62,
+            0x52, 0x2A, 80, 0x62, 0x52, 0x2A, 99, 0x62, 0x66,
+        ];
+        WriteTheme(commands);
+        var md = MegaDrive("""
+            import RetroSharp.Portable2D;
+            MusicAsset Theme = Music.Asset("theme.vgz");
+            void Main()
+            {
+                Video.Init();
+                Audio.Init();
+                Music.Play(Theme);
+                Video.WaitVBlank();
+                Audio.Update();
+                Video.WaitVBlank();
+                Audio.Update();
+                Video.WaitVBlank();
+                Audio.Update();
+                Video.WaitVBlank();
+                Audio.Update();
+                Video.WaitVBlank();
+                Music.Stop();
+                while (true) { Video.WaitVBlank(); Audio.Update(); }
+            }
+            """);
+        var writes = new List<AudioAccess>();
+        md.Core.Bus.AudioObserver = writes.Add;
+        for (int i = 0; i < 15; i++) md.RunWholeFrameFast();
+
+        var samples = writes.Where(w => w.Source == AudioAccessSource.Z80 && w.Kind == AudioAccessKind.Data).ToArray();
+        Assert.All(samples, w => Assert.Equal(0x2A, w.Register));
+        var expected = Enumerable.Repeat(42, 267).Concat(Enumerable.Repeat(80, 267))
+            .Concat(Enumerable.Repeat(99, 266)).Concat(Enumerable.Repeat(80, 267));
+        Assert.Equal(expected, samples.Select(w => (int)w.Value));
+        Assert.False(md.Core.Ym2612.CaptureState().DacEnabled);
+    }
+
+    // Three frames, with the first seven command bytes forming the intro.
+    private void WriteTheme(byte[] commands)
+    {
+        var header = new byte[64];
+        "Vgm "u8.CopyTo(header);
+        BitConverter.TryWriteBytes(header.AsSpan(4), 60 + commands.Length);
+        BitConverter.TryWriteBytes(header.AsSpan(8), 0x150);
+        BitConverter.TryWriteBytes(header.AsSpan(0x18), 3 * 735);
+        BitConverter.TryWriteBytes(header.AsSpan(0x1C), 64 + 7 - 0x1C);
+        BitConverter.TryWriteBytes(header.AsSpan(0x20), 2 * 735);
+        BitConverter.TryWriteBytes(header.AsSpan(0x2C), 7_670_454);
+        using (var file = File.Create(Path.Combine(folder.FullName, "theme.md.vgz")))
+        using (var gzip = new GZipStream(file, CompressionMode.Compress))
+        {
+            gzip.Write(header);
+            gzip.Write(commands);
+        }
     }
 
     private MegaDriveMachine MegaDrive(string source)
