@@ -111,10 +111,10 @@ public sealed class BoundArgumentsTests
         var functions = LanguageFrontend.FunctionsByName(program);
         var main = functions["Main"];
         var call = main.Block.Statements.OfType<DeclarationSyntax>().Last().Initialization.Value.Should().BeOfType<FunctionCall>().Subject;
-        var expandedFour = LanguageFrontend.ExpandValueHelper(functions[call.Name], call, functions);
+        var expandedFour = functions.ValueAt(call);
         while (expandedFour is CastSyntax cast) expandedFour = cast.Expression;
         var innerCall = ((BinaryExpressionSyntax)expandedFour).Left.Should().BeOfType<FunctionCall>().Subject;
-        var expandedInner = LanguageFrontend.ExpandValueHelper(functions[innerCall.Name], innerCall, functions);
+        var expandedInner = functions.ValueAt(innerCall);
 
         LanguageFrontend.SourceText(expandedInner).Should().Contain("c.calls = c.calls + 1");
         LanguageFrontend.SourceText(expandedInner).Contains("$bound_0").Should().Be(bound);
@@ -176,7 +176,7 @@ public sealed class BoundArgumentsTests
         var finalized = frontend.FinalizeGeneratedProgram(prepared.Program, binding).Program;
         var functions = LanguageFrontend.FunctionsByName(finalized);
         var call = functions["Main"].Block.Statements.OfType<ExpressionStatementSyntax>().Single().Expression.Should().BeOfType<FunctionCall>().Subject;
-        var expanded = LanguageFrontend.ExpandStatementHelper(functions[call.Name], call, functions: functions);
+        var expanded = functions.StatementAt(call);
 
         Render(expanded).Should().Be("query(sprite_width(1)) | query(sprite_width(1))");
     }
@@ -242,10 +242,10 @@ public sealed class BoundArgumentsTests
         var deepCall = calls[1];
 
         // Warm up JIT on the small helper so the measurement covers only the deep expansion's work.
-        LanguageFrontend.ExpandStatementHelper(functions[warmCall.Name], warmCall, functions: functions);
+        functions.StatementAt(warmCall);
 
         var before = GC.GetAllocatedBytesForCurrentThread();
-        var expanded = LanguageFrontend.ExpandStatementHelper(functions[deepCall.Name], deepCall, functions: functions);
+        var expanded = functions.StatementAt(deepCall);
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
         expanded.Statements.Should().NotBeEmpty();
@@ -364,7 +364,7 @@ public sealed class BoundArgumentsTests
             IfElseSyntax { Condition: FunctionCall c } => c,
             var other => throw new InvalidOperationException(other.GetType().Name),
         };
-        return LanguageFrontend.ExpandValueHelper(functions[call.Name], call, functions);
+        return functions.ValueAt(call);
     }
 
     private static BlockSyntax ExpandSingleStatementCall(string statement, string helpers = "")
@@ -373,7 +373,7 @@ public sealed class BoundArgumentsTests
         var functions = LanguageFrontend.FunctionsByName(program);
         var main = functions["Main"];
         var call = main.Block.Statements.Last().Should().BeOfType<ExpressionStatementSyntax>().Subject.Expression.Should().BeOfType<FunctionCall>().Subject;
-        return LanguageFrontend.ExpandStatementHelper(functions[call.Name], call, functions: functions);
+        return functions.StatementAt(call);
     }
 
     private static ProgramSyntax Finalized(string source) => Prepared.Finalized(Parse(source)).Program;

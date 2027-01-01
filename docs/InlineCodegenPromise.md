@@ -249,7 +249,9 @@ summaries are updated by the same #608 change:
   substitution.
   Both bind arguments by the program's
   [`ProgramFunctions`](../src/RetroSharp.Language.Frontend/Helpers/ProgramFunctions.cs),
-  which every caller, target or SDK collector, passes, so each expands a call alike.
+  whose `StatementAt` and `ValueAt` give SDK collectors and targets the same expansion
+  for each call site. The fold shares a return by definition and typed constant arguments
+  before lowering, when the caller’s location belongs only to the resulting literal.
 - [`SharedBodies.Decide`](../src/RetroSharp.Language.Frontend/Helpers/SharedBodies.cs)
   keeps expanded `inline` helpers (written or decided) and the calls that give a
   receiver, a `ref` or an aggregate parameter storage that is neither a variable of the program

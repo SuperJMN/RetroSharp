@@ -739,12 +739,12 @@ public sealed class SdkRuntimeTilemapSets
             if (isStatement)
             {
                 sites.EnterExpandedCall(call);
-                Enter(function, () => Visit(LanguageFrontend.ExpandStatementHelper(function, call, functions: functions)));
+                Enter(function, () => Visit(functions.StatementAt(call)));
                 sites.Leave();
             }
             else
             {
-                Nested(null, () => Enter(function, () => Visit(LanguageFrontend.ExpandValueHelper(function, call, functions))));
+                Nested(null, () => Enter(function, () => Visit(functions.ValueAt(call))));
             }
         }
     }

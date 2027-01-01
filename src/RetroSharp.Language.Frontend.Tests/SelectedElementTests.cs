@@ -106,7 +106,7 @@ public sealed class SelectedElementTests
         parsed.Should().Succeed();
         var functions = LanguageFrontend.FunctionsByName(Prepared.Of(parsed.Value).Program);
 
-        var expansion = LanguageFrontend.ExpandStatementHelper(functions["Touch"], new FunctionCall("Touch", [new IdentifierSyntax("i")]), functions);
+        var expansion = functions.StatementAt(new FunctionCall("Touch", [new IdentifierSyntax("i")]));
 
         var capture = expansion.Statements.Where(statement => LanguageFrontend.IsElementIndexCapture(statement, out _)).Should().ContainSingle().Subject;
     }
@@ -124,7 +124,7 @@ public sealed class SelectedElementTests
     {
         var functions = Functions("inline u8 Height(this Walker walker) => walker.y;");
 
-        var value = LanguageFrontend.ExpandValueHelper(functions["Height"], new FunctionCall("Height", [Element("walkers", "i")]), functions);
+        var value = functions.ValueAt(new FunctionCall("Height", [Element("walkers", "i")]));
 
         value.Should().BeOfType<MemberAccessSyntax>().Which.Target.Should().BeOfType<IndexExpressionSyntax>()
             .Which.Index.Should().BeOfType<IdentifierSyntax>().Which.Identifier.Should().Be("i");
@@ -340,7 +340,7 @@ public sealed class SelectedElementTests
     private static BlockSyntax Expand(string function, string name, params ExpressionSyntax[] arguments)
     {
         var functions = Functions(function);
-        return LanguageFrontend.ExpandStatementHelper(functions[name], new FunctionCall(name, arguments), functions);
+        return functions.StatementAt(new FunctionCall(name, arguments));
     }
 
     private static IReadOnlyList<StatementSyntax> Statements(string statements) =>

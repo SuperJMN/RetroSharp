@@ -1,5 +1,3 @@
-using System.Globalization;
-using System.Text;
 using RetroSharp.Core;
 
 namespace RetroSharp.Language.Frontend;
@@ -35,14 +33,10 @@ internal static partial class ConstantFolder
 
         private readonly FunctionEffects effects = ProgramEffects.Of(functions, enums);
 
-        // The value of each call already folded, by its callee and its constant arguments as written, which every call
-        // written the same shares; null for a call with no value. A library's helpers call each other with the same
-        // constants many times over, and each call would fold its callees' calls again.
-        private readonly Dictionary<string, (string? Integer, int Value)?> values = new(StringComparer.Ordinal);
-
-        // Whether a fold met a callee already being folded since this was last cleared: what it gave holds only under
-        // the callees being folded then, so no other call shares it.
-        private bool metRecursion;
+        // A specialization of the unfolded definition has no source site: only typed constants
+        // are substituted. Each nonconstant, effect-free argument leaves its parameter in place.
+        private sealed record Slot(string Parameter, ConstantValue Value, Slot? Previous);
+        private readonly CallExpansions<(FunctionSyntax, Slot?), (string? Integer, int Value)?> returns = new();
 
         public ExpressionSyntax? ValueOf(FunctionCall call)
         {
@@ -59,24 +53,22 @@ internal static partial class ConstantFolder
 
             if (!folding.Add(callee.Name))
             {
-                metRecursion = true;
+                returns.DiscardActive();
                 return null;
             }
 
             try
             {
                 var substitutions = new Dictionary<string, ExpressionSyntax>(StringComparer.Ordinal);
-                var key = new StringBuilder(callee.Name);
-                var shared = true;
+                Slot? slots = null;
                 foreach (var parameter in callee.Parameters)
                 {
                     var argument = bound[parameter.Name];
-                    key.Append('|');
                     // An argument outside its parameter's type is refused before the fold (RS1134).
-                    if (ConstantEvaluator.ValueOf(argument, ConstantNames.None)?.Number is not null)
+                    if (ConstantEvaluator.ValueOf(argument, ConstantNames.None) is { Number: not null } constant)
                     {
                         substitutions[parameter.Name] = argument;
-                        shared = shared && Spell(argument, key);
+                        slots = new Slot(parameter.Name, constant, slots);
                     }
                     else if (!effects.WritesNothing(argument))
                     {
@@ -84,45 +76,11 @@ internal static partial class ConstantFolder
                     }
                 }
 
-                if (shared && values.TryGetValue(key.ToString(), out var known))
-                {
-                    return Written(known, call);
-                }
-
-                var metOutside = metRecursion;
-                metRecursion = false;
-                var value = Value(callee, returned, substitutions);
-                if (shared && !metRecursion)
-                {
-                    values[key.ToString()] = value;
-                }
-
-                metRecursion |= metOutside;
-                return Written(value, call);
+                return Written(returns.At((callee, slots), () => Value(callee, returned, substitutions)), call);
             }
             finally
             {
                 folding.Remove(callee.Name);
-            }
-        }
-
-        // A constant argument as the key of a shared value writes it: a literal under its casts and signs. Any other
-        // constant expression is not written, and its call folds on its own.
-        private static bool Spell(ExpressionSyntax argument, StringBuilder key)
-        {
-            switch (argument)
-            {
-                case ConstantSyntax { StringValue: null } constant:
-                    key.Append(constant.Value is string text ? text : "#" + Convert.ToString(constant.Value, CultureInfo.InvariantCulture));
-                    return true;
-                case CastSyntax cast:
-                    key.Append(cast.IsImplicit ? '[' : '(').Append(cast.Type).Append(')');
-                    return Spell(cast.Expression, key);
-                case UnaryExpressionSyntax { OperatorSymbol: "-" or "+" } unary:
-                    key.Append(unary.OperatorSymbol);
-                    return Spell(unary.Operand, key);
-                default:
-                    return false;
             }
         }
 

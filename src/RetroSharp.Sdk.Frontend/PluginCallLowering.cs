@@ -168,11 +168,11 @@ public sealed class PluginCallLowering : MachineCallLoweringExtension<FunctionSy
                 {
                     if (isStatement)
                     {
-                        Visit(LanguageFrontend.ExpandStatementHelper(function, node, functions: functions));
+                        Visit(functions.StatementAt(node));
                     }
                     else
                     {
-                        Visit(LanguageFrontend.ExpandValueHelper(function, node, functions));
+                        if (functions.ReachesTarget(node)) Visit(functions.ValueAt(node));
                     }
                 }
             }

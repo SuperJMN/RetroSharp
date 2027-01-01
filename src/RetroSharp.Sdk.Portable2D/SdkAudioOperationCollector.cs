@@ -272,7 +272,7 @@ public static class SdkAudioOperationCollector
                 return;
             }
 
-            CollectBlock(LanguageFrontend.ExpandStatementHelper(function, call, functions: functions));
+            CollectBlock(functions.StatementAt(call));
         }
 
         private bool CollectUserValueFunction(FunctionCall call)
@@ -287,7 +287,7 @@ public static class SdkAudioOperationCollector
                 return false;
             }
 
-            CollectExpression(LanguageFrontend.ExpandValueHelper(function, call, functions));
+            if (functions.ReachesTarget(call)) CollectExpression(functions.ValueAt(call));
 
             return true;
         }

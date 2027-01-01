@@ -39,7 +39,7 @@ public sealed class SdkCallDiagnosticLocationTests
             """) { IsLibrary = true }).Value;
         var helper = new RetroSharpParser().Parse(new SourceFile("helper.rcs",
             "void Forward(i16 value) { Move(y: value, axes: value); }")).Value;
-        var forwarded = Expand(library, "Move", Expand(helper, "Forward", call));
+        var forwarded = Expand(library, Expand(helper, call));
 
         var error = DiagnosticAssert.Throws(() => Portable2DAnalysis.ReadSetCameraPosition(forwarded, new("gg", "Game Gear", [])),
             DiagnosticCodes.SdkArgumentOutOfRange, text, "7");
@@ -56,7 +56,7 @@ public sealed class SdkCallDiagnosticLocationTests
             extern void place(i16 x, i16 y, i16 axes, i16 within);
             void Move(i16 axes) { place(0, 0, {{operand}}, 0); }
             """) { IsLibrary = true }).Value;
-        var forwarded = Expand(library, "Move", call);
+        var forwarded = Expand(library, call);
         var error = DiagnosticAssert.Throws(() => Portable2DAnalysis.ReadSetCameraPosition(forwarded, new("gg", "Game Gear", [])),
             DiagnosticCodes.SdkArgumentOutOfRange, text, located);
         Assert.Equal(message, error.Message);
@@ -74,10 +74,9 @@ public sealed class SdkCallDiagnosticLocationTests
             "x");
     }
 
-    private static FunctionCall Expand(ProgramSyntax program, string name, FunctionCall call)
+    private static FunctionCall Expand(ProgramSyntax program, FunctionCall call)
     {
-        var function = program.Functions.Single(f => f.Name == name);
-        var body = LanguageFrontend.ExpandStatementHelper(function, call, LanguageFrontend.FunctionsByName(program));
+        var body = LanguageFrontend.FunctionsByName(program).StatementAt(call);
         return Assert.IsType<FunctionCall>(Assert.IsType<ExpressionStatementSyntax>(Assert.Single(body.Statements)).Expression);
     }
 

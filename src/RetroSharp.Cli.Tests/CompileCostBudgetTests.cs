@@ -30,7 +30,8 @@ using Xunit;
 /// </para>
 /// <para>
 /// The multi-region benchmark (<c>emberwick-regions</c>, #4574: 9 scenes, 26 per-scene enemy sprite assets, 76-frame
-/// paged hero) allocates ~4.3 GiB warm / ~4.9 GiB cold on <c>nes</c> (down from 10,355 MB after #4599 deferred
+/// paged hero) allocates ~3.0 GiB warm / ~3.6 GiB cold on <c>nes</c> with symbols and build report after #470
+/// shared call expansions across analyses (down from 10,355 MB after #4599 deferred
 /// battery-RAM constant folding to target emission, reused frontend operations, replanned shared bodies in place,
 /// cached MMC3 PRG emission across board escalations, and removed inner-loop allocation hotspots), so it carries a
 /// 5 GiB bound on <c>nes</c> and 6 GiB elsewhere.

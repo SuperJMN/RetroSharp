@@ -28,7 +28,7 @@ public sealed class FixedUnionLowererTests
         var gCalls = Calls.To("G", main.Block);
         Assert.Equal(2, gCalls.Count);
         var passed = Assert.IsType<IdentifierSyntax>(Assert.Single(gCalls[0].Parameters)).Identifier;
-        var expanded = LanguageFrontend.ExpandStatementHelper(functions["G"], gCalls[0], functions: functions);
+        var expanded = functions.StatementAt(gCalls[0]);
         var bound = Assert.Single(expanded.Statements.OfType<DeclarationSyntax>());
         Assert.NotEqual(passed, bound.Name);
         Assert.Equal(passed, Assert.IsType<IdentifierSyntax>(bound.Initialization.Value).Identifier);
@@ -905,7 +905,7 @@ public sealed class FixedUnionLowererTests
         var call = program.Functions.Single(function => function.Name == "Main").Block.Statements
             .OfType<ExpressionStatementSyntax>().Select(statement => statement.Expression).OfType<FunctionCall>().Single();
 
-        var expansion = LanguageFrontend.ExpandStatementHelper(program.Functions.Single(function => function.Name == "Pick"), call, LanguageFrontend.FunctionsByName(program));
+        var expansion = LanguageFrontend.FunctionsByName(program).StatementAt(call);
 
         expansion.Statements.OfType<SwitchSyntax>().Single().Cases.SelectMany(@case => @case.Patterns)
             .Select(pattern => pattern.Start.SourceText()).Should().Equal("Pick(chosen)", "Pick(chosen)");
@@ -991,7 +991,6 @@ public sealed class FixedUnionLowererTests
         parsed.Should().Succeed();
 
         var lowered = Prepare(parsed.Value);
-        var read = lowered.Functions.Single(function => function.Name == "Read");
         var main = lowered.Functions.Single(function => function.Name == "Main");
         var calls = main.Block.Statements
             .OfType<DeclarationSyntax>()
@@ -999,9 +998,9 @@ public sealed class FixedUnionLowererTests
             .ToList();
 
         var direct = Assert.IsType<TransientCaptureExpressionSyntax>(
-            LanguageFrontend.ExpandValueHelper(read, calls[0], LanguageFrontend.FunctionsByName(lowered)));
+            LanguageFrontend.FunctionsByName(lowered).ValueAt(calls[0]));
         var dynamic = Assert.IsType<TransientCaptureExpressionSyntax>(
-            LanguageFrontend.ExpandValueHelper(read, calls[1], LanguageFrontend.FunctionsByName(lowered)));
+            LanguageFrontend.FunctionsByName(lowered).ValueAt(calls[1]));
 
         Assert.Equal("Next", Assert.IsType<FunctionCall>(Assert.Single(dynamic.Captures).Initialization.Value).Name);
         direct.ToSyntaxString().Should().NotContain(" = index");

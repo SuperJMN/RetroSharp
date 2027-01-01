@@ -14,7 +14,6 @@ internal sealed class LocalStorageAccess(LocalBindings port)
     private OperandTypes? operands;
 
     internal ILocalLayout Layout => declarations;
-    internal string Spell(string name) => port.StorageRecorder.Spell(name);
     internal OperandTypes Operands => operands ??= new(LeafType, declarations.RequireByteBackedCast, port.Enums.Values);
 
     internal string? LeafType(ExpressionSyntax leaf) => leaf switch

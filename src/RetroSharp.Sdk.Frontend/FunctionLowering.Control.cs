@@ -357,7 +357,7 @@ internal sealed partial class FunctionLowering
                 function is { IsExtern: false, Type: "bool", Block.Statements: [ReturnSyntax { Expression.HasValue: true }] }
                 && program.SharedBodyPlan.Of(function, call) is null:
                 code.Add(new Instruction.Enter(call, function, false));
-                var returned = LanguageFrontend.ExpandValueHelper(function, call, functions, storage.Spell);
+                var returned = functions.ValueAt(call);
                 Condition(returned, when, target);
                 code.Add(new Instruction.Leave());
                 return;

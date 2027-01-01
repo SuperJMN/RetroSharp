@@ -69,7 +69,7 @@ public class CompiledCodeWalker(bool pruneConstantArms) : SyntaxWalker
     /// <summary>
     /// Visits each function of <paramref name="functions"/> that the entry reaches, once. When
     /// <paramref name="expandCompileTimeHelpers"/> is provided, calls to user functions with compile-time parameters
-    /// are expanded at each call site (<see cref="LanguageFrontend.ExpandStatementHelper"/>) instead of visiting their
+    /// are expanded at each call site (<see cref="ProgramFunctions.StatementAt"/>) instead of visiting their
     /// unexpanded bodies, so compile-time arguments (such as <c>string</c> data names) resolve in context.
     /// </summary>
     public void VisitReached(IEnumerable<FunctionSyntax> functions, ProgramFunctions? expandCompileTimeHelpers = null)
@@ -127,7 +127,7 @@ public class CompiledCodeWalker(bool pruneConstantArms) : SyntaxWalker
             && !callee.IsExtern
             && callee.Parameters.Any(parameter => parameter.IsCompileTime))
         {
-            Visit(LanguageFrontend.ExpandStatementHelper(callee, node, programFunctions));
+            Visit(programFunctions.StatementAt(node));
             return;
         }
 

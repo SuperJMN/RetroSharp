@@ -48,6 +48,22 @@ public sealed class ProgramFunctions : ReadOnlyDictionary<string, FunctionSyntax
     /// <summary>What each function of the program reads and writes, and so what any piece of its code does.</summary>
     public FunctionEffects Effects { get; }
 
+    // A site includes its actual arguments and its source location. Sharing the resulting syntax also
+    // shares the sites inside it. A new program (including a new bind) owns a different set of sites.
+    private readonly CallExpansions<FunctionCall, BlockSyntax> statements = new(ReferenceEqualityComparer.Instance);
+    private readonly CallExpansions<FunctionCall, ExpressionSyntax> values = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The expanded statement at this site, with its captures and fresh locals.</summary>
+    public BlockSyntax StatementAt(FunctionCall call) => statements.At(call, () =>
+        ParameterSubstitution.RequireStringsDecided(CallExpansion.ExpandStatement(this[call.Name], call, this, Spell)));
+
+    /// <summary>The expanded return expression at this site, including any argument bindings.</summary>
+    public ExpressionSyntax ValueAt(FunctionCall call) => values.At(call, () =>
+        ParameterSubstitution.RequireStringsDecided(CallExpansion.ExpandValue(this[call.Name], call, this, Spell)));
+
+    /// <summary>Whether a call can reach an extern, including through its arguments or omitted defaults.</summary>
+    public bool ReachesTarget(FunctionCall call) => Effects.AccessOf(call).ReadsTarget;
+
     /// <summary>Whether a call frame belongs to the author, including entries without a generated function.</summary>
     public bool IsAuthored(string name) => !TryGetValue(name, out var function) || !function.IsCompilerGenerated;
 

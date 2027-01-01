@@ -320,10 +320,7 @@ public class ConstantOperandValidatorTests
             void Main() { u8 a = 5; u8 r = Divide(a, 0); }
             """);
 
-        var expansion = LanguageFrontend.ExpandValueHelper(
-            program.Functions.Single(function => function.Name == "SafeDivide"),
-            new FunctionCall("SafeDivide", [new IdentifierSyntax("a"), new ConstantSyntax("0")]),
-            LanguageFrontend.FunctionsByName(program));
+        var expansion = LanguageFrontend.FunctionsByName(program).ValueAt(new FunctionCall("SafeDivide", [new IdentifierSyntax("a"), new ConstantSyntax("0")]));
 
         Assert.Equal(0, LanguageFrontend.ConstantValue(expansion));
     }
