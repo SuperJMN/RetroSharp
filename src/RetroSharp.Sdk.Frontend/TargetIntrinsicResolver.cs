@@ -437,7 +437,7 @@ public static class TargetIntrinsicResolver
             }
             else
             {
-                Visit(LanguageFrontend.ExpandStatementHelper(function, node, functions));
+                Visit(functions.StatementAt(node));
             }
         }
     }

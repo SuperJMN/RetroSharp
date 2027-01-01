@@ -98,18 +98,6 @@ public static class LanguageFrontend
     public static bool IsComparisonOperator(string symbol) => BoolValues.IsComparison(symbol);
 
     /// <summary>
-    /// Expands a statement helper using the language's argument binding, default, capture, and
-    /// fresh-local rules. Targets retain only the decision whether the helper is expanded. Each comparison of strings
-    /// is its value there, and one a run-time condition leaves without a value is an error at that condition.
-    /// </summary>
-    public static BlockSyntax ExpandStatementHelper(
-        FunctionSyntax function,
-        FunctionCall call,
-        ProgramFunctions functions,
-        Func<string, string>? spell = null) =>
-        ParameterSubstitution.RequireStringsDecided(CallExpansion.ExpandStatement(function, call, functions, spell));
-
-    /// <summary>
     /// Expands a statement helper while retaining the specified declaration identities. This is
     /// intended for source products whose fixed storage names are part of a separately validated
     /// host contract; every other helper-local binding still receives a fresh name.
@@ -141,16 +129,6 @@ public static class LanguageFrontend
         IReadOnlyList<StatementSyntax> scope,
         ProgramFunctions functions) =>
         SelectedElementAnalysis.InPlaceIndex(capture, scope, functions.FreelyNamedRoots, functions.Effects);
-
-    /// <summary>
-    /// Expands a value helper using the language's argument binding and substitution rules.
-    /// </summary>
-    public static ExpressionSyntax ExpandValueHelper(
-        FunctionSyntax function,
-        FunctionCall call,
-        ProgramFunctions functions,
-        Func<string, string>? spell = null) =>
-        ParameterSubstitution.RequireStringsDecided(CallExpansion.ExpandValue(function, call, functions, spell));
 
     /// <summary>
     /// Gives each argument that reaches an operand a call reads in place, directly or through the parameters of the

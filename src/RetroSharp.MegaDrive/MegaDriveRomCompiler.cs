@@ -120,7 +120,7 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
             rom.Label(Cartridge.BodyLabel(body.Name));
             locals.EmitSharedBody(body, calls, () =>
             {
-                Emit(body.Expand(locals.StorageRecorder.Spell));
+                Emit(body.Expand());
                 rom.Word(0x4E75); // RTS
             });
         }

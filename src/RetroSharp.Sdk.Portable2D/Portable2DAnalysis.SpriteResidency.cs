@@ -528,7 +528,7 @@ public static partial class Portable2DAnalysis
 
             if (!function.IsExtern)
             {
-                var expanded = LanguageFrontend.ExpandValueHelper(function, call, Functions);
+                var expanded = Functions.ValueAt(call);
                 return EvaluateCondition(expanded, input);
             }
 

@@ -17,6 +17,24 @@ using Xunit;
 /// </summary>
 public sealed class GameBoySharedBodyTests
 {
+    // With a runtime argument the fold cannot collapse the chain. Visiting both copies of every
+    // callee recursively would require more than 2^48 visits before the ROM could be emitted.
+    [Fact]
+    public void A_chain_of_value_helpers_calling_the_next_twice_compiles_with_a_runtime_argument()
+    {
+        var helpers = string.Concat(Enumerable.Range(1, 48).Select(i =>
+            $"u8 Pick{i}(u8 value) {{ return Pick{i - 1}(value) | Pick{i - 1}(value); }} "));
+        var source = $$"""
+            u8 Pick0(u8 value) { return value; }
+            {{helpers}}
+            void Main() { u8 x = 0; x += 1; u8 picked = Pick48(x); }
+            """;
+
+        var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(source);
+
+        Assert.NotEmpty(build.Rom);
+    }
+
     [Fact]
     public void Repeated_pad_reads_in_a_shared_body_observe_the_input_at_each_read()
     {
