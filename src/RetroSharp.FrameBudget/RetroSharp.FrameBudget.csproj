@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <PackageReference Include="Zafiro.MegaDrive.Debug.Emulator" />
+    <InternalsVisibleTo Include="RetroSharp.CrossTarget.Tests" />
     <InternalsVisibleTo Include="RetroSharp.FrameBudget.Tests" />
   </ItemGroup>
 

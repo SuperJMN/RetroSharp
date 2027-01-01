@@ -1,0 +1,53 @@
+import RetroSharp.Portable2D;
+
+// Six strips of landscape, one Tiled layer each, whose parallax factors go from a fixed sky to a near
+// foreground. The camera pans 100 pixels to the right and back, a pixel a frame, and rests at each end.
+
+SceneAsset Landscape = Scene.Load("assets/maps/landscape.tmj");
+
+static class Pan
+{
+    const i16 Start = 48;
+    const i16 End = 148;
+    const u8 Rest = 30;
+}
+
+struct Landscapes : IGame
+{
+    i16 cameraX;
+    bool returning;
+    u8 rest;
+
+    void Start()
+    {
+        cameraX = Pan.Start;
+        rest = Pan.Rest;
+    }
+
+    void Update()
+    {
+        if (rest > 0)
+        {
+            rest--;
+        }
+        else
+        {
+            cameraX += returning ? -1 : 1;
+            if (cameraX == Pan.Start || cameraX == Pan.End)
+            {
+                returning = !returning;
+                rest = Pan.Rest;
+            }
+        }
+
+        Camera.SetPosition(cameraX, 0);
+    }
+
+    void Draw() { }
+}
+
+void Main()
+{
+    Landscapes game;
+    Game.Run(ref game);
+}

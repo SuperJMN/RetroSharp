@@ -375,6 +375,34 @@
       "targets": ["gb", "nes", "sms", "md"]
     },
     {
+      "id": "parallax-landscape",
+      "path": "samples/parallax/landscape.rcs",
+      "readme": "samples/parallax/README.md",
+      "layer": "portable-sdk",
+      "targets": ["gb", "nes", "sms", "gg", "md"]
+    },
+    {
+      "id": "parallax-overlap",
+      "path": "samples/parallax/overlap.rcs",
+      "readme": "samples/parallax/README.md",
+      "layer": "portable-sdk",
+      "targets": ["gb", "nes", "sms", "gg", "md"]
+    },
+    {
+      "id": "parallax-diagonal",
+      "path": "samples/parallax/diagonal.rcs",
+      "readme": "samples/parallax/README.md",
+      "layer": "portable-sdk",
+      "targets": ["gb", "nes", "sms", "gg", "md"]
+    },
+    {
+      "id": "parallax-stress",
+      "path": "samples/parallax/stress.rcs",
+      "readme": "samples/parallax/README.md",
+      "layer": "portable-sdk",
+      "targets": ["gb", "nes", "sms", "gg", "md"]
+    },
+    {
       "id": "deadzone-follow",
       "path": "samples/deadzone-follow/deadzone.rcs",
       "readme": "samples/deadzone-follow/README.md",

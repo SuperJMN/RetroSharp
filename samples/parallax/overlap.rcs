@@ -1,0 +1,54 @@
+import RetroSharp.Portable2D;
+
+// A wall with openings over a layer that moves at half its speed: a small motif that repeats behind the
+// upper row of openings, and a town that never repeats behind the lower one. The camera pans 100 pixels to
+// the right and back, a pixel a frame, and rests at each end.
+
+SceneAsset Wall = Scene.Load("assets/maps/overlap.tmj");
+
+static class Pan
+{
+    const i16 Start = 48;
+    const i16 End = 148;
+    const u8 Rest = 30;
+}
+
+struct Openings : IGame
+{
+    i16 cameraX;
+    bool returning;
+    u8 rest;
+
+    void Start()
+    {
+        cameraX = Pan.Start;
+        rest = Pan.Rest;
+    }
+
+    void Update()
+    {
+        if (rest > 0)
+        {
+            rest--;
+        }
+        else
+        {
+            cameraX += returning ? -1 : 1;
+            if (cameraX == Pan.Start || cameraX == Pan.End)
+            {
+                returning = !returning;
+                rest = Pan.Rest;
+            }
+        }
+
+        Camera.SetPosition(cameraX, 0);
+    }
+
+    void Draw() { }
+}
+
+void Main()
+{
+    Openings game;
+    Game.Run(ref game);
+}

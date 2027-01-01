@@ -1,0 +1,103 @@
+import RetroSharp.Portable2D;
+
+// Three strips of landscape under everything else a game does in a frame: a HUD that counts, four sprites
+// that walk the scene, music and effects, animated water, and lamps that Scene.SetTile turns on and off.
+// The camera pans 2 pixels a frame between the ends of its route without a rest.
+
+SceneAsset Shore = Scene.Load("assets/maps/stress.tmj");
+SpriteAsset Hero = Sprite.Asset("../shared/managed-world/hero.png");
+FontAsset Digits = Font.Asset("../scrolling-hud/assets/fonts/font.png", "0123456789LINES");
+MusicAsset Theme = Music.Asset("../shared/platformer-assets/music/runner.vgz");
+SfxAsset Chime = Sfx.Asset("../shared/platformer-assets/sfx/jump.vgm");
+
+static class Pan
+{
+    const i16 Start = 0;
+    const i16 End = 200;
+    const i16 Step = 2;
+}
+
+static class Lamps
+{
+    // A lamp every 64 pixels; each change takes the next one.
+    const u8 Count = 4;
+    const i16 FirstX = 48;
+    const i16 Spacing = 64;
+    const i16 Y = 96;
+    const u8 Every = 16;
+}
+
+struct Walker
+{
+    i16 x;
+    bool left;
+
+    void Step()
+    {
+        x += left ? -1 : 1;
+        if (x == 64 || x == 448) { left = !left; }
+    }
+}
+
+struct Shores : IGame
+{
+    Walker walkers[4];
+    i16 cameraX;
+    bool returning;
+    u8 ticks;
+    u8 lamp;
+    bool lit;
+    u8 edits;
+    u8 count;
+
+    void Start()
+    {
+        for (u8 i = 0; i < 4; i++) { walkers[i].x = 96 + i * 40; }
+        Hud.Print(Digits, 1, 0, $"{count:D3}");
+        Music.Play(Theme);
+    }
+
+    void Update()
+    {
+        cameraX += returning ? -Pan.Step : Pan.Step;
+        if (cameraX == Pan.Start || cameraX == Pan.End) { returning = !returning; }
+        Camera.SetPosition(cameraX, 0);
+
+        for (u8 i = 0; i < 4; i++) { walkers[i].Step(); }
+
+        ticks++;
+        if (ticks == Lamps.Every)
+        {
+            ticks = 0;
+            count++;
+            Hud.Print(Digits, 1, 0, $"{count:D3}");
+            Sfx.Play(Chime);
+            SwitchLamp();
+        }
+    }
+
+    void SwitchLamp()
+    {
+        i16 x = Lamps.FirstX + lamp * Lamps.Spacing;
+        bool changed = lit ? Scene.SetTile(x, Lamps.Y, "lamp-off") : Scene.SetTile(x, Lamps.Y, "lamp-on");
+        if (!changed) { return; }
+        edits++;
+        lamp++;
+        if (lamp == Lamps.Count)
+        {
+            lamp = 0;
+            lit = !lit;
+        }
+    }
+
+    void Draw()
+    {
+        for (u8 i = 0; i < 4; i++) { Sprite.DrawWorld(Hero, walkers[i].x, 96, 0); }
+    }
+}
+
+void Main()
+{
+    Shores game;
+    Game.Run(ref game);
+}
