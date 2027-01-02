@@ -422,19 +422,17 @@ public sealed class GameBoyBandTests
     [Theory]
     // No call moves the camera down, so the image itself shows the scene in the middle, its bands from a row of their own,
     // or from the row it names.
-    [InlineData("", 0, 3, 12)]
-    [InlineData("Scene.BeginActivate(Low); Wait();", 0, 3, 12)]
-    [InlineData("Scene.BeginActivate(Low); Wait(); Camera.Init(160, 0, 12);", 0, 3, 12)]
-    [InlineData("", 4, 4, 12)]
-    [InlineData("Scene.BeginActivate(Low); Wait();", 4, 4, 12)]
-    [InlineData("Scene.BeginActivate(Low); Wait(); Camera.Init(160, 4, 12);", 4, 4, 12)]
-    // Past the tile map's last row, whose next is the screen's first.
-    [InlineData("", 16, 16, 24)]
-    [InlineData("Scene.BeginActivate(Low); Wait();", 16, 16, 24)]
-    public void A_scene_that_only_moves_across_keeps_its_bands_over_its_rows(string start, int streamY, int top, int rows)
+    [InlineData("", 0, 3)]
+    [InlineData("Scene.BeginActivate(Low); Wait();", 0, 3)]
+    [InlineData("Scene.BeginActivate(Low); Wait(); Camera.Init(160, 0, 12);", 0, 3)]
+    [InlineData("", 4, 4)]
+    [InlineData("Scene.BeginActivate(Low); Wait();", 4, 4)]
+    [InlineData("Scene.BeginActivate(Low); Wait(); Camera.Init(160, 4, 12);", 4, 4)]
+    public void A_scene_that_only_moves_across_keeps_its_bands_over_its_rows(string start, int streamY, int top)
     {
+        const int rows = 12;
         int[] Rows(int seed, int first, int count, int from) => Strip(Columns, seed, from + first, count)[..(Columns * (from + rows))];
-        MapLayer[] Low(int from) => [new("sky", 0.5, 1, Rows(1, 0, 2, from)), new("scene", 1, 1, Rows(2, 2, rows - 2, from))];
+        MapLayer[] Low(int from) => [new("sky", 0.5, 1, Rows(1, 0, 2, from)), new("scene", 1, 1, Rows(2, 2, 10, from))];
         Write(PathOf("low.tmx"), Columns, Size, Low(streamY), streamY: streamY);
         var screen = Play($$"""
             SceneAsset Low = Scene.Load("low.tmx");
@@ -449,6 +447,43 @@ public sealed class GameBoyBandTests
             """);
 
         screen.Follows([.. Enumerable.Range(0, 60).Select(i => (i * 4, 0))], Columns, Low(top), late: 0);
+    }
+
+    [Theory]
+    // Its rows go on past the tile map's last, whose next is the screen's first, after a scene whose columns are longer.
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_scene_that_only_moves_across_shows_no_row_under_the_tile_map_at_the_top(bool apart)
+    {
+        MapLayer[] Scene(int streamY) =>
+        [
+            new("sky", apart ? 0.5 : 1, 1, Strip(Columns, 1, streamY, 3)[..(Columns * (streamY + 24))]),
+            new("scene", 1, 1, Strip(Columns, 2, streamY + 3, 21)[..(Columns * (streamY + 24))]),
+        ];
+        Write(PathOf("high.tmx"), Columns, Size, Scene(0));
+        Write(PathOf("low.tmx"), Columns, Size, Scene(16), streamY: 16);
+        var screen = Play("""
+            SceneAsset High = Scene.Load("high.tmx");
+            SceneAsset Low = Scene.Load("low.tmx");
+            void Walk()
+            {
+                while (!Scene.AdvanceActivation()) { Video.WaitVBlank(); }
+                for (i16 i in 0..60) { Camera.SetPosition(i * 4, 0); Camera.Apply(); Video.WaitVBlank(); }
+                Video.WaitVBlank();
+            }
+            void Main()
+            {
+                Video.Init();
+                Scene.BeginActivate(High); Walk();
+                Scene.BeginActivate(Low); Walk();
+                while (true) { Video.WaitVBlank(); }
+            }
+            """);
+
+        foreach (var streamY in new[] { 0, 16 })
+        {
+            screen.Follows([.. Enumerable.Range(0, 60).Select(i => (i * 4, 0))], Columns, Scene(streamY), late: 0);
+        }
     }
 
     [Theory]
