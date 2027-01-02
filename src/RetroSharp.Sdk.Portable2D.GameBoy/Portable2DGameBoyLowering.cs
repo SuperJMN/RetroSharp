@@ -328,6 +328,7 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
                 patterns.StaticSetup.Hud.Report("the window, at screen rows", "the window stays still over the background whether or not the camera scrolls it, with no interrupt"),
                 patterns.Report()),
             .. patterns.CharacterReport(),
+            .. patterns.StaticSetup.LayerSections,
         ];
     }
 

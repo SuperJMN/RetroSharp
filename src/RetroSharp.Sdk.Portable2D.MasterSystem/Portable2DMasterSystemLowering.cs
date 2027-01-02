@@ -161,6 +161,7 @@ public sealed class Portable2DMasterSystemExtension : MasterSystemMachineExtensi
         .. BuildReportSections.Of(Portable2DMasterSystemHudSprites.Report(Background), Portable2DMasterSystemSpritePatterns.Of(objectPatterns).Report()),
         .. Portable2DMasterSystemSpritePatterns.Of(objectPatterns).CharacterReport(),
         .. MasterSystemSpritePaletteScene.Section(Background.Video.SpritePaletteScenes) is { } section ? [section] : Array.Empty<BuildReportSection>(),
+        .. Portable2DMasterSystemSpritePatterns.Of(objectPatterns).StaticSetup.LayerSections,
     ];
 
     public override void EmitVideoRoutines(MasterSystemLoweringContext context)

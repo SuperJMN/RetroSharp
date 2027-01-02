@@ -10,6 +10,9 @@ target, and moves without input.
 the front, and moves them all together with `scene`. Each program shows this single-speed picture
 today. The factors and the table below say how the maps are meant to move.
 
+Each build warns of every layer it draws at the scene's speed (`RS2006`), and its build report lists under `layers`
+how each layer is shown and the factor it shows at ([scenes](../../docs/Portable2DScenes.md)).
+
 Build them from the repository root. The cartridges go to `out/roms/samples/`.
 
 ```bash

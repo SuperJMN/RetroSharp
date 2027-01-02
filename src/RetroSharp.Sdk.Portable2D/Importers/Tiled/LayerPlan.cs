@@ -1,0 +1,316 @@
+using RetroSharp.Core;
+using RetroSharp.Sdk.CompilerModel;
+
+namespace RetroSharp.Sdk.Portable2D.Tiled;
+
+/// <summary>How a group of layers is shown.</summary>
+public enum LayerShow
+{
+    /// <summary>In the scene's picture, at the scene's motion.</summary>
+    Merged,
+
+    /// <summary>On a plane of its own behind the scene's, at its own motion.</summary>
+    Plane,
+
+    /// <summary>On scanlines of the scene's plane that are its own, at its own motion.</summary>
+    Band,
+}
+
+/// <summary>What showing a group takes of a console: fixed storage and the work of its worst frame.</summary>
+public readonly record struct LayerCost(int RamBytes, int FrameCycles);
+
+/// <summary>A console's answer to showing a group in a form: its cost, or the resource that does not allow it.</summary>
+public readonly record struct LayerAnswer(LayerCost? Cost, string? Limit)
+{
+    public static LayerAnswer Takes(LayerCost cost) => new(cost, null);
+
+    public static LayerAnswer Refuses(string limit) => new(null, limit);
+}
+
+/// <summary>What a console can show of a map's layers besides the scene's own picture.</summary>
+public abstract class LayerConsole
+{
+    /// <summary>A console with no way to show a layer at a speed of its own.</summary>
+    public static LayerConsole None { get; } = new Refusing();
+
+    /// <summary>
+    /// Whether the console shows <paramref name="group"/> as <paramref name="how"/>, a plane or a band, beside the groups
+    /// it already took, <paramref name="shown"/>, each with its form.
+    /// </summary>
+    public abstract LayerAnswer Show(LayerGroup group, LayerShow how, IReadOnlyList<LayerGroup> shown);
+
+    private sealed class Refusing : LayerConsole
+    {
+        public override LayerAnswer Show(LayerGroup group, LayerShow how, IReadOnlyList<LayerGroup> shown) =>
+            LayerAnswer.Refuses("this target shows no layer at a speed of its own yet");
+    }
+}
+
+/// <summary>
+/// Layers of a map that are one picture: neighbours in painter order, from the back, whose motion is equal on both axes,
+/// so that drawing them together changes neither where each lies nor what covers what.
+/// </summary>
+/// <param name="FirstRow">The first row of the layers' own art that holds a tile, in 8x8 cells.</param>
+/// <param name="Rows">How many rows there are from that one to the last that holds a tile.</param>
+/// <param name="Resident">
+/// Whether the art the camera's range can show of the group fits the console's tile map on both axes, so it is drawn once;
+/// any other group takes its columns and rows from the target's streamer, by these rows and its position. It is a fact of
+/// a group shown in a form of its own: a merged one is part of the scene's picture, which the scene's camera streams or
+/// not.
+/// </param>
+public sealed record LayerGroup(IReadOnlyList<LogicalTileLayer> Layers, LayerMotion X, LayerMotion Y, int FirstRow, int Rows, bool Resident)
+{
+    public LayerShow Show { get; init; }
+
+    /// <summary>What the console takes to show the group as <see cref="Show"/>; nothing for a merged one.</summary>
+    public LayerCost Cost { get; init; }
+
+    /// <summary>Why the group has no form of its own, one reason for each form; none for a group that has one or moves as the scene.</summary>
+    public IReadOnlyList<string> Limits { get; init; } = [];
+}
+
+/// <summary>
+/// How a map's visible layers are shown: its groups from the back to the front, each with its form. It is decided once,
+/// from facts that hold wherever the camera is in the range the scene gives it, on each axis by itself, and the console's
+/// answers. A group that no form takes is merged into the scene's picture, and <see cref="Warnings"/> says so.
+/// </summary>
+public sealed class LayerPlan
+{
+    private readonly LogicalTiledMap map;
+
+    private LayerPlan(LogicalTiledMap map, IReadOnlyList<LayerGroup> groups, LayerGroup scene)
+    {
+        this.map = map;
+        Groups = groups;
+        Scene = scene;
+    }
+
+    public IReadOnlyList<LayerGroup> Groups { get; }
+
+    /// <summary>The group the scene layer is in, which every merged group moves with.</summary>
+    public LayerGroup Scene { get; }
+
+    /// <summary>
+    /// The plan of <paramref name="map"/> on a screen of <paramref name="view"/> pixels whose playfield, above the HUD, is
+    /// <paramref name="playfieldHeight"/> pixels high, with a tile map of <paramref name="buffer"/> cells, over a scene
+    /// that repeats on the axes of <paramref name="repeats"/>.
+    /// </summary>
+    public static LayerPlan Create(
+        LogicalTiledMap map, (int Width, int Height) view, int playfieldHeight, Size2D buffer, ScrollAxes repeats, LayerConsole console)
+    {
+        var geometry = map.Geometry;
+        var acrossRange = Range(geometry.Width * 8, view.Width);
+        var downRange = Range(geometry.Height * 8, playfieldHeight);
+        var facts = new List<(LayerGroup Group, Cover Cover)>();
+        foreach (var layer in map.VisibleLayers)
+        {
+            // A layer with no tile shows nothing: it takes no form, no warning and no place between its neighbours.
+            if (!ReferenceEquals(layer, map.Scene) && Cover.Of(map, [layer]).Rows.Count == 0)
+            {
+                continue;
+            }
+
+            var (x, y) = map.Motion(layer, view);
+            if (facts.Count > 0 && facts[^1].Group is var last && last.X == x && last.Y == y)
+            {
+                facts[^1] = Fact([.. last.Layers, layer], x, y);
+            }
+            else
+            {
+                facts.Add(Fact([layer], x, y));
+            }
+        }
+
+        var scene = facts.Single(fact => fact.Group.Layers.Contains(map.Scene));
+        var shown = new List<LayerGroup>();
+        var groups = new List<LayerGroup>();
+        for (var index = 0; index < facts.Count; index++)
+        {
+            var (group, cover) = facts[index];
+            if (group.X == scene.Group.X && group.Y == scene.Group.Y)
+            {
+                groups.Add(group);
+                continue;
+            }
+
+            var limits = new List<string>();
+            LayerGroup? taken = null;
+            var wraps = (repeats.HasFlag(ScrollAxes.Horizontal) && group.X != scene.Group.X ? "horizontally" : null)
+                ?? (repeats.HasFlag(ScrollAxes.Vertical) && group.Y != scene.Group.Y ? "vertically" : null);
+            if (wraps is not null)
+            {
+                limits.Add($"the scene repeats {wraps}, where a layer at another speed would jump");
+            }
+
+            foreach (var how in wraps is null ? new[] { LayerShow.Band, LayerShow.Plane } : [])
+            {
+                var others = how == LayerShow.Band ? facts.Where((_, other) => other != index) : facts.Take(index);
+                if (others.Select(other => Meets(group, cover, other, how)).FirstOrDefault(name => name is not null) is { } met)
+                {
+                    limits.Add(how == LayerShow.Band
+                        ? $"a band cannot hold it, as it shares scanlines with layer '{met}' somewhere in the camera's range"
+                        : $"a plane behind the scene's cannot hold it, as it covers layer '{met}' somewhere in the camera's range");
+                    continue;
+                }
+
+                var answer = console.Show(group, how, shown);
+                if (answer.Cost is { } cost)
+                {
+                    taken = group with { Show = how, Cost = cost };
+                    shown.Add(taken);
+                    break;
+                }
+
+                limits.Add(answer.Limit!);
+            }
+
+            groups.Add(taken ?? group with { Limits = [.. limits.Distinct()] });
+        }
+
+        return new LayerPlan(map, groups, scene.Group);
+
+        (LayerGroup Group, Cover Cover) Fact(IReadOnlyList<LogicalTileLayer> layers, LayerMotion x, LayerMotion y)
+        {
+            var cover = Cover.Of(map, layers);
+            var resident = Fits(x, acrossRange, view.Width, cover.Columns, buffer.Width) && Fits(y, downRange, view.Height, cover.Lines, buffer.Height);
+            return (new LayerGroup(layers, x, y, cover.Lines.First / 8, (cover.Lines.End - cover.Lines.First) / 8, resident), cover);
+        }
+
+        // The name of a layer of the other group that the group meets in the form: for a band on a scanline, for a plane
+        // on a pixel. The other group lies at its own motion, or, when it is merged, in the scene's picture, which moves
+        // as the scene and holds each layer by its offset in whole tiles (LogicalTiledMap.GidAt); both are tried.
+        string? Meets(LayerGroup group, Cover cover, (LayerGroup Group, Cover Cover) other, LayerShow how)
+        {
+            var (tileWidth, tileHeight) = (geometry.TileScaleX * 8, geometry.TileScaleY * 8);
+            var (layer, sceneLayer) = (other.Group.Layers[0], map.Scene);
+            var shiftX = ((int)layer.OffsetX / tileWidth - (int)sceneLayer.OffsetX / tileWidth) * tileWidth;
+            var shiftY = ((int)layer.OffsetY / tileHeight - (int)sceneLayer.OffsetY / tileHeight) * tileHeight;
+            foreach (var (x, y, right, below) in new[] { (other.Group.X, other.Group.Y, 0, 0), (scene.Group.X, scene.Group.Y, shiftX, shiftY) })
+            {
+                var down = Apart(group.Y, y, downRange, below);
+                var across = Apart(group.X, x, acrossRange, right);
+                var meets = how == LayerShow.Band
+                    ? Overlap(cover.Lines, other.Cover.Lines, down)
+                    : cover.Rows.Any(row => other.Cover.Rows.Any(behind =>
+                        Overlap(row.Lines, behind.Lines, down) && Overlap(row.Columns, behind.Columns, across)));
+                if (meets)
+                {
+                    return other.Group.Layers[0].Name;
+                }
+            }
+
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// A warning for each layer that is drawn with the scene and does not move as it, at the layer in the map file: its
+    /// factor, the one it shows at, and why it has no form of its own.
+    /// </summary>
+    public IEnumerable<Diagnostic> Warnings =>
+        from @group in Groups
+        where @group.Show == LayerShow.Merged && @group.Limits.Count > 0
+        from layer in @group.Layers
+        select Diagnostics.Warning(layer.At, DiagnosticCodes.AssetLimitation, FormattableString.Invariant(
+            $"Tiled layer '{layer.Name}' is drawn with the scene and moves as it does: its parallax factor ({layer.ParallaxX}, {layer.ParallaxY}) shows as ({map.Scene.ParallaxX}, {map.Scene.ParallaxY}), because {string.Join(", and ", @group.Limits)}. The build report's 'layers' section lists how every layer is shown."));
+
+    /// <summary>The plan as the build report shows it, for the scene of the given name.</summary>
+    public BuildReportLayerScene Report(string name) => new(name,
+    [
+        .. Groups.Select(group => new BuildReportLayerGroup(
+            [.. group.Layers.Select(layer => layer.Name)],
+            Factor(group.Layers[0]),
+            group.Show.ToString().ToLowerInvariant(),
+            Factor(group.Show == LayerShow.Merged ? map.Scene : group.Layers[0]),
+            group.FirstRow,
+            group.Rows,
+            group.Show == LayerShow.Merged ? null : group.Resident,
+            group.Cost.RamBytes,
+            group.Cost.FrameCycles,
+            group.Limits)),
+    ]);
+
+    private static double[] Factor(LogicalTileLayer layer) => [layer.ParallaxX, layer.ParallaxY];
+
+    // The camera's first and last position over a scene on a screen, both in pixels (LayerMotion.Create).
+    private static (int First, int Last) Range(int scene, int view) => (Math.Min(0, scene - view), Math.Max(0, scene - view));
+
+    // The least and the most that a layer's position is ahead of another's over the camera's range, when the other's art
+    // is drawn some pixels further on.
+    private static (long Least, long Most) Apart(LayerMotion one, LayerMotion other, (int First, int Last) range, int further)
+    {
+        var (least, most) = (long.MaxValue, long.MinValue);
+        for (var camera = range.First; camera <= range.Last; camera++)
+        {
+            var apart = one.At(camera) - other.At(camera) + further;
+            (least, most) = (Math.Min(least, apart), Math.Max(most, apart));
+        }
+
+        return (least, most);
+    }
+
+    // Whether a span of one layer's own pixels and a span of another's show at the same place for some camera position.
+    private static bool Overlap((int First, int End) one, (int First, int End) other, (long Least, long Most) apart) =>
+        one.First - other.End < apart.Most && apart.Least < one.End - other.First;
+
+    // Whether the pixels of the span that the camera's range shows on a screen lie in as many cells as the tile map has.
+    private static bool Fits(LayerMotion motion, (int First, int Last) range, int view, (int First, int End) span, int cells)
+    {
+        var first = Math.Max(span.First, Math.Min(motion.At(range.First), motion.At(range.Last)));
+        var last = Math.Min(span.End, Math.Max(motion.At(range.First), motion.At(range.Last)) + view) - 1;
+        return last < first || Math.Floor(last / 8.0) - Math.Floor(first / 8.0) < cells;
+    }
+
+    // Where the layers of a group hold tiles, in pixels of their own art: each row of tiles with its columns from the
+    // first tile to the last, and the span of them all. A tile counts whole, whatever its pixels, and a hole between two
+    // tiles of a row as covered.
+    private sealed record Cover(IReadOnlyList<((int First, int End) Lines, (int First, int End) Columns)> Rows)
+    {
+        public (int First, int End) Lines => Rows.Count == 0 ? (0, 0) : (Rows[0].Lines.First, Rows[^1].Lines.End);
+
+        public (int First, int End) Columns => Rows.Count == 0 ? (0, 0) : (Rows.Min(row => row.Columns.First), Rows.Max(row => row.Columns.End));
+
+        public static Cover Of(LogicalTiledMap map, IReadOnlyList<LogicalTileLayer> layers)
+        {
+            var g = map.Geometry;
+            var (width, height) = (g.TileScaleX * 8, g.TileScaleY * 8);
+            var rows = new List<((int First, int End), (int First, int End))>();
+            for (var y = 0; y < g.SourceHeight; y++)
+            {
+                var columns = (
+                    from layer in layers
+                    where !ReferenceEquals(layer, map.Scene) || (y >= g.WorldY && y < g.WorldY + g.WorldHeight)
+                    from x in Enumerable.Range(0, g.SourceWidth)
+                    where map.OwnGidAt(layer, x, y) != 0
+                    select x).ToArray();
+                if (columns.Length > 0)
+                {
+                    rows.Add(((y * height, (y + 1) * height), (columns.Min() * width, (columns.Max() + 1) * width)));
+                }
+            }
+
+            return new Cover(rows);
+        }
+    }
+}
+
+/// <summary>How a scene's layers are shown, in the build report's <c>layers</c> section.</summary>
+public sealed record BuildReportLayerScene(string Scene, IReadOnlyList<BuildReportLayerGroup> Groups);
+
+/// <summary>
+/// A group of layers in the build report: its layers from the back, the parallax factor the map gives them on each axis,
+/// the form they are shown in (<c>merged</c>, <c>plane</c> or <c>band</c>), the factor they show at, the rows of their
+/// art in 8x8 cells, whether a group with a form of its own is drawn once or streamed (nothing for a merged one, which
+/// is in the scene's picture), what the form costs and why another was not taken.
+/// </summary>
+public sealed record BuildReportLayerGroup(
+    IReadOnlyList<string> Layers,
+    IReadOnlyList<double> Factor,
+    string Shown,
+    IReadOnlyList<double> EffectiveFactor,
+    int FirstRow,
+    int Rows,
+    bool? Resident,
+    int RamBytes,
+    int FrameCycles,
+    IReadOnlyList<string> Limits);

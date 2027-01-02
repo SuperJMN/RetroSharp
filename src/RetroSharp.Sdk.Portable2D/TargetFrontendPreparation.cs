@@ -624,7 +624,7 @@ internal static class TargetFrontendPreparation
         var reachableCollisionProgram = SdkCollisionProgram.Empty;
         var (camera, sceneShapes) = locations.Read(() =>
         {
-            var scenes = staticSetupPlan.SceneShapes(options.BaseDirectory).ToArray();
+            var scenes = staticSetupPlan.SceneShapes(options.BaseDirectory, options.Capabilities, hud.PlayfieldRows(options.Capabilities.ScreenTiles)).ToArray();
             var declaredWorlds = staticSetupPlan.TypedResources.OfType<WorldAssetDeclaration>().ToArray();
             SdkHorizontalRepeat.Require(staticSetupPlan.RepeatsHorizontally, scenes, declaredWorlds, options.Capabilities);
             SdkVerticalRepeat.Require(staticSetupPlan.RepeatsVertically);
@@ -669,6 +669,7 @@ internal static class TargetFrontendPreparation
                 .. analyses.Warnings,
                 .. authoredProgram.Warnings,
                 .. staticSetupPlan.RuntimeFillWarnings,
+                .. sceneShapes.SelectMany(scene => scene.Layers?.Plan.Warnings ?? []),
                 .. SpriteDrawPlan.StillPictureWarnings(
                     reachableOperations,
                     staticSetupPlan.TypedResources.OfType<SdkPluginSpriteAssetResourceDeclaration>().ToDictionary(sprite => sprite.Handle.Symbol, sprite => sprite.Descriptor, StringComparer.Ordinal)),
