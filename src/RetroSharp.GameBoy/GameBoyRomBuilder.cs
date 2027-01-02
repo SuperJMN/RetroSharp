@@ -139,7 +139,7 @@ internal static class GameBoyRomBuilder
             {
                 var rom = new byte[RomOnlySize];
                 WriteHeaderSkeleton(rom, CartridgeTypeRomOnly, romSizeCode: 0x00, userStorage.BatteryRam);
-                WritePageBandHandlers(rom, userStorage.Frame, program.BackgroundImage.WindowRows);
+                userStorage.Raster.WriteHandlers(rom);
                 programBytes.CopyTo(rom, FixedBankProgramStart);
                 CopyDataPlanes(romOnlyLayout, rom);
                 WriteHeaderChecksums(rom);
@@ -277,7 +277,7 @@ internal static class GameBoyRomBuilder
 
         var bankedRom = new byte[bankedLayout.RomSize];
         WriteHeaderSkeleton(bankedRom, CartridgeTypeMbc1, bankedLayout.RomSizeCode, bankedUserStorage.BatteryRam);
-        WritePageBandHandlers(bankedRom, bankedUserStorage.Frame, program.BackgroundImage.WindowRows);
+        bankedUserStorage.Raster.WriteHandlers(bankedRom);
         CopyProgramToBankedRom(programBytes, bankedRom, programPlacement);
 
         if (bankedLayout.PayloadPlacement is { } payloadPlacement)
@@ -880,7 +880,8 @@ internal static class GameBoyRomBuilder
         }
         GameBoyPaletteWrites.EmitBootInitialization(builder, program.BackgroundImage, framePlan);
         EmitWindowRegisters(builder, program.BackgroundImage);
-        runtime.SdkOperationLowerer.MapPublication.EmitSplitInitialization();
+        var raster = runtime.SdkOperationLowerer.Raster;
+        raster.EmitBoot();
         EmitBootScroll(builder, framePlan.PublishesScroll, runtime.Video.BootScrollX, runtime.Video.BootScrollY);
 
         foreach (var transfer in readOnlyDataPlan.StartupTransfers)
@@ -891,18 +892,9 @@ internal static class GameBoyRomBuilder
         EmitClearOam(builder, "clear_oam");
         runtime.EmitExtensionStartupDisplayOff();
 
-        var lcdControl = (byte)0x97;
-        if (program.UsesSplitVideoTileRegions)
-        {
-            lcdControl &= 0xEF; // Select signed background tile addressing at $8800-$97FF; sprites remain at $8000.
-        }
-        if (program.BackgroundImage.WindowRows != 0)
-        {
-            lcdControl |= GameBoySdkOperationLowerer.WindowLcdc; // The window, the HUD's (#1225).
-        }
         if (payloadRuntime is null)
         {
-            EmitTurnLcdOn(builder, program, extensions, lcdControl);
+            EmitTurnLcdOn(builder, program, extensions, raster);
         }
 
         var usesMbc1Foundation = layout.ProgramTailBankCount > 0 || layout.UsesBankedReadOnlyData || layout.UsesBankedStreams || layout.UsesBankedPayload;
@@ -913,7 +905,7 @@ internal static class GameBoyRomBuilder
         if (usesMbc1Foundation || program.UploadsTiles || payloadRuntime is not null || framePlan.RetainsSprites
             || runtime.UsesReadOnlyDataHelpers || runtime.CallsSharedBodiesAcrossBanks || runtime.SdkOperationLowerer.CellWriteQueue.IsUsed
             || framePlan.WritesPalette || runtime.Video.HasFixedRoutines || readOnlyDataPlan.HasFixedRomTables
-            || runtime.UsesBatteryRam || runtime.HasExtensionFixedRoutines)
+            || runtime.UsesBatteryRam || runtime.HasExtensionFixedRoutines || raster.IsUsed)
         {
             // Boot has mapped the first switchable bank, where the program start moves when the
             // fixed region ends right at it.
@@ -921,6 +913,11 @@ internal static class GameBoyRomBuilder
 
             // Each group records its size, so a fixed bank that overflows names what fills it.
             runtime.EmitExtensionLeadingFixedRoutines();
+
+            if (raster.IsUsed)
+            {
+                builder.MeasureFixedBankRoutines("raster routines", raster.EmitRoutines);
+            }
 
             if (framePlan.WritesSpriteEntries)
             {
@@ -997,7 +994,7 @@ internal static class GameBoyRomBuilder
         if (payloadRuntime is not null)
         {
             payloadRuntime.EmitStartupValidation(new Z80FamilyCodeBuilderAdapter(builder));
-            EmitTurnLcdOn(builder, program, extensions, lcdControl); // after packed validation
+            EmitTurnLcdOn(builder, program, extensions, raster); // after packed validation
         }
 
         builder.Unit = "Main";
@@ -1062,6 +1059,7 @@ internal static class GameBoyRomBuilder
             CompilerStorage = runtime.CompilerStorage,
             StorageOrigins = runtime.StorageOrigins,
             Frame = framePlan,
+            Raster = raster,
             FrameWarnings = [.. extensions.Extensions.SelectMany(extension => extension.FrameWarnings(framePlan))],
             BatteryRam = runtime.BatteryRam,
         };
@@ -1267,9 +1265,14 @@ internal static class GameBoyRomBuilder
 
     // The boot turns the LCD on with lcdControl, unless a follow camera shows the one scene once it is on its
     // target (#2370): the boot then leaves the LCD off, and the follow's show restores lcdControl.
-    private static void EmitTurnLcdOn(GbBuilder builder, GameBoyVideoProgram program, MachineExtensionSet<GameBoyMachineExtension> extensions, byte lcdControl)
+    private static void EmitTurnLcdOn(GbBuilder builder, GameBoyVideoProgram program, MachineExtensionSet<GameBoyMachineExtension> extensions, GameBoyRaster raster)
     {
-        builder.Emit(0x3E, lcdControl);
+        if (raster.IsUsed)
+        {
+            return; // the library turns it on with its first list (IGameBoyHardwarePrimitives.EmitPublishRaster)
+        }
+
+        builder.Emit(0x3E, GameBoyRaster.ShownLcdc(program));
         if (program.BackgroundImage.HoldsBootDisplay)
         {
             builder.StoreA(GameBoyDisplayHoldAddresses.Required(extensions).SavedLcdc);
@@ -1572,15 +1575,6 @@ internal static class GameBoyRomBuilder
         rom[0x014A] = 0x01;                         // Non-Japanese
         rom[0x014B] = 0x00;                         // No old licensee
         rom[0x014C] = 0x00;                         // Version
-    }
-
-    // The interrupt handlers of a program whose page shows over a band of rows (#3704).
-    private static void WritePageBandHandlers(byte[] rom, GameBoyFramePlan frame, int windowRows)
-    {
-        if (frame.SplitsMap)
-        {
-            GameBoyPageBand.WriteHandlers(rom, windowRows);
-        }
     }
 
     private static void WriteHeaderChecksums(byte[] rom)

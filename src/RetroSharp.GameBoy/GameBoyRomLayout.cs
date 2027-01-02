@@ -140,6 +140,9 @@ internal sealed record GameBoyUserStorage(IReadOnlyList<GameBoyRuntimeUserVariab
 
     internal IReadOnlyList<ReservedRamBlock> LibraryRam { get; init; } = [];
 
+    /// <summary>The emitted raster, whose handlers the cartridge's first bytes take.</summary>
+    internal required GameBoyRaster Raster { get; init; }
+
     internal IReadOnlyList<(string Name, ushort Address)> LibraryRamSymbols { get; init; } = [];
 
     internal IReadOnlyList<RuntimeAbiAddress> LibraryRamAbiAddresses { get; init; } = [];

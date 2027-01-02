@@ -108,41 +108,26 @@ public interface IGameBoyHardwarePrimitives
     /// <summary>The second tile map ($9C00), the window's, which the background shows too while LCDC bit 3 is set.</summary>
     ushort SecondTileMap { get; }
 
-    /// <summary>
-    /// NZ where the background shows the second tile map at some line, Z where it shows the first at every line; in a
-    /// program that splits the background at a scanline, a jump to <paramref name="shown"/> where LCDC shows the second.
-    /// Clobbers A.
-    /// </summary>
-    void EmitSecondMapShownToFlags(string shown);
+    /// <summary>LCDC where the background shows its first tile map, with the window as the program has it and the LCD on.</summary>
+    byte FirstMapLcdc { get; }
 
     /// <summary>
-    /// In a frame wait's vertical blank: the first tile map at every line, with the scroll shadow and the window on, and
-    /// the split's interrupts off. Clobbers A.
+    /// Starts the list of what the background shows down the screen from the next publication on
+    /// (<see cref="GameBoyMachineExtension.RasterEntries"/>): the entry written next starts at the top. Changes A and HL.
     /// </summary>
-    void EmitPublishFirstMap();
+    void EmitStartRaster();
+
+    /// <summary>The entry written next starts under line A, at the earliest on line 2. Changes A and HL.</summary>
+    void EmitSplitRaster();
+
+    /// <summary>Writes an entry: SCX = B, SCY = C and LCDC = E from its first line on. Changes A and HL.</summary>
+    void EmitWriteRaster();
 
     /// <summary>
-    /// In a frame wait's vertical blank: the second tile map from its row under the window's, unscrolled, over the whole
-    /// screen or, in a program that splits the background at a scanline, below the line <paramref name="emitLineToA"/>
-    /// leaves in A ($FF for none), the first map above it with the scroll shadow; in a program that may turn the window
-    /// off, the window off where <paramref name="emitWindowOffToFlags"/> leaves NZ. The frame plan prices
-    /// <paramref name="emitLineToA"/> at 16 T-cycles and <paramref name="emitWindowOffToFlags"/> at 24, each time it
-    /// runs. Ends in a jump to <paramref name="done"/>. Clobbers A.
+    /// Shows the list written last, as every frame wait does, with the LCD off, which it turns on. Changes A and HL.
     /// </summary>
-    void EmitPublishSecondMap(Action emitLineToA, Action emitWindowOffToFlags, string done);
-
-    /// <summary>
-    /// With A = LCDC: the split's interrupts off, and A = LCDC with the first tile map at every line and the window on.
-    /// Clobbers the flags.
-    /// </summary>
-    void EmitFirstMapLcdcFromA();
+    void EmitPublishRaster();
 }
-
-/// <summary>
-/// A second background map, optionally split at a scanline. At a wait, Publish chooses the map in place of
-/// publishing the scroll shadow. The choice with its LCDC read takes at most 92 T-cycles, 112 with IE for a split.
-/// </summary>
-public sealed record GameBoySecondMap(bool Split, bool TurnsWindowOff, Action<GameBoyLoweringContext>? Publish);
 
 /// <summary>One tile-animation definition's tile IDs supplied to preparation extensions for rebasing.</summary>
 public sealed record GameBoyAnimationTileIds(
@@ -460,8 +445,12 @@ public abstract class GameBoyMachineExtension : Z80FamilyMachineExtension<GameBo
     /// <summary>Register work after the packed transfer choice, before storage planning, once per layout attempt.</summary>
     public virtual void PrepareFrame(GameBoyFramePlan frame) { }
 
-    /// <summary>One extension may choose the second map after frame preparation.</summary>
-    public virtual GameBoySecondMap? SecondMap => null;
+    /// <summary>
+    /// The entries of the longest list the extension writes of what the background shows down the screen, 0 if it writes
+    /// none. It writes one before every frame wait's vertical blank (<see cref="EmitFrameWaitPreparation"/>), which
+    /// publishes it in place of the scroll shadow, and where it turns the LCD on, at the boot too. Asked after frame preparation.
+    /// </summary>
+    public virtual int RasterEntries => 0;
 
     /// <summary>
     /// One extension may take over publication for a pending transfer. After the picture begins, publish and transfer
@@ -509,7 +498,7 @@ internal sealed class GameBoyHardwarePrimitives(
     Action emitDiscardCellWriteQueue,
     Action emitQueueCellAtHlCall,
     Action emitCellWriteQueueCellRoutine,
-    GameBoyMapPublication mapPublication) : IGameBoyHardwarePrimitives
+    GameBoyRaster raster) : IGameBoyHardwarePrimitives
 {
     public bool UsesBankedProgram => usesBankedProgram;
 
@@ -545,8 +534,11 @@ internal sealed class GameBoyHardwarePrimitives(
 
     public void StoreHighRamA(byte offset) => builder.StoreHighRamA(offset);
 
-    public void EmitWaitForVBlankWhileShown(string labelPrefix) =>
+    public void EmitWaitForVBlankWhileShown(string labelPrefix)
+    {
         GameBoyRomBuilder.EmitWaitForVBlankWhileShown(builder, labelPrefix);
+        raster.EmitStop();
+    }
 
     public void EmitWaitVBlank(string labelPrefix, bool frameBoundary) =>
         GameBoyRomBuilder.EmitWaitVBlank(builder, labelPrefix, frameBoundary);
@@ -610,12 +602,13 @@ internal sealed class GameBoyHardwarePrimitives(
 
     public ushort SecondTileMap => GameBoySdkOperationLowerer.WindowMap;
 
-    public void EmitSecondMapShownToFlags(string shown) => mapPublication.EmitSecondMapShownToFlags(shown);
+    public byte FirstMapLcdc => raster.FirstMapLcdc;
 
-    public void EmitPublishFirstMap() => mapPublication.EmitPublishFirstMap();
+    public void EmitStartRaster() => raster.EmitStartCall();
 
-    public void EmitPublishSecondMap(Action emitLineToA, Action emitWindowOffToFlags, string done) =>
-        mapPublication.EmitPublishSecondMap(emitLineToA, emitWindowOffToFlags, done);
+    public void EmitSplitRaster() => raster.EmitSplitCall();
 
-    public void EmitFirstMapLcdcFromA() => mapPublication.EmitFirstMapLcdcFromA();
+    public void EmitWriteRaster() => raster.EmitWriteCall();
+
+    public void EmitPublishRaster() => raster.EmitPublish();
 }

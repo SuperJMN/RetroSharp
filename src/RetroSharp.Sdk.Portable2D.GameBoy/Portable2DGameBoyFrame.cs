@@ -63,12 +63,7 @@ public sealed partial class Portable2DGameBoyExtension
         }
     }
 
-    public override GameBoySecondMap? SecondMap => currentFrame.Boundary.ShowsPage
-        ? new GameBoySecondMap(
-            Background.TilemapSets.ShowsPageBand,
-            Background.StaticSetup.CoversHud,
-            currentFrame.Boundary.PublishesPage ? context => RequirePage().EmitPublish(context) : null)
-        : null;
+    public override int RasterEntries => Portable2DGameBoyPicture.EntriesOf(Background, currentFrame.Boundary);
 
     public override Action<GameBoyLoweringContext, string?>? PendingTransfer => currentFrame.CommitsPackedCamera
         ? (context, published) => RequireCamera(context).EmitCallCommitIfEdgeWaits(published)

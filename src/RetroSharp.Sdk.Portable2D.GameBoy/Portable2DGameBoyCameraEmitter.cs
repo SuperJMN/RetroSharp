@@ -18,7 +18,7 @@ internal static class Portable2DGameBoyCameraEmitter
     // armed for a frame after the last vertical step so a diagonal that briefly runs level does not thrash.
     private const byte DiagonalVerticalMotionFrames = 2;
 
-    internal static void EmitCameraInit(GameBoyLoweringContext context, Portable2DGameBoyRam ram, Portable2DGameBoyCamera camera, Sdk2DCallSite site)
+    internal static void EmitCameraInit(GameBoyLoweringContext context, Portable2DGameBoyRam ram, Portable2DGameBoyCamera camera, Portable2DGameBoyPicture picture, Sdk2DCallSite site)
     {
         if (!camera.CameraRestarts.Contains(site))
         {
@@ -41,7 +41,17 @@ internal static class Portable2DGameBoyCameraEmitter
         }
 
         builder.PopAf();
-        hardware.StoreHighRamA(0x40); // LCDC as it was
+        if (!picture.IsUsed)
+        {
+            hardware.StoreHighRamA(0x40); // LCDC as it was
+            return;
+        }
+
+        var off = builder.CreateLabel("camera_restart_lcd_off");
+        builder.Emit(0xCB, 0x7F); // BIT 7,A
+        builder.JumpRelative(0x28, off); // JR Z: as it was
+        picture.EmitShow(context);
+        builder.Label(off);
     }
 
     internal static void EmitSetCameraPosition(GameBoyLoweringContext context, Portable2DGameBoyRam ram, Portable2DGameBoyCamera camera, FunctionCall call, Sdk2DCallSite site)

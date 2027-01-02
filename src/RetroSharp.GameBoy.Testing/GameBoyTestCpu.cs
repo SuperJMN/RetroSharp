@@ -514,7 +514,7 @@ public sealed class GameBoyTestCpu
         0x0B or 0x03 or 0x13 or 0x1B or 0x23 or 0x2B => 8,        // INC/DEC rr
         0x09 or 0x19 or 0x29 => 8,                       // ADD HL,rr
         0x12 or 0x1A or 0x0A or 0x22 or 0x2A or 0x32 or 0x77 or 0x70 or 0x71 or 0x72 or 0x73 or 0x7E => 8, // LD (DE),A / LD A,(rr)/(HL) loads/stores
-        0x46 or 0x4E or 0x56 or 0x5E or 0x66 => 8,       // LD r,(HL)
+        0x46 or 0x4E or 0x56 or 0x5E or 0x66 or 0x6E => 8,       // LD r,(HL)
         0x86 or 0x8E or 0x96 or 0xBE => 8,               // ADD/ADC/SUB/CP A,(HL)
         0xA6 or 0xAE or 0xB6 => 8,                       // AND/XOR/OR (HL)
         0xE2 or 0xF2 => 8,                               // LDH (C),A / LDH A,(C)
@@ -1160,6 +1160,7 @@ public sealed class GameBoyTestCpu
             case 0x56: d = ReadByte(Hl); break;                 // LD D,(HL)
             case 0x5E: e = ReadByte(Hl); break;                 // LD E,(HL)
             case 0x66: h = ReadByte(Hl); break;                 // LD H,(HL)
+            case 0x6E: l = ReadByte(Hl); break;                 // LD L,(HL)
             case 0x5D: e = l; break;                            // LD E,L
             case 0x58: e = b; break;                            // LD E,B
             case 0x59: e = c; break;                            // LD E,C
@@ -1249,6 +1250,7 @@ public sealed class GameBoyTestCpu
             case 0xB8: Sub(a, b); break;                        // CP B
             case 0xB9: Sub(a, c); break;                        // CP C
             case 0xBB: Sub(a, e); break;                        // CP E
+            case 0xBD: Sub(a, l); break;                        // CP L
             case 0xBE: Sub(a, ReadByte(Hl)); break;             // CP (HL)
             case 0xFE: Sub(a, NextByte()); break;               // CP n
             case 0x2F: a = (byte)~a; f |= FlagN | FlagH; break; // CPL

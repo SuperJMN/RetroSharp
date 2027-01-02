@@ -178,8 +178,8 @@ internal sealed class Portable2DGameBoyRam
     /// The state of the page that covers the scene (<see cref="Portable2DGameBoyScenePage"/>), for a program that calls the
     /// operation: its blanking where the run-time prints land on it, its line where it shows over a band of rows.
     /// </summary>
-    internal void ReserveScenePage(IZ80FamilyRamAllocator ram, bool erases, bool band) =>
-        ScenePage = ram.Reserve(fields => new ScenePageBlock(fields, erases, band));
+    internal void ReserveScenePage(IZ80FamilyRamAllocator ram, bool erases, bool band, bool published) =>
+        ScenePage = ram.Reserve(fields => new ScenePageBlock(fields, erases, band, published));
 
     /// <summary>
     /// The sprites' RAM (#4908): the table's state, the draw's and the passes' marks and entries for a program that draws
@@ -665,7 +665,7 @@ internal sealed class Portable2DGameBoyRam
     }
 
     /// <summary>The state of the page that covers the scene (<see cref="Portable2DGameBoyScenePage"/>, #3705).</summary>
-    internal sealed class ScenePageBlock(RamBlockFields ram, bool erases, bool band) : RamBlock(ram), IRamBlock
+    internal sealed class ScenePageBlock(RamBlockFields ram, bool erases, bool band, bool published) : RamBlock(ram), IRamBlock
     {
         public static string Name => "scene_page";
 
@@ -677,6 +677,9 @@ internal sealed class Portable2DGameBoyRam
 
         /// <summary>The last scanline above the page's first row, $FF for a page over the whole screen.</summary>
         internal RamField Line { get; } = ram.Field(1, "scene page", used: band);
+
+        /// <summary>What the last picture written shows of the page: 0 for nothing, 1 for a band, 2 for the whole of it.</summary>
+        internal RamField Shown { get; } = ram.Field(1, "scene page", used: published);
     }
 
     // The column of a flag read in a program with no camera, whose read of its one scene needs no high byte; the
