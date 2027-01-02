@@ -1603,7 +1603,7 @@ The camera's step and the bands must fit in the frame's 29,780 cycles together:
 | Work | Cycles |
 | --- | ---: |
 | The step without bands | 1,800 |
-| The first band: the list, and its start in the vertical blank | 330 |
+| The first band: the list, and its start in the vertical blank | 330, 390 beside a HUD's split |
 | Each band that moves | 1,430 at the most, by its factor |
 | Each line where the speed changes | 202 |
 
