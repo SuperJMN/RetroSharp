@@ -71,10 +71,9 @@ public sealed partial class Portable2DMegaDriveLowering
             {
                 var before = Work(bands[..^1], hasBack);
                 int ram = Ram(work!, bands.Length) - (before == null ? 0 : Ram(before, bands.Length - 1));
-                int second = Strip.ColumnsOf(group) - 1;
                 int cycles = (group.X.Step == 0 ? 0 : PlaceCycles) + StripCycles * (work!.Strips - (before?.Strips ?? 0))
                     + work.ScrollClocks - (before?.ScrollClocks ?? (work.LinesAnEntry == 1 ? -LinesCycles : -RowsCycles))
-                    + second * (StripCycles + CellCycles * Math.Min(group.Rows, cells.Height + 1));
+                    + StripCycles * (work.FastStrips - (before?.FastStrips ?? 0)) + CellCycles * (work.FastRows - (before?.FastRows ?? 0));
                 return new(ram, cycles);
             }
 

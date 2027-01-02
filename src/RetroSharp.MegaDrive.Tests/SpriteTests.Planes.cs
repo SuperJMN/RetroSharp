@@ -398,6 +398,27 @@ public sealed partial class SpriteTests
             layer with { Gids = [.. layer.Gids.Zip(Mixed(layer.Gids.Length, 20 + seed, 0, 1), (gid, keeps) => gid * keeps)] };
     }
 
+    [Theory]
+    [InlineData(1.4, -200, 3)]
+    [InlineData(-2, -200, 3)]
+    [InlineData(2, -60, -3)]
+    public void A_band_on_the_first_rows_moves_all_that_a_camera_above_the_scene_shows_over_it(double factor, int startY, int stepY)
+    {
+        MapLayer[] layers = [new("top", factor, 1, Strip(160, 1, 0, 4)), new("scene", 1, 1, Strip(160, 2, 4, 36))];
+        Layered("room.tmx", 160, layers);
+        var screen = new Screen(Build($$"""
+            SceneAsset Stage = Scene.Load("room.tmx");
+            void Main()
+            {
+                Video.Init();
+                for (i16 i in 0..50) { Camera.SetPosition(i * 8, {{startY}} + i * {{stepY}}); Camera.Apply(); Video.WaitVBlank(); }
+                while (true) { Video.WaitVBlank(); }
+            }
+            """));
+
+        Plays(screen, Enumerable.Range(0, 50).Select(i => (Shown(160, i * 8, startY + i * stepY, false, layers), i == 0)));
+    }
+
     [Fact]
     public void A_scene_smaller_than_the_screen_starts_with_its_bands_where_the_centred_camera_puts_them()
     {

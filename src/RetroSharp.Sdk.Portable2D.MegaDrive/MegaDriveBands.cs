@@ -10,10 +10,11 @@ using RetroSharp.Sdk.Portable2D.Tiled;
 public sealed partial class Portable2DMegaDriveLowering
 {
     /// <summary>
-    /// Rows of the scene up to an end, the position they move with, where 0 is the scene's and the next ones its bands',
-    /// and the columns they can take in a frame in which the scene takes one.
+    /// Rows of the scene, the position they move with, where 0 is the scene's and the next ones its bands', and the
+    /// columns they can take in a frame in which the scene takes one. The first strip has every row above it too, which a
+    /// camera above the scene shows.
     /// </summary>
-    private readonly record struct Strip(int End, int Mover, int Columns)
+    private readonly record struct Strip(int First, int End, int Mover, int Columns)
     {
         // Past any scene, and far enough from a word's end to take a camera away from it.
         public const int Last = 0x4000;
@@ -25,13 +26,16 @@ public sealed partial class Portable2DMegaDriveLowering
             foreach (var (band, mover) in bands.Select((band, index) => (band, index + 1)).OrderBy(band => band.band.SceneRows.First))
             {
                 var (first, end) = band.SceneRows;
-                if (first > (strips.Count == 0 ? 0 : strips[^1].End)) strips.Add(new(first, 0, 1));
-                strips.Add(new(end, mover, ColumnsOf(band)));
+                if (first > (strips.Count == 0 ? 0 : strips[^1].End)) Add(first, 0, 1);
+                Add(end, mover, Math.Max(1, (Math.Abs(band.X.Step) + MegaDriveLayers.WholeStep - 1) / MegaDriveLayers.WholeStep));
             }
-            return [.. strips, new(Last, 0, 1)];
+            Add(Last, 0, 1);
+            return strips;
+
+            void Add(int end, int mover, int columns) => strips.Add(new(strips.Count == 0 ? -Last : strips[^1].End, end, mover, columns));
         }
 
-        public static int ColumnsOf(LayerGroup band) => Math.Max(1, (Math.Abs(band.X.Step) + MegaDriveLayers.WholeStep - 1) / MegaDriveLayers.WholeStep);
+        public bool IsFast => Columns > 1;
     }
 
     /// <summary>
@@ -42,13 +46,14 @@ public sealed partial class Portable2DMegaDriveLowering
     {
         private static int ScreenRows => Capabilities.ScreenTiles.Height + 1;
 
-        public static BandWork Of(IReadOnlyCollection<IReadOnlyList<LayerGroup>> scenes, bool movesDown, int planes) => new(
-            scenes.Max(bands => Strip.Of(bands).Count), scenes.Max(bands => bands.Count(IsFast)),
-            scenes.Max(bands => Math.Min(ScreenRows, bands.Where(IsFast).Sum(band => band.Rows))),
-            // On a cell boundary a camera that never moves down stays. Two planes' entries follow each other in lines only.
-            movesDown || planes == 2 ? Capabilities.ScreenPixels.Height : Capabilities.ScreenTiles.Height, planes);
-
-        private static bool IsFast(LayerGroup band) => Strip.ColumnsOf(band) > 1;
+        public static BandWork Of(IEnumerable<IReadOnlyList<LayerGroup>> scenes, bool movesDown, int planes)
+        {
+            IReadOnlyList<Strip>[] strips = [.. scenes.Select(Strip.Of)];
+            return new(strips.Max(scene => scene.Count), strips.Max(scene => scene.Count(strip => strip.IsFast)),
+                strips.Max(scene => Math.Min(ScreenRows, scene.Where(strip => strip.IsFast).Sum(strip => strip.End - strip.First))),
+                // On a cell boundary a camera that never moves down stays. Two planes' entries follow each other in lines only.
+                movesDown || planes == 2 ? Capabilities.ScreenPixels.Height : Capabilities.ScreenTiles.Height, planes);
+        }
 
         public int LinesAnEntry => Capabilities.ScreenPixels.Height / Entries;
         // Each strip's columns, one strip across the plane's end, and a row, which crosses it too.
@@ -80,7 +85,7 @@ public sealed partial class Portable2DMegaDriveLowering
     private void PlanBands()
     {
         work = rooms.Any(scene => scene.Bands.Count != 0)
-            ? BandWork.Of([.. rooms.Select(scene => scene.Bands)], plans.Setup.Camera.MovingAxes.HasFlag(ScrollAxes.Vertical), Planes)
+            ? BandWork.Of(rooms.Select(scene => scene.Bands), plans.Setup.Camera.MovingAxes.HasFlag(ScrollAxes.Vertical), Planes)
             : null;
     }
 

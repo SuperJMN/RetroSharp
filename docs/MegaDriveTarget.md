@@ -251,9 +251,9 @@ in RAM and no DMA. The 16-pixel vertical scroll of the VDP is not used.
 The bands that fit depend on the fullest blank a program could ask for, with 64
 sprites, the animation and 16 edits. Without plane B that is 16 strips or more.
 Over plane B it is 9, or 4 to 8 when one of them is faster than the scene, by its
-rows. Every stretch of rows that moves alike is a strip, and the rows below the
-last band count as one. The build merges
-and names a layer that would pass it. Bands also leave the HUD fewer cells a
+rows. Every stretch of rows that moves alike is a strip. The first one has the rows
+above the map too, and the rows below the last band count as one. The build
+merges and names a layer that would pass the limit. Bands also leave the HUD fewer cells a
 frame, so a change of a whole row can take one frame more.
 
 Plane B shows the first group from the back that it can hold, on both axes. It refuses:
@@ -349,7 +349,7 @@ With bands the scroll table takes the clocks listed in
 [Layers at another speed](#layers-at-another-speed), each strip 62 more for its
 column, and a band faster than the scene up to 410 for its second one.
 The HUD then takes only the cells that are left: at least eight, or down to one
-when a fade or a sprite effect takes that room too.
+when a fade, a sprite effect or the bands of another scene take that room too.
 An edge goes out as runs of cells, up to two for a column or a row, because
 the plane wraps. A run sets the address and the step between cells once (62
 clocks) and then takes 12 clocks a cell. That is why both planes fit without DMA.
