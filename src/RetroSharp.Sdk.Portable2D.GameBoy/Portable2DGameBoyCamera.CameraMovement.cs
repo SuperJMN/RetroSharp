@@ -364,8 +364,10 @@ internal sealed partial class Portable2DGameBoyCamera
         builder.JumpAbsolute(0xD2, done);
         builder.Label(xMoves);
         builder.LoadA(Packed.DiagonalTargetYHigh);
+        builder.XorImmediate(0x80); // above the scene the position is below zero
         builder.LoadBFromA();
         builder.LoadA(Cam.YHigh);
+        builder.XorImmediate(0x80);
         builder.CompareB();
         builder.JumpAbsolute(0xDA, down); // current high < target high
         builder.JumpAbsolute(0xC2, up);   // current high > target high

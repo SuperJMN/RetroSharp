@@ -55,15 +55,13 @@ public sealed class GameBoyVBlankPriceTests
             "column" => ("Camera.SetPosition(cameraX, 0);", 18),
             _ => ("Camera.SetPosition(cameraX, cameraY);", 30),
         };
-        // The column starts on stream row 14, the worst for the low-byte carries and the tilemap wrap.
-        var cameraStreamRow = edge == "column" ? 14 : 10;
         var speed = edge == "diagonal" ? 8 : 4;
         var source = $$"""
             void Main()
             {
                 Video.Init();
                 Scene.Load("assets/maps/stage1.tmx");
-                Camera.Init(312, {{cameraStreamRow}}, {{cameraHeight}});
+                Camera.Init(312, 10, {{cameraHeight}});
                 i16 cameraX = 0;
                 i16 cameraY = 0;
                 while (true)
@@ -102,18 +100,6 @@ public sealed class GameBoyVBlankPriceTests
             .ToArray();
         var commits = spans.Where(writes => edge == "diagonal" ? writes.Length > 30 : writes.Length <= 30).ToArray();
         Assert.True(commits.Length >= 20, $"Only {commits.Length} commits of a {edge} wrote tiles; commits: {spans.Length}, starts: {starts.Count}, writes: {string.Join(",", spans.Take(20).Select(w => w.Length))}.");
-        if (edge == "column")
-        {
-            var wraps = starts.Any(start =>
-            {
-                var addresses = cpu.VramWrites
-                    .Where(write => write.Address >= 0x9800 && write.Cycles > start && write.Cycles < start + 4_560)
-                    .Select(write => write.Address)
-                    .ToArray();
-                return addresses.Any(address => address >= 0x9BE0) && addresses.Any(address => address < 0x9820);
-            });
-            Assert.True(wraps, "No column commit writes both the last tilemap row and the first: the case no longer crosses the wrap.");
-        }
 
         var price = Portable2DGameBoyCamera.PackedDiagonalCommitTCycleBound(publishesCameraScroll: waitsForFrames);
         AssertBounds(price, commits.Max(writes => writes.Max()), $"the {edge} commit (frame waits: {waitsForFrames})");

@@ -81,7 +81,7 @@ internal static class Portable2DGameBoyWorldActivationEmitter
     // In a program whose boot holds the LCD off for a follow's first settle, a frame wait that finds the boot's hold
     // still unclaimed (HoldsDisplay = 2) shows the scene: a program that waits before it registers the follow, or
     // never does, shows what it draws (#2370). Jumps to shown with the LCD on, to held while the follow holds it off.
-    internal static void EmitReleaseBootHold(GameBoyLoweringContext context, Portable2DGameBoyRam ram, bool publishesCameraScroll, string shown, string held)
+    internal static void EmitReleaseBootHold(GameBoyLoweringContext context, Portable2DGameBoyRam ram, bool publishesCameraScroll, Portable2DGameBoyPicture picture, string shown, string held)
     {
         var activation = ram.WorldActivation.Required();
         var builder = context.Builder;
@@ -90,7 +90,7 @@ internal static class Portable2DGameBoyWorldActivationEmitter
         builder.JumpAbsolute(0xC2, held); // JP NZ: the follow holds the LCD off
         builder.XorA();
         builder.StoreA(activation.HoldsDisplay);
-        EmitShow(context, ram, publishesCameraScroll);
+        EmitShow(context, ram, publishesCameraScroll, picture);
         builder.JumpAbsolute(shown);
     }
 
@@ -98,12 +98,26 @@ internal static class Portable2DGameBoyWorldActivationEmitter
     // turning it off needs a vertical blank. The follow walked the camera with the LCD off, where frame
     // waits return at once without writing the scroll, so a program that keeps the camera's scroll in the
     // shadow writes it now, while the LCD is still off, and the first picture shows the camera (#1566).
-    internal static void EmitShow(GameBoyLoweringContext context, Portable2DGameBoyRam ram, bool publishesCameraScroll)
+    internal static void EmitShow(GameBoyLoweringContext context, Portable2DGameBoyRam ram, bool publishesCameraScroll, Portable2DGameBoyPicture picture)
     {
         var activation = ram.WorldActivation.Required();
         var builder = context.Builder;
         var hardware = context.Hardware;
         var video = context.Video;
+
+        if (picture.IsUsed)
+        {
+            // With the LCD on, the next frame wait writes the picture.
+            var on = builder.CreateLabel("world_show_lcd_on");
+            builder.LoadA(activation.SavedSoundPanning);
+            hardware.StoreHighRamA(0x25); // NR51: the music sounds again
+            hardware.LoadHighRamA(0x40); // LDH A,(LCDC)
+            builder.Emit(0xCB, 0x7F); // BIT 7,A
+            builder.JumpRelative(0x20, on); // JR NZ
+            picture.EmitShow(context);
+            builder.Label(on);
+            return;
+        }
 
         if (publishesCameraScroll)
         {
@@ -202,6 +216,7 @@ internal static class Portable2DGameBoyWorldActivationEmitter
         GameBoyLoweringContext context,
         Portable2DGameBoyRam ram,
         Portable2DGameBoyCamera camera,
+        Portable2DGameBoyPicture picture,
         Portable2DGameBoySprites sprites,
         Portable2DGameBoyTileChanges tileChanges,
         bool screenEffects)
@@ -245,14 +260,15 @@ internal static class Portable2DGameBoyWorldActivationEmitter
         builder.AddHlDe(); // past the descriptor state, to its transfers.
         EmitTransfers(builder, hardware, banked);
         EmitResetTargetState(context, ram, camera, mapSet, tileChanges, screenEffects);
-        // The top row cursor, which the descriptor sets, lies above the world where the camera starts above it (#3662).
-        camera.EmitRowWordsStarted(builder, camera.CameraStart.RowInRam ? null : 0);
+        // The top row cursor lies above the world where the camera starts above it (#3662) or the world starts lower.
+        camera.EmitRowWordsStarted(builder, null);
         builder.LoadA(activation.PendingWorld);
         builder.PushAf();
         builder.XorA();
         builder.StoreA(activation.PendingWorld);
         builder.PopAf();
         builder.StoreA(activation.ActiveWorld); // Atomic identity publication follows every target reset.
+        camera.EmitResetBands();
         // The animated tiles restart on the scene just published, whose timers the restart selects by it (#3702).
         video.EmitClearTileUploads();
         if (banked)
@@ -261,7 +277,7 @@ internal static class Portable2DGameBoyWorldActivationEmitter
             hardware.EmitSelectRomBankFromA();
         }
 
-        EmitRestoreLcd(context, activation);
+        EmitRestoreLcd(context, activation, picture);
         builder.LoadAImmediate(1);
         builder.Return();
 
@@ -280,7 +296,7 @@ internal static class Portable2DGameBoyWorldActivationEmitter
 
     // A commit restores the LCD it turned off, unless a registered follow shows the world itself once its
     // camera is in place (EmitHold, EmitShow).
-    private static void EmitRestoreLcd(GameBoyLoweringContext context, Portable2DGameBoyRam.WorldActivationBlock activation)
+    private static void EmitRestoreLcd(GameBoyLoweringContext context, Portable2DGameBoyRam.WorldActivationBlock activation, Portable2DGameBoyPicture picture)
     {
         var builder = context.Builder;
         var video = context.Video;
@@ -292,8 +308,16 @@ internal static class Portable2DGameBoyWorldActivationEmitter
             builder.JumpRelative(0x20, held); // JR NZ: the follow shows the world
         }
 
-        builder.LoadA(activation.SavedLcdc);
-        context.Hardware.StoreHighRamA(0x40);
+        if (picture.IsUsed)
+        {
+            picture.EmitShow(context);
+        }
+        else
+        {
+            builder.LoadA(activation.SavedLcdc);
+            context.Hardware.StoreHighRamA(0x40);
+        }
+
         builder.Label(held);
     }
 
@@ -340,16 +364,8 @@ internal static class Portable2DGameBoyWorldActivationEmitter
         }
 
         context.Hardware.LoadHighRamA(0x40); // LCDC
-        EmitDropPage(context);
         context.Builder.StoreA(activation.SavedLcdc);
     }
-
-    // A = LCDC, without the page that covers the scene (#3705): a commit builds the scene's map, and may come before the
-    // frame wait that takes the page off, so the LCDC it restores shows the first tile map at every line, with the
-    // window, the HUD, which a page over its rows turns off (#4281); a page shown over a band of rows (#3704) goes with
-    // the split's interrupts.
-    private static void EmitDropPage(GameBoyLoweringContext context) =>
-        context.Hardware.EmitFirstMapLcdcFromA();
 
     private static void EmitSaveShownLcdc(GameBoyLoweringContext context, Portable2DGameBoyRam.WorldActivationBlock activation)
     {
@@ -358,7 +374,6 @@ internal static class Portable2DGameBoyWorldActivationEmitter
         context.Hardware.LoadHighRamA(0x40); // LCDC
         builder.Emit(0xCB, 0x7F); // BIT 7,A
         builder.JumpRelative(0x28, off); // JR Z
-        EmitDropPage(context);
         builder.StoreA(activation.SavedLcdc);
         builder.Label(off);
     }
@@ -459,9 +474,15 @@ internal static class Portable2DGameBoyWorldActivationEmitter
         camera.CameraStart.EmitRingColumns(builder, columns, camera.CameraStart.InRam ? null : 0);
         if (!camera.CameraStart.RowInRam)
         {
-            // The camera's top row is the world's first, which the descriptor's start row sets otherwise.
+            // The camera's top row, which the descriptor's start row sets otherwise: SourceRow or RingRow of it.
             builder.LoadA(activation.StreamY);
-            builder.StoreA(cam.TopBackgroundRow);
+            if (camera.BlanksRowsPastScene)
+            {
+                builder.Emit(0x2F); // CPL
+                builder.IncrementA();
+            }
+
+            builder.StoreA(camera.BlanksRowsPastScene ? cam.TopSourceRow : cam.TopBackgroundRow);
         }
 
         if (camera.CameraStart.InRam)
@@ -647,8 +668,12 @@ internal static class Portable2DGameBoyWorldActivationEmitter
             Math.Min(world.Height, Portable2DGameBoyCamera.BackgroundBuffer.Height),
             cameraLeavesWorld: rowsLeaveWorld).Rows;
         var (startRow, scrollRow) = (over.Row, over.ScrollRow);
-        var firstRow = world.StreamY - (startRow - scrollRow); // the tilemap row of the camera's row 0 at the start
-        int SourceRow(int edge) => rowsLeaveWorld ? scrollRow + edge : rows.SourceCell(scrollRow + edge);
+        var firstRow = world.StreamY - (startRow - scrollRow); // the tilemap row of the world's first
+
+        // The cursors of a camera that streams rows start at the screen's, which may lie above the world; another's stay at
+        // the world's first row.
+        int SourceRow(int edge) => rowsLeaveWorld ? scrollRow + edge - firstRow : rows.SourceCell(edge);
+        int RingRow(int edge) => rows.RingCell(edge + (rowsLeaveWorld ? scrollRow : firstRow));
 
         builder.Emit(
             (byte)world.OriginTileX, (byte)(world.OriginTileX >> 8),
@@ -659,7 +684,7 @@ internal static class Portable2DGameBoyWorldActivationEmitter
             (byte)cameraColumn, (byte)(cameraColumn >> 8),
             (byte)rightSource, (byte)(rightSource >> 8),
             (byte)leftSource, (byte)(leftSource >> 8),
-            (byte)rows.RingCell(firstRow + scrollRow + rows.LeadingEdge),
+            (byte)RingRow(rows.LeadingEdge),
             (byte)SourceRow(rows.LeadingEdge));
         if (camera.CameraStart.InRam)
         {
@@ -671,7 +696,7 @@ internal static class Portable2DGameBoyWorldActivationEmitter
             var cameraY = startRow * 8;
             builder.Emit(
                 (byte)cameraY, (byte)(cameraY >> 8),
-                (byte)rows.RingCell(firstRow + scrollRow + rows.TrailingEdge),
+                (byte)RingRow(rows.TrailingEdge),
                 (byte)SourceRow(rows.TrailingEdge),
                 (byte)startRow);
         }

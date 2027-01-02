@@ -507,7 +507,7 @@ public sealed class NesBandTests
     }
 
     [Theory]
-    [InlineData(0.5, 0.5, "", "Camera.SetPosition(4, 0);", "a band of scanlines of this console moves only across")]
+    [InlineData(0.5, 0.5, "", "Camera.SetPosition(4, 0);", "a band of scanlines moves only across, and down with the scene")]
     [InlineData(-4.5, 1, "", "Camera.SetPosition(4, 0);", "it goes past the 64 columns of the name tables somewhere in the camera's range")]
     [InlineData(0.5, 1, "Scene.RepeatVertically();", "Camera.SetPosition(4, 0);", "the scene repeats vertically, and a band has its rows once")]
     [InlineData(0.5, 1, "Scene.Cover(rows: 2);", "Camera.SetPosition(4, 0);", "the text of Scene.Cover's box lies in the scene's background here")]

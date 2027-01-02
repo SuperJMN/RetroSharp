@@ -64,6 +64,8 @@ internal sealed partial class GameBoyRuntimeCompiler
         GameBoyBankedLocation? Placement(string label) =>
             romLayout.TryReadOnlyDataPlacement(label, out var item) ? new GameBoyBankedLocation(item.Bank, item.Address) : null;
 
+        var raster = new GameBoyRaster(builder, framePlan.RasterEntries, GameBoyRaster.ShownLcdc(program));
+        raster.Reserve(effectiveRam.ForLibrary("gameboy"));
         var background = program.BackgroundImage;
         Video = this.machineExtensions.SelectSingleOrDefault(extension => extension.PrepareVideo(new GameBoyVideoSetup(
             program.ObjectPatterns, framePlan,
@@ -97,7 +99,7 @@ internal sealed partial class GameBoyRuntimeCompiler
             storagePlan?.Select(variable => new Z80FamilyUserVariable(variable.Name, variable.Type, variable.Address, variable.Size)).ToArray());
         batteryRam = new Z80FamilyBatteryRam(builder, core, coreProgram, program.ResourceDeclarations, GameBoyBatteryRam.Hardware, Z80FamilyBatteryRam.IsCalledBy(coreProgram));
 
-        sdkOperationLowerer = new GameBoySdkOperationLowerer(builder, program, framePlan)
+        sdkOperationLowerer = new GameBoySdkOperationLowerer(builder, program, framePlan, raster)
         {
             TileUploads = tileUploads,
         };
@@ -119,7 +121,7 @@ internal sealed partial class GameBoyRuntimeCompiler
                     () => sdkOperationLowerer.CellWriteQueue.EmitDiscard(),
                     () => sdkOperationLowerer.CellWriteQueue.EmitQueueCall(),
                     () => sdkOperationLowerer.CellWriteQueue.EmitCellRoutine(),
-                    sdkOperationLowerer.MapPublication),
+                    raster),
                 program.Functions,
                 program.TargetIntrinsics,
                 program.ResourceDeclarations,

@@ -14,10 +14,9 @@ using RetroSharp.Z80Family.Lowering;
 /// The page that covers the scene (<see cref="SdkScenePageOperation"/>, #3705) on the Game Boy: the second tile map, the
 /// window's (#1225), from the row under the window's rows, where nothing but the prints sent to the page lands, so it is
 /// blank. While it shows, the scene's map, its scroll in the shadow and every queue stay as they are and keep taking
-/// their writes, unseen. The frame wait chooses which map the background shows in its vertical blank, with the sprites,
-/// and the target publishes it (<see cref="IGameBoyHardwarePrimitives.EmitPublishSecondMap"/>), so no frame is without
-/// a picture. A page given a first screen row (#3704) shows from that row down, the scene above it: the target splits
-/// the background at that row's scanline. A page that covers the HUD's rows too (the state's bit 2, #4281) shows with
+/// their writes, unseen. The frame wait publishes which map the background shows in its vertical blank, with the sprites
+/// (<see cref="Portable2DGameBoyPicture"/>), so no frame is without a picture. A page given a first screen row (#3704)
+/// shows from that row's scanline down, the scene above it. A page that covers the HUD's rows too (the state's bit 2, #4281) shows with
 /// the window off, so the page's rows reach the screen's last; the window shows wherever the page does not show so.
 /// </summary>
 internal sealed class Portable2DGameBoyScenePage
@@ -28,37 +27,40 @@ internal sealed class Portable2DGameBoyScenePage
     // The state's bit that says the page covers the HUD's rows too (#4281).
     private const byte PageCoversHud = 0x04;
 
+    /// <summary>What the picture shows of the page: nothing, as 0, a band of its rows, or the whole of it.</summary>
+    internal const byte Band = 1;
+    internal const byte Whole = 2;
+
     private readonly Portable2DGameBoyRam ram;
-    private readonly bool band;
     private readonly bool coversHud;
 
     internal Portable2DGameBoyScenePage(GameBoyCellWriteSetup setup, Portable2DGameBoyRam ram, Portable2DGameBoyBackgroundSetup background, SdkFrameBoundaryPlan boundary)
     {
         this.ram = ram;
         var called = boundary.ShowsPage;
-        band = background.TilemapSets.ShowsPageBand;
+        ShowsBand = background.TilemapSets.ShowsPageBand;
         coversHud = background.StaticSetup.CoversHud;
         IsPublished = boundary.PublishesPage;
         TopRow = background.StaticSetup.Hud.Rows;
         Erases = IsPublished && Z80FamilyTextCells.KeepsCellsOutsideHud(background.KeptCells);
         if (called)
         {
-            ram.ReserveScenePage(setup.Ram, Erases, band);
+            ram.ReserveScenePage(setup.Ram, Erases, ShowsBand, IsPublished);
         }
     }
 
-    /// <summary>The interrupt state and the two maps from which tools reconstruct the split picture.</summary>
+    /// <summary>What a tool draws the split picture from: whether the last list shows a band, its line, and the two maps and their scrolls.</summary>
     internal SdkPluginLinkedStorage PublishedBand() =>
         SdkPluginLinkedStorage.Struct(ScreenPublication.PageBandName,
         [
-            new("shown", Scalar("u8", 0xFF00 | GameBoyPageBand.InterruptEnable, [new(GameBoyPageBand.BandInterrupts, "Shown")])),
-            new("line", Scalar("u8", 0xFF00 | GameBoyPageBand.Lyc)),
-            new("sceneScrollX", Scalar("u8", GameBoyPageBand.Scroll)),
-            new("sceneScrollY", Scalar("u8", GameBoyPageBand.Scroll + 1)),
-            new("sceneMap", SdkPluginLinkedStorage.Constant("u16", GameBoyPageBand.FirstMap)),
-            new("pageMap", SdkPluginLinkedStorage.Constant("u16", GameBoyPageBand.SecondMap)),
+            new("shown", Scalar("u8", Ram.Shown, [new(Band, "Shown")])),
+            new("line", Scalar("u8", Ram.Line)),
+            new("sceneScrollX", Scalar("u8", GameBoyLoweringMemory.VBlankScroll.X)),
+            new("sceneScrollY", Scalar("u8", GameBoyLoweringMemory.VBlankScroll.Y)),
+            new("sceneMap", SdkPluginLinkedStorage.Constant("u16", 0x9800)),
+            new("pageMap", SdkPluginLinkedStorage.Constant("u16", 0x9C00)),
             new("pageScrollX", SdkPluginLinkedStorage.Constant("u8", 0)),
-            new("pageScrollY", SdkPluginLinkedStorage.Constant("u8", GameBoyPageBand.PageScrollY(TopRow))),
+            new("pageScrollY", SdkPluginLinkedStorage.Constant("u8", ScrollY)),
         ]);
 
     private static SdkPluginLinkedStorage Scalar(string type, int address, IReadOnlyList<SdkPluginLinkedEnumMember>? members = null) =>
@@ -66,6 +68,12 @@ internal sealed class Portable2DGameBoyScenePage
 
     /// <summary>Whether the program sets its page and waits for frames, whose publication shows it.</summary>
     internal bool IsPublished { get; }
+
+    /// <summary>Whether the program shows its page over a band of the screen's rows.</summary>
+    internal bool ShowsBand { get; }
+
+    /// <summary>The second tile map's scroll where the page shows: 8 lines down for each of the window's rows above it.</summary>
+    internal byte ScrollY => checked((byte)(TopRow * 8));
 
     /// <summary>The page's first row in the second tile map: the one under the window's rows, which are the map's first.</summary>
     internal int TopRow { get; }
@@ -95,10 +103,9 @@ internal sealed class Portable2DGameBoyScenePage
     internal void EmitSet(FunctionCall call, GameBoyLoweringContext context, Portable2DGameBoyTilemapWrites prints)
     {
         var builder = context.Builder;
-        if (band)
+        if (ShowsBand)
         {
-            // The line above the page's first row, where STAT's interrupt changes to the page once the frame wait has
-            // published it; row 0, the whole page, gives a line LY never reaches.
+            // The line above the page's first row, under which the page shows; row 0, the whole page, gives $FF.
             context.Expressions.EmitSourceExpressionToA(call.Parameters.Last());
             builder.Emit(0x87, 0x87, 0x87); // ADD A,A three times: the row's first line
             builder.Emit(0x3D); // DEC A
@@ -148,39 +155,71 @@ internal sealed class Portable2DGameBoyScenePage
     }
 
     /// <summary>
-    /// The frame wait's choice, in its vertical blank: the page, once the blanking its last use left has ended, or at once
-    /// where it already shows and is blanked in place; else the scene. The target publishes the map chosen.
+    /// A = what the next picture shows of the page, kept for the picture after it: the page, once the blanking its last
+    /// use left has ended, or at once where it already shows and is blanked in place; else nothing. Clobbers the flags.
     /// </summary>
-    internal void EmitPublish(GameBoyLoweringContext context)
+    internal void EmitChoiceToA(IZ80FamilyCodeBuilder builder)
     {
-        var builder = context.Builder;
-        var hardware = context.Hardware;
-        var scene = builder.CreateLabel("page_publish_scrolled");
-        var done = builder.CreateLabel("page_publish_done");
+        var chosen = builder.CreateLabel("page_chosen");
         builder.LoadA(Ram.State);
         builder.AndImmediate(PageShows);
-        builder.JumpRelative(0x28, scene); // JR Z
+        builder.JumpRelative(0x28, chosen); // JR Z
         if (Erases)
         {
-            var blank = builder.CreateLabel("page_publish_blank");
+            var blank = builder.CreateLabel("page_blank");
             builder.LoadA(checked((ushort)(Ram.Erase + 1)));
             builder.OrAFromA();
             builder.JumpRelative(0x28, blank); // JR Z: no blanking under way
-            hardware.EmitSecondMapShownToFlags(blank);
-            builder.JumpRelative(0x28, scene); // JR Z: the page, not shown, still holds cells of its last use
+            builder.LoadA(Ram.Shown);
+            builder.OrAFromA();
+            builder.JumpRelative(0x28, chosen); // JR Z: the page, not shown, still holds cells of its last use
             builder.Label(blank);
         }
 
-        hardware.EmitPublishSecondMap(
-            () => builder.LoadA(Ram.Line),
-            () =>
-            {
-                builder.LoadA(Ram.State);
-                builder.AndImmediate(PageCoversHud);
-            },
-            done);
-        builder.Label(scene);
-        hardware.EmitPublishFirstMap();
-        builder.Label(done);
+        if (ShowsBand)
+        {
+            builder.LoadA(Ram.Line);
+            builder.AddAImmediate(1); // carry for the whole page's line
+            builder.LoadAImmediate(Band);
+            builder.Emit(0xCE, 0x00); // ADC A,0
+        }
+        else
+        {
+            builder.LoadAImmediate(Whole);
+        }
+
+        builder.Label(chosen);
+        builder.StoreA(Ram.Shown);
+    }
+
+    /// <summary>A = what the picture shows of the page (<see cref="EmitChoiceToA"/>); RET where that is nothing.</summary>
+    internal void EmitReturnUnlessShown(IZ80FamilyCodeBuilder builder)
+    {
+        builder.LoadA(Ram.Shown);
+        builder.OrAFromA();
+        builder.Emit(0xC8); // RET Z
+    }
+
+    /// <summary>A = the last scanline above the page's first row, in a program with a band.</summary>
+    internal void EmitLineToA(IZ80FamilyCodeBuilder builder) => builder.LoadA(Ram.Line);
+
+    /// <summary>With A the choice (<see cref="EmitChoiceToA"/>), kept: runs <paramref name="emit"/> where the page shows over the HUD's rows too. Clobbers B.</summary>
+    internal void EmitWhereCoversHud(IZ80FamilyCodeBuilder builder, Action emit)
+    {
+        if (!coversHud)
+        {
+            return;
+        }
+
+        var covers = builder.CreateLabel("page_hud_tested");
+        builder.LoadBFromA();
+        builder.OrAFromA();
+        builder.JumpRelative(0x28, covers); // JR Z: no page
+        builder.LoadA(Ram.State);
+        builder.AndImmediate(PageCoversHud);
+        builder.JumpRelative(0x28, covers); // JR Z
+        emit();
+        builder.Label(covers);
+        builder.LoadAFromB();
     }
 }

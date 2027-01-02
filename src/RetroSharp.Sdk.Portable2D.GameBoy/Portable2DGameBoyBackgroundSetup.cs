@@ -91,6 +91,9 @@ internal sealed class Portable2DGameBoyBackgroundSetup : ISdkStaticSetupTarget
         ? [.. composite.Maps.Select(map => new Portable2DGameBoyMap(map.RuntimeId, map.Declaration.Handle.Name, map.World))]
         : [new Portable2DGameBoyMap(0, null, Background.PackedWorld)];
 
+    /// <summary>The bands of the program's scenes; none where no scene shows one.</summary>
+    internal Portable2DGameBoyBandScenes? Bands => Portable2DGameBoyBandScenes.Of(Maps);
+
     /// <summary>The map the machine numbers <paramref name="runtimeId"/>.</summary>
     internal Portable2DGameBoyMap Map(int runtimeId) => Maps.Single(map => map.RuntimeId == runtimeId);
 
@@ -536,7 +539,8 @@ internal sealed class Portable2DGameBoyBackgroundSetup : ISdkStaticSetupTarget
                 StaticSetup.CollectCalls,
                 SetTileNames,
                 PlacedTiles,
-                highSlot: PadsAnimatedTiles ? GameBoyBackgroundTiles.SignedHigh - SceneGlyphs.Count : null);
+                highSlot: PadsAnimatedTiles ? GameBoyBackgroundTiles.SignedHigh - SceneGlyphs.Count : null,
+                layers: StaticSetup.LayersOf(declaration.Handle.Symbol));
             Background.ApplyPackedWorld(packed, declaration.Handle.Symbol);
         }
         else
@@ -570,6 +574,7 @@ internal sealed class Portable2DGameBoyBackgroundSetup : ISdkStaticSetupTarget
     {
         name ??= SdkSceneGlyphs.SceneName(relativePath);
         var path = setup.PathOf(relativePath);
+        var layers = StaticSetup.LayersOf(sceneSymbol);
         GameBoyTiledWorldPack? probe = null;
         if (BackgroundTiles.Skip > 0 && !ObjectPatterns.IsEmpty)
         {
@@ -584,7 +589,8 @@ internal sealed class Portable2DGameBoyBackgroundSetup : ISdkStaticSetupTarget
                 SetTileNames,
                 PlacedTiles,
                 fullRoomError,
-                highSlot: PadsAnimatedTiles ? GameBoyBackgroundTiles.SignedHigh : null);
+                highSlot: PadsAnimatedTiles ? GameBoyBackgroundTiles.SignedHigh : null,
+                layers: layers);
             var neededBgSlots = GameBoyBackgroundImage.FirstTile + GeneratedBackgroundTileCount + (probe.GeneratedTileData.Length / 16);
             if (!PlanSpritesForBackgroundDemand(neededBgSlots, onlyWhenOverflowingRoom: true))
             {
@@ -604,7 +610,8 @@ internal sealed class Portable2DGameBoyBackgroundSetup : ISdkStaticSetupTarget
                 NoRoom(name, path),
                 BackgroundTiles,
                 PadsAnimatedTiles ? GameBoyBackgroundTiles.SignedHigh : null,
-                RoomBesideSprites);
+                RoomBesideSprites,
+                layers);
         Background.ApplyPackedWorld(packed, sceneSymbol);
         AppendGeneratedBackgroundTileData(packed.GeneratedTileData);
     }

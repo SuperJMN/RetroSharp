@@ -41,8 +41,22 @@ internal sealed partial class Portable2DGameBoyCamera
 
         var done = builder.CreateLabel("packed_camera_apply_done");
         EmitCallCommitIfEdgeWaits(done);
-        EmitPublishCameraScroll();
+        EmitShowCameraInVBlank();
         builder.Label(done);
+    }
+
+    // In a program that never waits for frames, in the vertical blank its application entered: the camera's scroll, or the
+    // picture with bands that EmitApplyCamera composed.
+    private void EmitShowCameraInVBlank()
+    {
+        if (HasBands)
+        {
+            EmitUnlessDisplayHeld(hardware.EmitPublishRaster);
+        }
+        else
+        {
+            EmitPublishCameraScroll();
+        }
     }
 
     // packed_camera_commit: commits the packed camera's waiting column and its waiting row in the same vertical blank,
@@ -73,38 +87,55 @@ internal sealed partial class Portable2DGameBoyCamera
             Packed.PendingDiagonalColumnSecondDirection,
             Packed.PendingDiagonalColumnSlot,
             Packed.PendingDiagonalColumnSecondSlot);
-        EmitPreparePackedPendingEdge(
-            GameBoyPackedCameraRuntime.Row,
-            Stream.PendingDiagonalRowKind,
-            Ext.PendingDiagonalRowCount,
-            Stream.PendingDiagonalRowTarget,
-            Stream.PendingDiagonalRowSource,
-            null,
-            Ext.PendingDiagonalRowSecondTarget,
-            Ext.PendingDiagonalRowSecondSource,
-            null,
-            Packed.PendingDiagonalRowDirection,
-            Packed.PendingDiagonalRowSecondDirection,
-            Packed.PendingDiagonalRowSlot,
-            Packed.PendingDiagonalRowSecondSlot);
+        if (CommitsRows)
+        {
+            EmitPreparePackedPendingEdge(
+                GameBoyPackedCameraRuntime.Row,
+                Stream.PendingDiagonalRowKind,
+                Ext.PendingDiagonalRowCount,
+                Stream.PendingDiagonalRowTarget,
+                Stream.PendingDiagonalRowSource,
+                null,
+                Ext.PendingDiagonalRowSecondTarget,
+                Ext.PendingDiagonalRowSecondSource,
+                null,
+                Packed.PendingDiagonalRowDirection,
+                Packed.PendingDiagonalRowSecondDirection,
+                Packed.PendingDiagonalRowSlot,
+                Packed.PendingDiagonalRowSecondSlot);
+        }
 
         // A program without frame waits writes the scroll at the start of the vertical blank, whatever the copies cost.
         // From the entry's read of LY to the last tilemap write the commit lies in one bank: its bound counts its
         // instructions, and a bank continuation among them would take the copies past the vertical blank (#1823).
         builder.InOneBank("the packed camera's commit in the vertical blank", () =>
         {
-            EmitEnterCommitVBlank(PackedDiagonalCommitTCycleBound(PublishesCameraScroll));
-            if (!PublishesCameraScroll)
+            EmitEnterCommitVBlank(bands is null ? PackedDiagonalCommitTCycleBound(PublishesCameraScroll) : BandCommitTCycleBound(Streaming, bands));
+            if (!setup.WaitsForFrames)
             {
-                EmitPublishCameraScroll();
+                EmitShowCameraInVBlank();
             }
 
             // The row went on the stack last.
-            EmitCopyPreparedPackedEdge(GameBoyPackedCameraRuntime.Row);
-            EmitCopyPreparedPackedEdge(GameBoyPackedCameraRuntime.Column);
+            if (CommitsRows)
+            {
+                EmitCopyPreparedPackedEdge(GameBoyPackedCameraRuntime.Row);
+            }
+
+            if (HasBands)
+            {
+                builder.Call(WriteBandCellsLabel);
+            }
+            else
+            {
+                EmitCopyPreparedPackedEdge(GameBoyPackedCameraRuntime.Column);
+            }
         });
         builder.Emit(0xC9); // RET
     }
+
+    // Without bands a program whose camera queues no row commits none, at the cost of looking (#1714).
+    private bool CommitsRows => !HasBands || Streaming.StreamsRows;
 
     // Everything the commit of an axis's waiting edge does but its copy, before the vertical blank: the edge's slot
     // validates and is released, the edge leaves its queue, and the registers of its copy go on the stack
@@ -169,12 +200,21 @@ internal sealed partial class Portable2DGameBoyCamera
             noEdge);
 
         builder.Label(commit);
-        EmitLoadEdgeCopy(
-            axis,
-            Packed.CommitTarget,
-            Packed.CommitTargetStart,
-            Packed.PayloadRemaining);
-        EmitPushPackedEdgeCopy();
+        var lists = HasBands && axis == GameBoyPackedCameraRuntime.Column;
+        if (lists)
+        {
+            EmitListSceneCells();
+        }
+        else
+        {
+            EmitLoadEdgeCopy(
+                axis,
+                Packed.CommitTarget,
+                Packed.CommitTargetStart,
+                Packed.PayloadRemaining);
+            EmitPushPackedEdgeCopy();
+        }
+
         if (axis == GameBoyPackedCameraRuntime.Column)
         {
             EmitCollectibleEdgeFree(
@@ -209,8 +249,11 @@ internal sealed partial class Portable2DGameBoyCamera
         builder.JumpAbsolute(done);
 
         builder.Label(noEdge);
-        builder.Emit(0x06, 0x00); // LD B,0: nothing to copy
-        EmitPushPackedEdgeCopy();
+        if (!lists)
+        {
+            builder.Emit(0x06, 0x00); // LD B,0: nothing to copy
+            EmitPushPackedEdgeCopy();
+        }
 
         builder.Label(done);
     }

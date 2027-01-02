@@ -8,12 +8,12 @@ using RetroSharp.Sdk.Portable2D;
 
 internal static class GameBoyWorldPackVisualLookupEmitter
 {
-    // The packed column of the world, which its request agrees on (SdkCameraStreamPlan.ColumnRows): its payload's cells
-    // and its slack rows. In a world lower than the payload it stops at the world's last row instead of wrapping onto
-    // its first (#2047), unless the camera stands above or below the scene, where the rows outside it are blank (#3644).
-    // The camera's row cursors count the tilemap rows, so a world that starts at tilemap row `rowPadding` is that much
-    // taller to them (#2093).
-    private static (byte Length, int SlackRows) PackedColumn(WorldPackDescriptor descriptor, int rowPadding, bool blanksRowsPastScene)
+    // The cells of the packed column of the world, which its request agrees on (SdkCameraStreamPlan.ColumnRows), with its
+    // slack rows under a camera that streams rows. In a world lower than the payload it stops at the world's last row
+    // instead of wrapping onto its first (#2047), unless the camera stands above or below the scene, where the rows
+    // outside it are blank (#3644). The camera's row cursors count the tilemap rows, so a world that starts at tilemap
+    // row `rowPadding` is that much taller to them (#2093).
+    private static byte PackedColumnLength(WorldPackDescriptor descriptor, int rowPadding, bool blanksRowsPastScene)
     {
         var height = descriptor.HardwareHeight + rowPadding;
         var plan = Portable2DGameBoyCamera.CameraStreamPlanFor(
@@ -21,8 +21,8 @@ internal static class GameBoyWorldPackVisualLookupEmitter
             height,
             Math.Min(height, Portable2DGameBoyCamera.BackgroundBuffer.Height),
             cameraLeavesWorld: blanksRowsPastScene);
-        var (rows, slack) = plan.ColumnRows(GameBoyWorldPackRuntimeEmitter.DiagonalColumnRowSlack);
-        return (checked((byte)(rows + (2 * slack))), slack);
+        var (rows, slack) = plan.ColumnRows(blanksRowsPastScene ? GameBoyWorldPackRuntimeEmitter.DiagonalColumnRowSlack : 0);
+        return checked((byte)(rows + (2 * slack)));
     }
 
     private const string VisualLookupBankedGroup = "world-pack visual lookup";
@@ -1025,23 +1025,19 @@ internal static class GameBoyWorldPackVisualLookupEmitter
         var ram = plan.RequireRam();
         var wp = ram.WorldPackState.Required();
         var packed = ram.PackedCamera.Required();
-        var columnPlaneCopy = plan.ColumnRegions.Any(region => ColumnPlaneHoldsColumnEdge(region.Columns.Height));
         var rowPlaneCopy = plan.ColumnRegions.Any(region => RowPlaneHoldsRowEdge(region.Columns.Width));
-        if (columnPlaneCopy)
-        {
-            // Input: HL = source in column plane, DE = WRAM destination, B = byte count (> 0).
-            // Output: HL += B, DE += B, B = 0. Preserves C. Restores ActualVisibleBank.
-            builder.Label(GameBoyWorldPackRuntimeEmitter.WorldPackColumnPlaneCopyBlockLabel);
-            builder.JumpAbsolute(0xCD, GameBoyPackedCameraRuntimeEmitter.WorldPackWaitIfInVBlankLabel);
-            builder.LoadA(GameBoyLoweringMemory.Banking.ActualVisibleBank);
-            builder.PushAf();
-            builder.LoadAImmediate(placement.Bank);
-            hardware.EmitSelectRomBankFromA(builder);
-            EmitColumnPlaneBlockCopy(builder, "worldpack_column_plane_copy_loop");
-            builder.PopAf();
-            hardware.EmitSelectRomBankFromA(builder);
-            builder.Emit(0xC9);
-        }
+        // Input: HL = source in column plane, DE = WRAM destination, B = byte count (> 0).
+        // Output: HL += B, DE += B, B = 0. Preserves C. Restores ActualVisibleBank.
+        builder.Label(GameBoyWorldPackRuntimeEmitter.WorldPackColumnPlaneCopyBlockLabel);
+        builder.JumpAbsolute(0xCD, GameBoyPackedCameraRuntimeEmitter.WorldPackWaitIfInVBlankLabel);
+        builder.LoadA(GameBoyLoweringMemory.Banking.ActualVisibleBank);
+        builder.PushAf();
+        builder.LoadAImmediate(placement.Bank);
+        hardware.EmitSelectRomBankFromA(builder);
+        EmitColumnPlaneBlockCopy(builder, "worldpack_column_plane_copy_loop");
+        builder.PopAf();
+        hardware.EmitSelectRomBankFromA(builder);
+        builder.Emit(0xC9);
 
         var rowPlaneActiveWrap = rowPlaneCopy && rowsWrapAtActiveWorld && plan.ColumnRegions.Any(region => RowPlaneHoldsRowEdge(region.Columns.Width) && region.Columns.RepeatsHorizontally);
         var rowPlaneBlockCopy = rowPlaneCopy && (!rowsWrapAtActiveWorld || plan.ColumnRegions.Any(region => RowPlaneHoldsRowEdge(region.Columns.Width) && !region.Columns.RepeatsHorizontally));
@@ -1131,6 +1127,8 @@ internal static class GameBoyWorldPackVisualLookupEmitter
         var noSlot = builder.CreateLabel("worldpack_edge_no_slot");
         var setSlotState = builder.CreateLabel("worldpack_edge_set_slot_state");
         var storeSlotPayloadLength = builder.CreateLabel("worldpack_edge_store_slot_payload_length");
+        var storeSlotRowHigh = builder.CreateLabel("worldpack_edge_store_slot_row_high");
+        var slots = plan.Layout.EdgeSlots.Count;
 
         void SetSelectedSlotState(byte state)
         {
@@ -1141,17 +1139,25 @@ internal static class GameBoyWorldPackVisualLookupEmitter
         void StoreSelectedSlotPayloadLength() =>
             builder.JumpAbsolute(0xCD, storeSlotPayloadLength);
 
+        if (slots > GameBoyPackedCameraRuntime.BandSlot)
+        {
+            // A band's column never waits for the slots of the scene's column and row.
+            builder.Label(GameBoyWorldPackRuntimeEmitter.WorldPackPrepareBandEdgeLabel);
+            EmitSelectEdgeSlot(builder, packed, plan.Layout.EdgeSlots[GameBoyPackedCameraRuntime.BandSlot], GameBoyPackedCameraRuntime.BandSlot);
+            builder.JumpAbsolute(prepare);
+        }
+
         builder.Label(GameBoyWorldPackRuntimeEmitter.WorldPackPrepareEdgeLabel);
         EmitJumpIfSlotAvailable(builder, packed.Slot0, selectSlot0);
         EmitJumpIfSlotAvailable(builder, packed.Slot1, selectSlot1);
         builder.JumpAbsolute(noSlot);
 
         builder.Label(selectSlot0);
-        EmitSelectEdgeSlot(builder, packed, plan.Layout.EdgeSlots[0], packed.Slot0, 0);
+        EmitSelectEdgeSlot(builder, packed, plan.Layout.EdgeSlots[0], 0);
         builder.JumpAbsolute(prepare);
 
         builder.Label(selectSlot1);
-        EmitSelectEdgeSlot(builder, packed, plan.Layout.EdgeSlots[1], packed.Slot1, 1);
+        EmitSelectEdgeSlot(builder, packed, plan.Layout.EdgeSlots[1], 1);
 
         builder.Label(prepare);
         builder.LoadAImmediate(1);
@@ -1159,7 +1165,7 @@ internal static class GameBoyWorldPackVisualLookupEmitter
         builder.XorA();
         builder.StoreA(packed.EdgeReuseReady);
         SetSelectedSlotState(GameBoyPackedCameraRuntime.Requested);
-        EmitWriteSelectedSlotMetadata(builder, packed);
+        EmitWriteSelectedSlotMetadata(builder, packed, slots);
         SetSelectedSlotState(GameBoyPackedCameraRuntime.Preparing);
         builder.JumpAbsolute(0xCD, GameBoyWorldPackRuntimeEmitter.WorldPackValidateLabel);
         builder.LoadAFromB();
@@ -1169,16 +1175,16 @@ internal static class GameBoyWorldPackVisualLookupEmitter
         // The edge window: over a band with padding rows above the scene, and where the rows outside the scene are blank,
         // whose columns' cells outside it the per-cell preparation blanks instead (columnWindowed is the window's column).
         var columnWindowed = rowPadding > 0 && !blanksRowsPastScene;
-        var column = PackedColumn(plan.Pack.Descriptor, rowPadding, blanksRowsPastScene);
+        var columnLength = PackedColumnLength(plan.Pack.Descriptor, rowPadding, blanksRowsPastScene);
         var paddedRowDone = rowPadding > 0 ? builder.CreateLabel("worldpack_edge_padded_row_done") : success;
         if (shownOnce is not null)
         {
-            EmitBlankColumnOutsideScene(builder, packed, column.Length, shownOnce, storeSlotPayloadLength, success);
+            EmitBlankColumnOutsideScene(builder, packed, columnLength, shownOnce, storeSlotPayloadLength, success);
         }
 
         if (rowPadding > 0 || blanksRowsPastScene)
         {
-            EmitPaddedEdgeWindow(builder, packed, plan.Pack.Descriptor, rowPadding, column, blanksRowsPastScene, storeSlotPayloadLength, success, paddedRowDone);
+            EmitPaddedEdgeWindow(builder, packed, plan.Pack.Descriptor, rowPadding, columnLength, blanksRowsPastScene, storeSlotPayloadLength, storeSlotRowHigh, success, paddedRowDone);
         }
 
         if (layout.ColumnPlane is { } columnPlanePlacement)
@@ -1187,13 +1193,11 @@ internal static class GameBoyWorldPackVisualLookupEmitter
                 builder,
                 hardware,
                 ram,
-                plan.Pack.Descriptor,
                 plan.ColumnRegions,
                 columnPlanePlacement,
                 enablePackedAudioService,
                 rowsWrapAtActiveWorld,
-                rowPadding,
-                column.Length,
+                columnLength,
                 columnWindowed,
                 blanksRowsPastScene,
                 storeSlotPayloadLength,
@@ -1208,15 +1212,19 @@ internal static class GameBoyWorldPackVisualLookupEmitter
         var rowLength = builder.CreateLabel("worldpack_edge_row_length");
         var lengthReady = builder.CreateLabel("worldpack_edge_length_ready");
         builder.JumpAbsolute(0xCA, rowLength);
-        builder.LoadAImmediate(column.Length);
         if (columnWindowed)
         {
             // The window left the cells to prepare in PayloadRemaining.
+            builder.LoadAImmediate(columnLength);
             StoreSelectedSlotPayloadLength();
             builder.JumpAbsolute(loop);
         }
+        else
+        {
+            EmitColumnLengthToA(builder, packed, columnLength, blanksRowsPastScene);
+            builder.JumpAbsolute(lengthReady);
+        }
 
-        builder.JumpAbsolute(lengthReady);
         builder.Label(rowLength);
         builder.LoadAImmediate((byte)GameBoyWorldPackRuntimeEmitter.RowPayloadTiles);
         builder.Label(lengthReady);
@@ -1424,20 +1432,19 @@ internal static class GameBoyWorldPackVisualLookupEmitter
         builder.LoadAImmediate(GameBoyPackedCameraRuntime.NoSlot);
         builder.Emit(0x06, (byte)WorldPackRuntimeResult.Miss);
         builder.Emit(0xC9); // RET
-        EmitSelectedSlotByteHelper(builder, packed, setSlotState, GameBoyPackedCameraRuntime.StateOffset);
-        EmitSelectedSlotByteHelper(builder, packed, storeSlotPayloadLength, GameBoyPackedCameraRuntime.PayloadLengthOffset);
+        EmitSelectedSlotByteHelper(builder, packed, slots, setSlotState, GameBoyPackedCameraRuntime.StateOffset);
+        EmitSelectedSlotByteHelper(builder, packed, slots, storeSlotPayloadLength, GameBoyPackedCameraRuntime.PayloadLengthOffset);
+        if (blanksRowsPastScene)
+        {
+            EmitSelectedSlotByteHelper(builder, packed, slots, storeSlotRowHigh, GameBoyPackedCameraRuntime.WorldEdgeHighOffset);
+        }
+
         if (rowsWrapAtActiveWorld)
         {
             EmitIteratorInActiveWorldRoutine(builder, packed);
         }
         }, EdgePreparationBankedGroup);
     }
-
-    // A wrapped column copy reads its second block, the payload minus the first block, from the
-    // column's base. Started on the last row, that block stays inside the column only when the world
-    // has at least payload - 1 rows; a shorter world would read the next column (#1065).
-    private static bool ColumnPlaneHoldsColumnEdge(int hardwareHeight) =>
-        hardwareHeight >= GameBoyWorldPackRuntimeEmitter.MaximumColumnPayloadTiles - 1;
 
     // The row copy goes on from the world's first column at its right edge, which a payload that starts past the last
     // start whose payload fits crosses once; that start exists only in a world of at least one payload of columns
@@ -1461,9 +1468,10 @@ internal static class GameBoyWorldPackVisualLookupEmitter
         Portable2DGameBoyRam.PackedCameraBlock packed,
         WorldPackDescriptor descriptor,
         int rowPadding,
-        (byte Length, int SlackRows) column,
+        byte columnLength,
         bool blanksRowsPastScene,
         string storeSlotPayloadLength,
+        string storeSlotRowHigh,
         string success,
         string rowDone)
     {
@@ -1499,22 +1507,21 @@ internal static class GameBoyWorldPackVisualLookupEmitter
             builder.JumpAbsolute(0xCA, row);
 
             // Column. A camera that streams no rows stands at Y 0 (a Y other than 0 moves it vertically), so a column
-            // starts its slack rows above tilemap row 0, above the world: its first rowPadding and slack cells are
-            // empty, the world's rows from its first follow, as many as the column and the world hold, and the cells
-            // past them are empty too.
-            var blank = Math.Min(rowPadding + column.SlackRows, column.Length);
-            var world = Math.Min(column.Length - blank, descriptor.HardwareHeight);
+            // starts at tilemap row 0, above the world: its first rowPadding cells are empty, the world's rows from its
+            // first follow, as many as the column and the world hold, and the cells past them are empty too.
+            var blank = Math.Min(rowPadding, columnLength);
+            var world = Math.Min(columnLength - blank, descriptor.HardwareHeight);
             builder.XorA();
             builder.StoreA(packed.IteratorLow);
             builder.LoadAImmediate((byte)world);
             builder.StoreA(packed.PayloadRemaining);
-            builder.LoadAImmediate(column.Length);
+            builder.LoadAImmediate(columnLength);
             builder.LoadCFromA();
             EmitZeroFillStagedPayload(builder, packed, "worldpack_padded_column_fill");
             if (world > 0)
             {
                 // The fill left HL past the column's cells: the world's rows go after the blank ones.
-                builder.LoadDe(unchecked((ushort)(blank - column.Length)));
+                builder.LoadDe(unchecked((ushort)(blank - columnLength)));
                 builder.AddHlDe();
                 builder.LoadAFromL();
                 builder.StoreA(packed.DestinationLow);
@@ -1560,7 +1567,7 @@ internal static class GameBoyWorldPackVisualLookupEmitter
             // A row's slot is known by its word's low byte (GameBoySdkOperationLowerer.EmitValidatePackedSlot): one above
             // the world keeps it, no row near it sharing it.
             builder.XorA();
-            EmitStoreSelectedSlotByte(builder, packed, GameBoyPackedCameraRuntime.WorldEdgeHighOffset);
+            builder.JumpAbsolute(0xCD, storeSlotRowHigh);
         }
 
         builder.LoadAImmediate((byte)GameBoyWorldPackRuntimeEmitter.RowPayloadTiles);
@@ -1637,12 +1644,10 @@ internal static class GameBoyWorldPackVisualLookupEmitter
         IZ80FamilyCodeBuilder builder,
         IGameBoyHardwarePrimitives hardware,
         Portable2DGameBoyRam ram,
-        WorldPackDescriptor descriptor,
         IReadOnlyList<GameBoyPlaneRegion> regions,
         GameBoyBankedLocation placement,
         bool enablePackedAudioService,
         bool rowsWrapAtActiveWorld,
-        int rowPadding,
         byte columnLength,
         bool columnWindowed,
         bool blanksRowsPastScene,
@@ -1651,13 +1656,7 @@ internal static class GameBoyWorldPackVisualLookupEmitter
         string failed)
     {
         var packed = ram.PackedCamera.Required();
-        var columnPlaneCopy = regions.Any(region => ColumnPlaneHoldsColumnEdge(region.Columns.Height));
         var rowPlaneCopy = regions.Any(region => RowPlaneHoldsRowEdge(region.Columns.Width));
-        if (!columnPlaneCopy && !rowPlaneCopy)
-        {
-            return;
-        }
-
         var genericPreparation = builder.CreateLabel("worldpack_edge_generic_preparation");
         var rowPlane = builder.CreateLabel("worldpack_row_plane_preparation");
         var columnPlaneBounds = builder.CreateLabel("worldpack_column_plane_bounds");
@@ -1673,73 +1672,59 @@ internal static class GameBoyWorldPackVisualLookupEmitter
 
         builder.LoadA(packed.CommitAxis);
         builder.CompareImmediate(GameBoyPackedCameraRuntime.Column);
-        if (columnPlaneCopy)
+        builder.JumpAbsolute(0xC2, rowPlaneCopy ? rowPlane : genericPreparation);
+        for (var index = 0; index < regions.Count; index++)
         {
-            builder.JumpAbsolute(0xC2, rowPlaneCopy ? rowPlane : genericPreparation);
-            for (var index = 0; index < regions.Count; index++)
+            var world = regions[index].Columns;
+            var last = index == regions.Count - 1;
+            var nextWorld = last ? (regions.Count == 1 ? columnPlaneBounds : genericPreparation) : builder.CreateLabel("worldpack_column_plane_next_world");
+            GameBoyWorldPackSm83Helpers.EmitJumpIfWordOutside(
+                builder,
+                packed.CommitWorldEdgeLow,
+                packed.CommitWorldEdgeHigh,
+                world.OriginX,
+                world.OriginX + world.Width,
+                nextWorld);
+            if (blanksRowsPastScene)
             {
-                var world = regions[index].Columns;
-                var last = index == regions.Count - 1;
-                var nextWorld = last ? (regions.Count == 1 ? columnPlaneBounds : genericPreparation) : builder.CreateLabel("worldpack_column_plane_next_world");
-                GameBoyWorldPackSm83Helpers.EmitJumpIfWordOutside(
-                    builder,
-                    packed.CommitWorldEdgeLow,
-                    packed.CommitWorldEdgeHigh,
-                    world.OriginX,
-                    world.OriginX + world.Width,
-                    nextWorld);
-                if (!ColumnPlaneHoldsColumnEdge(world.Height))
-                {
-                    builder.JumpAbsolute(genericPreparation);
-                }
-                else
-                {
-                    if (blanksRowsPastScene)
-                    {
-                        EmitJumpUnlessPlaneHoldsColumn(builder, packed, world, columnLength, genericPreparation);
-                    }
-                    else
-                    {
-                        EmitStartRowInWorld(builder, packed, descriptor, world, rowPadding, genericPreparation, columnPlaneBounds);
-                    }
-
-                    builder.LoadAImmediate(columnLength);
-                    if (!columnWindowed)
-                    {
-                        builder.StoreA(packed.PayloadRemaining);
-                    }
-
-                    builder.JumpAbsolute(0xCD, storeSlotPayloadLength);
-                    if (blanksRowsPastScene)
-                    {
-                        EmitBlankCellsAboveWorld(builder, packed);
-                    }
-
-                    EmitColumnPlaneCopy(
-                        builder,
-                        packed,
-                        regions[index],
-                        placement,
-                        enablePackedAudioService,
-                        columnWindowed,
-                        blanksRowsPastScene,
-                        success);
-                }
-
-                if (!last)
-                {
-                    builder.Label(nextWorld);
-                }
+                EmitJumpUnlessPlaneHoldsColumn(builder, packed, world, columnLength, genericPreparation);
             }
 
-            builder.Label(columnPlaneBounds);
-            builder.Emit(0x06, (byte)WorldPackRuntimeResult.BoundsError);
-            builder.JumpAbsolute(failed);
+            if (columnWindowed)
+            {
+                builder.LoadAImmediate(columnLength);
+            }
+            else
+            {
+                // A camera that streams no rows copies from the world's first row, no further than its last.
+                EmitColumnLengthToA(builder, packed, blanksRowsPastScene ? columnLength : (byte)Math.Min(columnLength, world.Height), blanksRowsPastScene);
+                builder.StoreA(packed.PayloadRemaining);
+            }
+
+            builder.JumpAbsolute(0xCD, storeSlotPayloadLength);
+            if (blanksRowsPastScene)
+            {
+                EmitBlankCellsAboveWorld(builder, packed);
+            }
+
+            EmitColumnPlaneCopy(
+                builder,
+                packed,
+                regions[index],
+                placement,
+                enablePackedAudioService,
+                blanksRowsPastScene,
+                success);
+
+            if (!last)
+            {
+                builder.Label(nextWorld);
+            }
         }
-        else
-        {
-            builder.JumpAbsolute(0xCA, genericPreparation);
-        }
+
+        builder.Label(columnPlaneBounds);
+        builder.Emit(0x06, (byte)WorldPackRuntimeResult.BoundsError);
+        builder.JumpAbsolute(failed);
 
         if (rowPlaneCopy)
         {
@@ -1819,51 +1804,6 @@ internal static class GameBoyWorldPackVisualLookupEmitter
         builder.Label(genericPreparation);
     }
 
-    // The column request's start row counts round the composite's height (rows are the same in every world, and a
-    // column steps back the diagonal slack from the camera's top row), the plane holds each world at its own height.
-    // Translates the start row into the world's: a row inside it stays, a row in the slack above counts from its
-    // last row, and a row in the padding below it is no cell of the world (the generic preparation shows the
-    // padding). A world as tall as the composite has no padding, and a start outside it is a bounds error.
-    private static void EmitStartRowInWorld(
-        IZ80FamilyCodeBuilder builder,
-        Portable2DGameBoyRam.PackedCameraBlock packed,
-        WorldPackDescriptor descriptor,
-        GameBoyPackedWorldColumns world,
-        int rowPadding,
-        string genericPreparation,
-        string bounds)
-    {
-        var low = packed.IteratorLow;
-        var high = packed.IteratorHigh;
-        var composite = descriptor.HardwareHeight;
-        if (rowPadding > 0 || world.Height >= composite)
-        {
-            GameBoyWorldPackSm83Helpers.EmitJumpIfWordOutside(builder, low, high, 0, world.Height, bounds);
-            return;
-        }
-
-        var aboveWorld = builder.CreateLabel("worldpack_column_plane_start_row_outside");
-        var inWorld = builder.CreateLabel("worldpack_column_plane_start_row_in_world");
-        GameBoyWorldPackSm83Helpers.EmitJumpIfWordOutside(builder, low, high, 0, world.Height, aboveWorld);
-        builder.JumpAbsolute(inWorld);
-        builder.Label(aboveWorld);
-        GameBoyWorldPackSm83Helpers.EmitJumpIfWordOutside(
-            builder,
-            low,
-            high,
-            composite - GameBoyWorldPackRuntimeEmitter.DiagonalColumnRowSlack,
-            composite,
-            genericPreparation);
-        var shift = composite - world.Height;
-        builder.LoadA(low);
-        builder.SubtractAImmediate(shift & 0xFF);
-        builder.StoreA(low);
-        builder.LoadA(high);
-        builder.SbcAImmediate(shift >> 8);
-        builder.StoreA(high);
-        builder.Label(inWorld);
-    }
-
     // Where the rows outside the scene are blank (#3644) the column's start is a signed world row (EmitPaddedEdgeWindow),
     // and the plane serves a column that reaches into the world: the cells it copies from the world's rows, and blank
     // cells above them (EmitBlankCellsAboveWorld) and below them (the copy's second block). A world lower than the
@@ -1923,6 +1863,32 @@ internal static class GameBoyWorldPackVisualLookupEmitter
         builder.Label(inWorld);
     }
 
+    // A = the cells of a column of `cells`. Under a camera that streams no rows its first cell lies as far down the screen
+    // as in the tile map, and none that would pass the tile map's last row, back onto the screen's first, goes in.
+    private static void EmitColumnLengthToA(IZ80FamilyCodeBuilder builder, Portable2DGameBoyRam.PackedCameraBlock packed, byte cells, bool streamsRows)
+    {
+        if (streamsRows)
+        {
+            builder.LoadAImmediate(cells);
+            return;
+        }
+
+        const int lastRow = 18; // the one under the screen's
+        var onScreen = builder.CreateLabel("worldpack_edge_column_on_screen");
+        var counted = builder.CreateLabel("worldpack_edge_column_counted");
+        builder.LoadA(packed.CommitTargetStart);
+        builder.CompareImmediate(lastRow);
+        builder.JumpRelative(0x38, onScreen); // JR C
+        builder.LoadAImmediate(lastRow); // a cell that no row of the screen shows
+        builder.Label(onScreen);
+        builder.Emit(0x2F); // CPL
+        builder.AddAImmediate(lastRow + 2); // A = the rows from the first cell's to that one
+        builder.CompareImmediate(cells);
+        builder.JumpRelative(0x38, counted); // JR C
+        builder.LoadAImmediate(cells);
+        builder.Label(counted);
+    }
+
     // HL = the plane address of the region's column named by the two bytes at columnLow and columnHigh (a map column,
     // counted from the region's world origin).
     private static void EmitPlaneColumnBase(
@@ -1957,26 +1923,16 @@ internal static class GameBoyWorldPackVisualLookupEmitter
         GameBoyPlaneRegion region,
         GameBoyBankedLocation placement,
         bool enablePackedAudioService,
-        bool windowedInWorld,
         bool blanksPastWorld,
         string success)
     {
         var hardwareHeight = region.Columns.Height;
-        var noWrap = builder.CreateLabel("worldpack_column_plane_no_wrap");
-        var wraps = builder.CreateLabel("worldpack_column_plane_wraps");
-        var countsReady = builder.CreateLabel("worldpack_column_plane_counts_ready");
-        var noSecondBlock = builder.CreateLabel("worldpack_column_plane_no_second_block");
-        var copied = builder.CreateLabel("worldpack_column_plane_copied");
-        var maximumPayloadTiles = GameBoyWorldPackRuntimeEmitter.MaximumColumnPayloadTiles;
-        var lastNonWrappingStartRow = Math.Max(0, hardwareHeight - maximumPayloadTiles);
-
         EmitPlaneColumnBase(
             builder,
             region,
             placement,
             packed.CommitWorldEdgeLow,
             packed.CommitWorldEdgeHigh);
-        builder.PushHl(); // Column base for the optional wrapped second block.
         builder.LoadA(packed.IteratorLow);
         builder.LoadEFromA();
         builder.LoadA(packed.IteratorHigh);
@@ -1988,81 +1944,62 @@ internal static class GameBoyWorldPackVisualLookupEmitter
             builder.JumpAbsolute(0xCD, GameBoyPackedCameraRuntimeEmitter.WorldPackObserveFrameWrapLabel);
         }
 
-        if (windowedInWorld)
+        var counted = builder.CreateLabel("worldpack_column_plane_counted");
+        builder.LoadA(packed.PayloadRemaining);
+        builder.LoadBFromA();
+        if (blanksPastWorld)
         {
-            // The padded window holds only cells inside the column, so there is no second block.
-            builder.JumpAbsolute(noWrap);
-        }
-        else if (hardwareHeight < maximumPayloadTiles)
-        {
-            builder.JumpAbsolute(wraps);
-        }
-        else
-        {
-            builder.LoadA(packed.IteratorHigh);
-            builder.CompareImmediate(lastNonWrappingStartRow >> 8);
-            builder.JumpAbsolute(0xDA, noWrap);
-            builder.JumpAbsolute(0xC2, wraps);
+            // B = the cells in the world, and C = those past its last row.
+            var maximumPayloadTiles = GameBoyWorldPackRuntimeEmitter.MaximumColumnPayloadTiles;
+            builder.Emit(0x0E, 0); // LD C,0
+            if (hardwareHeight >= maximumPayloadTiles)
+            {
+                var past = builder.CreateLabel("worldpack_column_plane_reaches_past");
+                var lastWholeStartRow = hardwareHeight - maximumPayloadTiles;
+                builder.LoadA(packed.IteratorHigh);
+                builder.CompareImmediate(lastWholeStartRow >> 8);
+                builder.JumpAbsolute(0xDA, counted);
+                builder.JumpAbsolute(0xC2, past);
+                builder.LoadA(packed.IteratorLow);
+                builder.CompareImmediate(lastWholeStartRow & 0xFF);
+                builder.JumpAbsolute(0xDA, counted);
+                builder.JumpAbsolute(0xCA, counted);
+                builder.Label(past);
+            }
+
             builder.LoadA(packed.IteratorLow);
-            builder.CompareImmediate(lastNonWrappingStartRow & 0xFF);
-            builder.JumpAbsolute(0xDA, noWrap);
-            builder.JumpAbsolute(0xCA, noWrap);
+            builder.LoadCFromA();
+            builder.LoadAImmediate(hardwareHeight & 0xFF);
+            builder.SubtractAFromC();
+            builder.LoadBFromA();
+            builder.LoadA(packed.PayloadRemaining);
+            builder.SubtractB();
+            builder.LoadCFromA();
         }
 
-        builder.Label(wraps);
-        builder.LoadA(packed.IteratorLow);
-        builder.LoadCFromA();
-        builder.LoadAImmediate(hardwareHeight & 0xFF);
-        builder.SubtractAFromC();
-        builder.LoadBFromA();
-        builder.LoadA(packed.PayloadRemaining);
-        builder.SubtractB();
-        builder.LoadCFromA();
-        builder.JumpAbsolute(countsReady);
-
-        builder.Label(noWrap);
-        builder.LoadA(packed.PayloadRemaining);
-        builder.LoadBFromA();
-        builder.Emit(0x0E, 0);  // LD C,0: no wrapped second block.
-        builder.Label(countsReady);
+        builder.Label(counted);
         builder.LoadA(packed.DestinationLow);
         builder.LoadEFromA();
         builder.LoadA(packed.DestinationHigh);
         builder.LoadDFromA();
         builder.JumpAbsolute(0xCD, GameBoyWorldPackRuntimeEmitter.WorldPackColumnPlaneCopyBlockLabel);
-
-        builder.LoadAFromC();
-        builder.CompareImmediate(0);
-        builder.JumpAbsolute(0xCA, noSecondBlock);
-        builder.PopHl();
         if (blanksPastWorld)
         {
             // The cells past the world's last row are the blank tile, where the rows outside the scene are (#3644).
+            var copied = builder.CreateLabel("worldpack_column_plane_copied");
             var blank = builder.CreateLabel("worldpack_column_plane_blank_below");
+            builder.LoadAFromC();
+            builder.CompareImmediate(0);
+            builder.JumpAbsolute(0xCA, copied);
             builder.XorA();
             builder.Label(blank);
             builder.Emit(0x12); // LD (DE),A
             builder.Emit(0x13); // INC DE
             builder.Emit(0x0D); // DEC C
             builder.JumpRelative(0x20, blank); // JR NZ
-            builder.JumpAbsolute(copied);
-        }
-        else
-        {
-            if (enablePackedAudioService)
-            {
-                builder.JumpAbsolute(0xCD, GameBoyPackedCameraRuntimeEmitter.WorldPackObserveFrameWrapLabel);
-            }
-
-            builder.LoadAFromC();
-            builder.LoadBFromA();
-            builder.JumpAbsolute(0xCD, GameBoyWorldPackRuntimeEmitter.WorldPackColumnPlaneCopyBlockLabel);
-            builder.JumpAbsolute(copied);
+            builder.Label(copied);
         }
 
-        builder.Label(noSecondBlock);
-        builder.PopHl();
-        builder.Label(copied);
         EmitAdvancePlaneIterator(builder, packed, "column", "height", null, hardwareHeight, hardwareHeight);
         builder.XorA();
         builder.StoreA(packed.PayloadRemaining);
@@ -2723,7 +2660,6 @@ internal static class GameBoyWorldPackVisualLookupEmitter
         IZ80FamilyCodeBuilder builder,
         Portable2DGameBoyRam.PackedCameraBlock packed,
         RuntimeRamRange payload,
-        ushort metadata,
         byte slot)
     {
         builder.LoadAImmediate(slot);
@@ -2734,21 +2670,44 @@ internal static class GameBoyWorldPackVisualLookupEmitter
         builder.StoreA(packed.DestinationHigh);
     }
 
-    private static void EmitWriteSelectedSlotMetadata(IZ80FamilyCodeBuilder builder, Portable2DGameBoyRam.PackedCameraBlock packed)
+    // `emit` for the slot that SelectedSlot names, with the address of its metadata, each one left through `done`. Changes A.
+    private static void EmitForSelectedSlot(
+        IZ80FamilyCodeBuilder builder,
+        Portable2DGameBoyRam.PackedCameraBlock packed,
+        int slots,
+        Action<ushort> emit,
+        Action done)
+    {
+        var others = Enumerable.Range(1, slots - 1).Select(slot => (Slot: slot, Label: builder.CreateLabel($"worldpack_edge_slot_{slot}"))).ToArray();
+        builder.LoadA(packed.SelectedSlot);
+        foreach (var (slot, label) in others)
+        {
+            builder.CompareImmediate(slot);
+            builder.JumpAbsolute(0xCA, label);
+        }
+
+        emit(packed.Slot0);
+        foreach (var (slot, label) in others)
+        {
+            done();
+            builder.Label(label);
+            emit(GameBoyPackedCameraRuntime.SlotMetadata(packed, slot));
+        }
+    }
+
+    private static void EmitWriteSelectedSlotMetadata(IZ80FamilyCodeBuilder builder, Portable2DGameBoyRam.PackedCameraBlock packed, int slots)
     {
         var slotMap = GameBoyPackedCameraRuntime.SlotMap;
         var fields = slotMap.InSlotOrder(
             PackedCameraSlotSchema.DescriptorFields.Where(field => field != PackedCameraSlotField.PayloadLength)).ToArray();
         var firstOffset = slotMap.OffsetOf(fields[0]);
-        var slot1 = builder.CreateLabel("worldpack_edge_write_slot_1_metadata");
         var copy = builder.CreateLabel("worldpack_edge_write_metadata_copy");
-        builder.LoadA(packed.SelectedSlot);
-        builder.CompareImmediate(1);
-        builder.JumpAbsolute(0xCA, slot1);
-        builder.LoadHl(checked((ushort)(packed.Slot0 + firstOffset)));
-        builder.JumpAbsolute(copy);
-        builder.Label(slot1);
-        builder.LoadHl(checked((ushort)(packed.Slot1 + firstOffset)));
+        EmitForSelectedSlot(
+            builder,
+            packed,
+            slots,
+            metadata => builder.LoadHl(checked((ushort)(metadata + firstOffset))),
+            () => builder.JumpAbsolute(copy));
         builder.Label(copy);
         var offset = firstOffset;
         foreach (var field in fields)
@@ -2770,42 +2729,22 @@ internal static class GameBoyWorldPackVisualLookupEmitter
     private static void EmitSelectedSlotByteHelper(
         IZ80FamilyCodeBuilder builder,
         Portable2DGameBoyRam.PackedCameraBlock packed,
+        int slots,
         string label,
         int offset)
     {
-        var slot1 = builder.CreateLabel($"{label}_slot_1");
         builder.Label(label);
         builder.PushAf();
-        builder.LoadA(packed.SelectedSlot);
-        builder.CompareImmediate(1);
-        builder.JumpAbsolute(0xCA, slot1);
-        builder.PopAf();
-        builder.StoreA(checked((ushort)(packed.Slot0 + offset)));
-        builder.Emit(0xC9);
-        builder.Label(slot1);
-        builder.PopAf();
-        builder.StoreA(checked((ushort)(packed.Slot1 + offset)));
-        builder.Emit(0xC9);
-    }
-
-    // A into the selected slot's byte at `offset`. Changes B.
-    private static void EmitStoreSelectedSlotByte(
-        IZ80FamilyCodeBuilder builder,
-        Portable2DGameBoyRam.PackedCameraBlock packed,
-        int offset)
-    {
-        var slot1 = builder.CreateLabel("worldpack_edge_slot_byte_slot_1");
-        var done = builder.CreateLabel("worldpack_edge_slot_byte_done");
-        builder.LoadBFromA();
-        builder.LoadA(packed.SelectedSlot);
-        builder.CompareImmediate(1);
-        builder.JumpAbsolute(0xCA, slot1);
-        builder.LoadAFromB();
-        builder.StoreA(checked((ushort)(packed.Slot0 + offset)));
-        builder.JumpAbsolute(done);
-        builder.Label(slot1);
-        builder.LoadAFromB();
-        builder.StoreA(checked((ushort)(packed.Slot1 + offset)));
-        builder.Label(done);
+        EmitForSelectedSlot(
+            builder,
+            packed,
+            slots,
+            metadata =>
+            {
+                builder.PopAf();
+                builder.StoreA(checked((ushort)(metadata + offset)));
+            },
+            builder.Return);
+        builder.Return();
     }
 }

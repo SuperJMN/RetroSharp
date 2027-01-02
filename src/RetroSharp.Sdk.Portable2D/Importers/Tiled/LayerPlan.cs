@@ -33,10 +33,10 @@ public readonly record struct LayerAnswer(LayerCost? Cost, string? Limit)
 /// <param name="Buffer">The cells of the console's tile map, which wraps on both axes.</param>
 public readonly record struct LayerView((int Width, int Height) Screen, int PlayfieldHeight, Size2D Buffer)
 {
-    /// <summary>The columns of the scene, and of the widest one of the program.</summary>
-    public int SceneWidth { get; init; }
+    /// <summary>The cells of the scene, and of every one of the program.</summary>
+    public Size2D Scene { get; init; }
 
-    public int WidestScene { get; init; }
+    public IReadOnlyList<Size2D> Scenes { get; init; } = [];
 
     /// <summary>The axes the scene repeats on.</summary>
     public ScrollAxes Repeats { get; init; }

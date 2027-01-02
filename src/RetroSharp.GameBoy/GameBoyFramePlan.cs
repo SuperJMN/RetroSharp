@@ -39,7 +39,7 @@ public sealed partial class GameBoyFramePlan
             extension.PrepareFrame(frame);
         }
 
-        frame.SecondMap = program.MachineExtensions.SelectSingleOrDefault(extension => extension.SecondMap, "Game Boy background map selection");
+        frame.RasterEntries = program.MachineExtensions.Extensions.Select(extension => extension.RasterEntries).DefaultIfEmpty().Max();
         frame.PendingTransfer = program.MachineExtensions.SelectSingleOrDefault(extension => extension.PendingTransfer, "Game Boy pending VBlank transfer");
         return frame;
     }
@@ -51,15 +51,14 @@ public sealed partial class GameBoyFramePlan
     internal bool DrainsCells => WaitsForFrames && WritesCells;
 
     private bool publishesScroll;
-    private GameBoySecondMap? SecondMap { get; set; }
-    internal bool ShowsSecondMap => SecondMap is not null;
-    internal bool SplitsMap => SecondMap?.Split == true;
-    internal bool TurnsWindowOff => SecondMap?.TurnsWindowOff == true;
+
+    /// <summary>The entries of the longest list a frame wait publishes (<see cref="GameBoyRaster"/>), 0 in a program that publishes the scroll shadow.</summary>
+    internal int RasterEntries { get; private set; }
+
     internal bool CountsSteps { get; private set; }
     internal Action<GameBoyLoweringContext, string?>? PendingTransfer { get; private set; }
     internal Action<GameBoyLoweringContext>? AfterPublication { get; private set; }
     internal Action<GameBoyLoweringContext>? CellDrain { get; private set; }
-    internal Action<GameBoyLoweringContext>? MapPublication => SecondMap?.Publish;
 
     public void PublishScroll() => publishesScroll = true;
     public void ObserveCompletedSteps() => CountsSteps = true;
@@ -121,9 +120,7 @@ public sealed partial class GameBoyFramePlan
     /// <summary>The publication of the sprites and of the scroll the program makes.</summary>
     public long PublicationCycles =>
         (RetainsSprites ? SpritePublicationCycles : 0)
-        + (MapPublication is not null
-            ? (SplitsMap ? GameBoyMapPublication.SplitPublicationTCycles : GameBoyMapPublication.PublicationTCycles)
-              + (TurnsWindowOff ? GameBoyMapPublication.WindowChoiceTCycles : 0)
+        + (RasterEntries != 0 ? GameBoyRaster.PublicationTCycles(RasterEntries)
             : PublishesScroll ? ScrollPublicationCycles
             : 0);
 

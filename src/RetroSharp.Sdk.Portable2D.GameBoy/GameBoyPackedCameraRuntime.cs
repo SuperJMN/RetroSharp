@@ -9,8 +9,10 @@ internal static class GameBoyPackedCameraRuntime
     internal const int SlotMetadataBytes = 10;
 
     // The packed camera's prepare/commit slots, which PackedCameraBlock declares one right after the other, so
-    // SlotMetadata below reaches one by its number.
+    // SlotMetadata below reaches one by its number, and the slot of the bands' columns after them, in a program with bands.
     internal const int SlotCount = 2;
+
+    internal const int BandSlot = SlotCount;
 
     internal const int StateOffset = 0;
     internal const int AxisOffset = 1;
@@ -90,7 +92,7 @@ internal static class GameBoyPackedCameraRuntime
 
     internal static ushort SlotMetadata(Portable2DGameBoyRam.PackedCameraBlock packed, int slot)
     {
-        if (slot < 0 || slot >= SlotCount)
+        if (slot is < 0 or > BandSlot)
         {
             throw new ArgumentOutOfRangeException(nameof(slot));
         }

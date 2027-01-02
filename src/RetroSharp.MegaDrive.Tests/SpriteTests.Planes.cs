@@ -522,8 +522,8 @@ public sealed partial class SpriteTests
     [InlineData(0.5, 1, 0.25, 0, "", "'near'", "the Mega Drive's plane B already shows layer 'far'")]
     [InlineData(1.5, 1, 0.25, 0, "", "'far'", "it moves faster than the scene and does not fit the Mega Drive's plane B, which takes one column and one row a frame")]
     // The scene's first tile lies under both, so either could be a band.
-    [InlineData(0.5, 0.5, 0.25, 12, "Scene.Cover(rows: 2);", "'far'", "the Mega Drive moves a band of scanlines only across, and down with the scene")]
-    [InlineData(-2.5, 1, 0.25, 12, "", "'far'", "it moves more than twice as fast as the scene, and the Mega Drive draws two columns of a band a frame")]
+    [InlineData(0.5, 0.5, 0.25, 12, "Scene.Cover(rows: 2);", "'far'", "a band of scanlines moves only across, and down with the scene")]
+    [InlineData(-2.5, 1, 0.25, 12, "", "'far'", "it moves more than twice as fast as the scene, and this console draws two columns of a band a frame")]
     public void A_layer_the_console_cannot_show_apart_is_drawn_with_the_scene_and_the_build_says_why(
         double factorX, double factorY, double nearFactorX, int sceneFrom, string cover, string layer, string reason)
     {

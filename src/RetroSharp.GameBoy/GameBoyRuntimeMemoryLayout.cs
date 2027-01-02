@@ -13,7 +13,6 @@ internal static class GameBoyRuntimeMemoryLayout
 
     internal static readonly RuntimeRamRange UserLocals = new("user locals", 0xC000, 0x00E0);
     internal static readonly RuntimeRamRange VBlankScrollState = new("vblank scroll shadow", VBlankScroll.X, 0x0002);
-    internal static readonly RuntimeRamRange BackgroundSplitState = new("background split scroll", BackgroundSplit.Scroll, BackgroundSplit.StateBytes);
     internal static readonly RuntimeRamRange PaletteWriteState = new("palette write shadow", PaletteWrites.Shadow, PaletteWrites.StateBytes);
     internal static readonly RuntimeRamRange RuntimeFrameState = new("runtime frame step counter", Runtime.GameplayTickCount, 0x0001);
     internal static readonly RuntimeRamRange TileUploadState = new("tile upload queue", TileUploads.Held, TileUploads.Rows + 256 - TileUploads.Held);
@@ -44,7 +43,6 @@ internal static class GameBoyRuntimeMemoryLayout
     [
         UserLocals,
         VBlankScrollState,
-        BackgroundSplitState,
         PaletteWriteState,
         RuntimeFrameState,
         TileUploadState,
@@ -96,7 +94,6 @@ internal static class GameBoyRuntimeMemoryLayout
         UserLocals,
         "WRAM",
         [
-            ("background split", typeof(BackgroundSplit)),
             ("palette writes", typeof(PaletteWrites)),
             ("banking", typeof(Banking)),
             ("runtime", typeof(Runtime)),
@@ -150,14 +147,6 @@ internal static class GameBoyRuntimeMemoryLayout
         internal const int Registers = 3;
         internal const ushort Dirty = Shadow + Registers;
         internal const int StateBytes = Registers + 1;
-    }
-
-    // The background split at a scanline (GameBoyPageBand, #3704): the scroll (X then Y) the last frame wait published
-    // above the split, which the vertical blank's interrupt writes again.
-    internal static class BackgroundSplit
-    {
-        internal const ushort Scroll = 0xC0E2;
-        internal const int StateBytes = 2;
     }
 
     // The OAM shadow each frame wait's DMA publishes; the sprites' table and draws are Portable2D's RAM (#4908).

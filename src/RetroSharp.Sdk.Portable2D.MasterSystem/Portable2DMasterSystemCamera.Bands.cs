@@ -10,19 +10,10 @@ using RetroSharp.Sdk.Portable2D.Z80Family;
 using RetroSharp.Z80Family.Lowering;
 using Scroll = RetroSharp.MasterSystem.Lowering.MasterSystemLoweringMemory.VBlankScroll;
 
-// Bands of the background that move across at a speed of their own, by register 8 at their first lines. A table in the
-// cartridge says for each scene who moves each of its rows, the scene or a band, and RAM holds the answer for the rows of
-// the name table. Every question about a row reads it: the lines of the splits, the cells of a column, and the position a
-// whole row is staged from. The rows above the scene are its first's, and those below it the scene's.
+// The bands of Portable2DZ80FamilyBands on this console: register 8 from their first lines on, and the cells of a column as
+// the bytes the VDP takes. RAM holds the rows' movers a fixed distance past the staged column's tiles, in their page.
 public sealed partial class Portable2DMasterSystemCamera
 {
-    private const string BandsLabel = "camera_bands";
-    private const string BandsResetLabel = "camera_bands_reset";
-    private const string BandColumnsLabel = "camera_band_columns";
-    private const string BandCellsLabel = "camera_band_cells";
-    private const string BandRowsLabel = "camera_band_rows";
-    private const string BandRowLabel = "camera_band_row";
-    private const string BandPositionLabel = "camera_band_position";
     private const string BandRowPositionLabel = "camera_band_row_position";
 
     private IReadOnlyList<(int Id, MasterSystemWorld World, BandWork Work)> Scenes => scenes ??=
@@ -48,8 +39,6 @@ public sealed partial class Portable2DMasterSystemCamera
     // The name table's rows by who moves them, which lie a fixed distance past the staged column's tiles in their page.
     private ushort RowMovers => ram.StagedColumn.Required().Movers;
 
-    private static string SceneMoversLabel(int id) => $"camera_band_movers_{id}";
-
     private void ReserveBands()
     {
         if (HasBands)
@@ -58,163 +47,193 @@ public sealed partial class Portable2DMasterSystemCamera
         }
     }
 
+    private Portable2DZ80FamilyBands FamilyBands => familyBands ??= new(new BandPrimitives(this));
+
+    private Portable2DZ80FamilyBands? familyBands;
+
+    private MasterSystemLoweringContext bandContext = null!;
+
     private void EmitBandRoutines(MasterSystemLoweringContext context)
     {
-        EmitBandsRoutine(context);
-        EmitBandsResetRoutine();
-        EmitBandColumnsRoutine();
-        EmitBandCellsRoutine();
-        EmitBandRowRoutines();
-        EmitBandPositionRoutines();
-        foreach (var (id, scene, work) in Scenes.Where(scene => scene.World.Bands.Count != 0))
-        {
-            builder.Label(SceneMoversLabel(id));
-            builder.Emit([.. from row in Enumerable.Range(0, Math.Min(scene.Height, byte.MaxValue))
-                             select (byte)LayerStrip.At(work.Strips, row).Mover]);
-        }
+        bandContext = context;
+        FamilyBands.EmitRoutines();
+        EmitBandRowPositionRoutine();
     }
 
-    // The active scene's part of a routine, for each scene with bands, and then past it. A scene without bands does nothing.
-    private void EmitForActiveBands(Action<int, MasterSystemWorld> emit)
+    internal void EmitJumpIfRowStays(string stays) => FamilyBands.EmitJumpIfRowStays(stays);
+
+    private sealed class BandPrimitives(Portable2DMasterSystemCamera camera) : IPortable2DZ80FamilyBandPrimitives
     {
-        var done = builder.CreateLabel("camera_bands_scene_done");
-        foreach (var (id, scene, _) in Scenes.Where(scene => scene.World.Bands.Count != 0))
+        public IZ80FamilyCodeBuilder Builder => camera.builder;
+
+        public IReadOnlyList<Portable2DZ80FamilyBandScene> Scenes { get; } =
+        [
+            .. camera.Scenes.Where(scene => scene.World.Bands.Count != 0)
+                .Select(scene => new Portable2DZ80FamilyBandScene(scene.Id, scene.World.Height, scene.World.Bands)),
+        ];
+
+        public ushort? ActiveScene => camera.activatesWorlds ? camera.Activation.ActiveWorld : null;
+
+        public Portable2DZ80FamilyBandState State => camera.Bands.State(camera.RowMovers);
+
+        public int RingRows => camera.NameTableRows;
+
+        public int VisibleRows => camera.VisibleRows + 1;
+
+        public int TrailingColumn => camera.Plan.Columns.TrailingEdge;
+
+        public int LeadingColumn => camera.Plan.Columns.LeadingEdge;
+
+        public void EmitRuntime(RuntimeRoutine routine) => camera.bandContext.Expressions.EmitRuntime(routine);
+
+        public void EmitCameraXToHl() => Builder.LoadHlAbsolute(camera.Cam.XLow);
+
+        public void EmitTopRowToA()
         {
-            var other = builder.CreateLabel("camera_bands_scene_other");
-            if (activatesWorlds)
+            if (camera.Features.StreamsRows)
             {
-                builder.LoadA(Activation.ActiveWorld);
-                builder.CompareImmediate((byte)id);
-                builder.JumpAbsolute(0xC2, other); // JP NZ
+                Builder.LoadA(camera.Cam.TopSlot);
+            }
+            else
+            {
+                Builder.XorA();
+            }
+        }
+
+        public void EmitSecondRowLineToA()
+        {
+            if (!camera.Features.StreamsRows)
+            {
+                Builder.LoadAImmediate((byte)(camera.profile.WindowY + 8));
+                return;
             }
 
-            emit(id, scene);
-            builder.JumpAbsolute(done);
-            builder.Label(other);
+            Builder.LoadA(camera.Cam.YLow);
+            Builder.AndImmediate(7);
+            Builder.Emit(0xED, 0x44); // NEG
+            Builder.AddAImmediate((byte)(camera.profile.WindowY + 8));
         }
 
-        builder.Label(done);
-    }
-
-    // The bands' positions for the camera's, when it moved across, and the splits down the screen: register 8 from the line
-    // of each row that another moves than the row above it.
-    private void EmitBandsRoutine(MasterSystemLoweringContext context)
-    {
-        var placed = $"{BandsLabel}_placed";
-        var row = $"{BandsLabel}_row";
-        var next = $"{BandsLabel}_next";
-        var inRing = $"{BandsLabel}_in_ring";
-        builder.Label(BandsLabel);
-        builder.LoadHlAbsolute(Cam.XLow);
-        builder.LoadDeAbsolute(Bands.PlacedX);
-        builder.Emit(0xB7);       // OR A
-        builder.Emit(0xED, 0x52); // SBC HL,DE
-        builder.JumpAbsolute(0xCA, placed); // JP Z
-        builder.LoadHlAbsolute(Cam.XLow);
-        builder.StoreHlAbsolute(Bands.PlacedX);
-        builder.StoreHlAbsolute(Bands.Mover(0));
-        EmitForActiveBands((_, scene) =>
+        public void EmitStartPicture()
         {
-            foreach (var (band, index) in scene.Bands.Select((band, index) => (band, index)))
+            EmitRegister8ToA();
+            Builder.StoreA(Scroll.Register8);
+            camera.bandContext.Video.EmitStartScrollSplits();
+        }
+
+        public void EmitSplit()
+        {
+            EmitRegister8ToA();
+            camera.bandContext.Video.EmitScrollSplit();
+        }
+
+        // A = register 8 for the position of mover D.
+        private void EmitRegister8ToA()
+        {
+            camera.FamilyBands.EmitPositionOfDToA();
+            Builder.Emit(0xED, 0x44); // NEG
+            Builder.AddAImmediate((byte)camera.profile.WindowX);
+        }
+
+        public void EmitFirstRowToHlAndA()
+        {
+            if (camera.Features.StreamsRows)
             {
-                context.Expressions.EmitRuntime(band.X.Place(Word(Bands.PlacedX), Word(Bands.Mover(index + 1)), Bands.Placing));
+                camera.EmitCameraTopRowToHl();
+                Builder.LoadA(camera.Cam.TopSlot);
+                return;
             }
-        });
-        builder.Label(placed);
 
-        if (Features.StreamsRows)
-        {
-            builder.LoadA(Cam.TopSlot);
-            builder.AddAImmediate((byte)RowMovers);
-        }
-        else
-        {
-            builder.LoadAImmediate((byte)RowMovers);
+            Builder.XorA();
+            camera.EmitSubtractImageRowFromA();
+            Builder.LoadLFromA();
+            Builder.AddAFromA();
+            Builder.SbcAFromA(); // $FF for a negative one
+            Builder.LoadHFromA();
+            Builder.XorA();
         }
 
-        builder.LoadLFromA();
-        builder.LoadHImmediate((byte)(RowMovers >> 8));
-        builder.LoadDFromHl(); // D = who moves the row
-        EmitRegister8ToA();
-        builder.StoreA(Scroll.Register8);
-        builder.PushHl();
-        context.Video.EmitStartScrollSplits();
-        builder.PopHl();
-        if (Features.StreamsRows)
+        // The column goes through the staged column before the scene's own takes it.
+        public void EmitColumnEntered()
         {
-            builder.LoadA(Cam.YLow);
-            builder.AndImmediate(7);
-            builder.Emit(0xED, 0x44); // NEG
-            builder.AddAImmediate((byte)(profile.WindowY + 8));
+            var blank = $"{Portable2DZ80FamilyBands.ColumnsLabel}_blank";
+            var staged = $"{Portable2DZ80FamilyBands.ColumnsLabel}_staged";
+            Builder.LoadAFromL();
+            camera.EmitStoreBandPlace();
+            if (camera.tilemapWrites is { HoldsScenePrints: true } prints)
+            {
+                Builder.PushHl();
+                Builder.LoadAFromL();
+                Builder.AndImmediate((byte)(camera.Plan.Columns.RingCells - 1));
+                prints.EmitForgetColumnCall();
+                Builder.PopHl();
+            }
+
+            camera.EmitLoadWidthToDe();
+            Builder.PushHl();
+            Builder.Emit(0xB7);       // OR A
+            Builder.Emit(0xED, 0x52); // SBC HL,DE: carry for a column of the scene
+            Builder.PopHl();
+            Builder.JumpRelative(0x30, blank); // JR NC
+            Builder.Call(StageColumnLabel);
+            Builder.JumpRelative(0x18, staged); // JR
+            Builder.Label(blank);
+            Builder.Call(StageBlankColumnLabel);
+            Builder.Label(staged);
+            Builder.LoadA(camera.Bands.Band);
+            Builder.Call(Portable2DZ80FamilyBands.CellsLabel);
         }
-        else
+
+        public void EmitAfterColumn(string again, string next) => Builder.JumpAbsolute(again);
+
+        public void EmitStagedRowToA() => stagedRows = camera.EmitColumnFirstRowToA();
+
+        public void EmitStagedRowsToB() => camera.EmitColumnRowsToB(stagedRows);
+
+        private int stagedRows;
+
+        public void EmitFindRow(string find, string none)
         {
-            builder.LoadAImmediate((byte)(profile.WindowY + 8));
+            Builder.Emit(0x06, 0);    // LD B,0
+            Builder.Emit(0xED, 0xB1); // CPIR
+            Builder.JumpRelative(0x20, none); // JR NZ
         }
 
-        builder.LoadCFromA(); // C = the scanline of the second row
-        builder.Emit(0x06, (byte)VisibleRows); // LD B,n
-        builder.Label(row);
-        builder.Emit(0x2C); // INC L
-        builder.LoadAFromL();
-        builder.CompareImmediate((byte)(RowMovers + NameTableRows));
-        builder.JumpRelative(0x20, inRing); // JR NZ
-        builder.Emit(0x2E, (byte)RowMovers); // LD L,n
-        builder.Label(inRing);
-        builder.LoadAFromHl();
-        builder.Emit(0xBA); // CP D
-        builder.JumpRelative(0x28, next); // JR Z
-        builder.LoadDFromA();
-        builder.PushHl();
-        builder.PushBc();
-        EmitRegister8ToA();
-        context.Video.EmitScrollSplit();
-        builder.PopBc();
-        builder.PopHl();
-        builder.Label(next);
-        builder.LoadAFromC();
-        builder.AddAImmediate(8);
-        builder.LoadCFromA();
-        builder.DecrementBJumpIfNotZero(row);
-        builder.Emit(0xC9); // RET
+        public void EmitLoopWhileRowsLeft(string find) => Builder.JumpAbsolute(0xEA, find); // JP PE
 
-        static RuntimeWord Word(ushort address) => new(address, (ushort)(address + 1));
-
-        // A = register 8 for the position of mover D. Keeps the others.
-        void EmitRegister8ToA()
+        // Its write command, its tile and its attributes.
+        public void EmitStoreCell()
         {
-            builder.PushHl();
-            builder.LoadAFromD();
-            builder.JumpAbsolute(0xCD, BandPositionLabel); // CALL
-            builder.LoadAFromHl();
-            builder.PopHl();
-            builder.Emit(0xED, 0x44); // NEG
-            builder.AddAImmediate((byte)profile.WindowX);
-        }
-    }
+            Builder.PushHl();
+            Builder.LoadAFromL();
+            Builder.DecrementA();
+            Builder.Emit(0x0F, 0x0F); // RRCA twice: the row's low bits over the column's, and the others at the bottom
+            Builder.LoadBFromA();
+            Builder.AndImmediate(0xC0);
+            Builder.LoadHl(camera.Bands.Place);
+            Builder.OrAFromHl();
+            EmitStoreAToDe();
+            Builder.LoadAFromB();
+            Builder.AndImmediate(7);
+            Builder.AddAImmediate((byte)(camera.NameTableWrite >> 8));
+            EmitStoreAToDe();
+            Builder.PopHl();
+            Builder.LoadAFromL();
+            Builder.SubtractAImmediate((byte)(camera.RowMovers - camera.StagedColumnStart + 1));
+            Builder.LoadLFromA();
+            Builder.LoadAFromHl();
+            EmitStoreAToDe();
+            camera.hardware.EmitTileAttributeToA();
+            EmitStoreAToDe();
 
-    // After the camera was put somewhere: who moves every row, the bands' positions and the splits, for a name table that
-    // holds or is about to hold every column of them.
-    private void EmitBandsResetRoutine()
-    {
-        var held = $"{BandsResetLabel}_held";
-        builder.Label(BandsResetLabel);
-        builder.JumpAbsolute(0xCD, BandRowsLabel); // CALL
-        builder.LoadA(Cam.XLow);
-        builder.Emit(0x2F); // CPL: another position than the camera's
-        builder.StoreA(Bands.PlacedX);
-        builder.JumpAbsolute(0xCD, ScrollLabel); // CALL
-        builder.LoadHl(Bands.Mover(0));
-        builder.Emit(0x06, (byte)(MostBands + 1)); // LD B,n
-        builder.Label(held);
-        EmitPositionColumnToDe();
-        builder.Emit(0x73); // LD (HL),E
-        builder.IncrementHl();
-        builder.Emit(0x72); // LD (HL),D
-        builder.IncrementHl();
-        builder.DecrementBJumpIfNotZero(held);
-        EmitClearBandCells();
-        builder.Emit(0xC9); // RET
+            void EmitStoreAToDe()
+            {
+                Builder.Emit(0x12); // LD (DE),A
+                Builder.Emit(0x13); // INC DE
+            }
+        }
+
+        public void EmitClearCells() => camera.EmitClearBandCells();
     }
 
     private void EmitClearBandCells()
@@ -224,103 +243,6 @@ public sealed partial class Portable2DMasterSystemCamera
         builder.StoreA(Bands.SecondColumn);
         builder.LoadHl(Bands.Cells);
         builder.StoreHlAbsolute(Bands.NextCell);
-    }
-
-    // HL = a mover: DE = the column its position is in, and HL = where its held column lies.
-    private void EmitPositionColumnToDe()
-    {
-        builder.LoadEFromHl();
-        builder.IncrementHl();
-        builder.LoadDFromHl();
-        builder.IncrementHl();
-        for (var shift = 0; shift < 3; shift++)
-        {
-            builder.Emit(0xCB, 0x2A); // SRA D
-            builder.Emit(0xCB, 0x1B); // RR E
-        }
-    }
-
-    // The columns each band's own position brought into view since the name table took its last, listed for the commit. They
-    // go through the staged column before the scene's own takes it.
-    private void EmitBandColumnsRoutine()
-    {
-        var band = $"{BandColumnsLabel}_band";
-        var column = $"{BandColumnsLabel}_column";
-        var next = $"{BandColumnsLabel}_next";
-        var back = $"{BandColumnsLabel}_back";
-        var found = $"{BandColumnsLabel}_found";
-        var blank = $"{BandColumnsLabel}_blank";
-        var staged = $"{BandColumnsLabel}_staged";
-        builder.Label(BandColumnsLabel);
-        builder.LoadAImmediate(1);
-        builder.Label(band);
-        builder.StoreA(Bands.Band);
-        builder.Label(column);
-        builder.LoadA(Bands.Band);
-        builder.JumpAbsolute(0xCD, BandPositionLabel); // CALL
-        EmitPositionColumnToDe();
-        builder.Emit(0x4E); // LD C,(HL)
-        builder.IncrementHl();
-        builder.Emit(0x46); // LD B,(HL): BC = the column held
-        builder.LoadAFromE();
-        builder.SubtractAFromC(); // at most two columns
-        builder.JumpAbsolute(0xCA, next); // JP Z
-        builder.LoadDe((ushort)Plan.Columns.LeadingEdge);
-        builder.JumpAbsolute(0xFA, back); // JP M
-        builder.Emit(0x03); // INC BC
-        builder.JumpRelative(0x18, found); // JR
-        builder.Label(back);
-        builder.LoadDe((ushort)Plan.Columns.TrailingEdge);
-        builder.Emit(0x0B); // DEC BC
-        builder.Label(found);
-        builder.Emit(0x70); // LD (HL),B
-        builder.DecrementHl();
-        builder.Emit(0x71); // LD (HL),C
-        builder.Emit(0x60); // LD H,B
-        builder.Emit(0x69); // LD L,C
-        builder.AddHlDe();
-        builder.LoadAFromL();
-        EmitStoreBandPlace();
-        if (tilemapWrites is { HoldsScenePrints: true } prints)
-        {
-            builder.PushHl();
-            builder.LoadAFromL();
-            builder.AndImmediate((byte)(Plan.Columns.RingCells - 1));
-            prints.EmitForgetColumnCall();
-            builder.PopHl();
-        }
-
-        EmitLoadWidthToDe();
-        builder.PushHl();
-        builder.Emit(0xB7);       // OR A
-        builder.Emit(0xED, 0x52); // SBC HL,DE: carry for a column of the scene
-        builder.PopHl();
-        builder.JumpRelative(0x30, blank); // JR NC
-        builder.JumpAbsolute(0xCD, StageColumnLabel); // CALL
-        builder.JumpRelative(0x18, staged); // JR
-        builder.Label(blank);
-        builder.JumpAbsolute(0xCD, StageBlankColumnLabel); // CALL
-        builder.Label(staged);
-        builder.LoadA(Bands.Band);
-        builder.JumpAbsolute(0xCD, BandCellsLabel); // CALL
-        builder.JumpAbsolute(column);
-        builder.Label(next);
-        builder.LoadA(Bands.Band);
-        builder.IncrementA();
-        builder.CompareImmediate((byte)(MostBands + 1));
-        builder.JumpAbsolute(0xDA, band); // JP C
-        builder.Emit(0xC9); // RET
-    }
-
-    // A = a row of the name table: to the label when another than the mover whose column is being written moves it.
-    internal void EmitJumpIfRowStays(string stays)
-    {
-        builder.AddAImmediate((byte)RowMovers);
-        builder.LoadLFromA();
-        builder.LoadHImmediate((byte)(RowMovers >> 8));
-        builder.LoadA(Bands.Band);
-        builder.Emit(0xBE); // CP (HL)
-        builder.JumpRelative(0x20, stays); // JR NZ
     }
 
     // A = a column, by its low byte: its two bytes in a row of the name table, for the cells listed next.
@@ -349,97 +271,13 @@ public sealed partial class Portable2DMasterSystemCamera
         builder.Label(place);
         EmitStoreBandPlace();
         builder.XorA();
-        builder.JumpAbsolute(0xCD, BandCellsLabel); // CALL
+        builder.Call(Portable2DZ80FamilyBands.CellsLabel);
         builder.Label(none);
         builder.LoadA(Bands.Count);
         builder.SubtractAImmediate((byte)(NameTableRows + 1));
         builder.SbcAFromA();
         builder.Emit(0x2F); // CPL: 0 for the cells of one column at most
         builder.StoreA(Bands.SecondColumn);
-    }
-
-    // A = a mover: lists the staged column's cells in its rows of those the column holds, each as the bytes the VDP takes:
-    // its write command, its tile and its attributes. The program's own tiles may lie in the other rows.
-    private void EmitBandCellsRoutine()
-    {
-        var find = $"{BandCellsLabel}_find";
-        var done = $"{BandCellsLabel}_done";
-        var run = $"{BandCellsLabel}_run";
-        builder.Label(BandCellsLabel);
-        builder.LoadDFromA();
-        var rows = EmitColumnFirstRowToA();
-        builder.LoadEFromA();
-        EmitColumnRowsToB(rows);
-        if (Features.StreamsRows)
-        {
-            // Past the name table's last row, the others go on from its first.
-            builder.LoadAImmediate((byte)NameTableRows);
-            builder.Emit(0x93); // SUB E
-            builder.CompareB();
-            builder.JumpRelative(0x30, run); // JR NC
-            builder.Emit(0x4F); // LD C,A
-            builder.LoadAFromB();
-            builder.Emit(0x91); // SUB C
-            builder.Emit(0x41); // LD B,C
-            builder.PushAf();
-            builder.PushDe();
-            builder.JumpAbsolute(0xCD, run); // CALL
-            builder.PopDe();
-            builder.PopAf();
-            builder.LoadBFromA();
-            builder.Emit(0x1E, 0); // LD E,0
-        }
-
-        builder.Label(run); // D = the mover, E = the first of B rows
-        builder.LoadAFromE();
-        builder.AddAImmediate((byte)RowMovers);
-        builder.LoadLFromA();
-        builder.LoadHImmediate((byte)(RowMovers >> 8));
-        builder.Emit(0x48);    // LD C,B
-        builder.Emit(0x06, 0); // LD B,0
-        builder.LoadAFromD();
-        builder.LoadDeAbsolute(Bands.NextCell);
-        builder.Label(find);
-        builder.Emit(0xED, 0xB1); // CPIR
-        builder.JumpRelative(0x20, done); // JR NZ
-        builder.PushAf();
-        builder.PushHl();
-        builder.LoadAFromL();
-        builder.DecrementA();
-        builder.Emit(0x0F, 0x0F); // RRCA twice: the row's low bits over the column's, and the others at the bottom
-        builder.LoadBFromA();
-        builder.AndImmediate(0xC0);
-        builder.LoadHl(Bands.Place);
-        builder.OrAFromHl();
-        EmitStoreAToDe();
-        builder.LoadAFromB();
-        builder.AndImmediate(7);
-        builder.AddAImmediate((byte)(NameTableWrite >> 8));
-        EmitStoreAToDe();
-        builder.PopHl();
-        builder.PushHl();
-        builder.LoadAFromL();
-        builder.SubtractAImmediate((byte)(RowMovers - StagedColumnStart + 1));
-        builder.LoadLFromA();
-        builder.LoadAFromHl();
-        EmitStoreAToDe();
-        hardware.EmitTileAttributeToA();
-        EmitStoreAToDe();
-        builder.LoadHl(Bands.Count);
-        builder.Emit(0x34); // INC (HL)
-        builder.Emit(0x06, 0); // LD B,0
-        builder.PopHl();
-        builder.PopAf();
-        builder.JumpAbsolute(0xEA, find); // JP PE: rows left
-        builder.Label(done);
-        builder.StoreDeAbsolute(Bands.NextCell);
-        builder.Emit(0xC9); // RET
-
-        void EmitStoreAToDe()
-        {
-            builder.Emit(0x12); // LD (DE),A
-            builder.Emit(0x13); // INC DE
-        }
     }
 
     // In the commit: the cells of every mover's columns.
@@ -461,92 +299,6 @@ public sealed partial class Portable2DMasterSystemCamera
         }
     }
 
-    // camera_band_rows: who moves each row of the name table. camera_band_row: who moves the scene's row HL, a signed word,
-    // for the name table's row C.
-    private void EmitBandRowRoutines()
-    {
-        var row = $"{BandRowsLabel}_row";
-        var inRing = $"{BandRowsLabel}_in_ring";
-        builder.Label(BandRowsLabel);
-        if (Features.StreamsRows)
-        {
-            EmitCameraTopRowToHl();
-            builder.LoadA(Cam.TopSlot);
-        }
-        else
-        {
-            builder.XorA();
-            EmitSubtractImageRowFromA();
-            EmitSignedAToHl();
-            builder.XorA();
-        }
-
-        builder.LoadCFromA();
-        builder.Emit(0x06, (byte)NameTableRows); // LD B,n
-        builder.Label(row);
-        builder.PushBc();
-        builder.PushHl();
-        builder.JumpAbsolute(0xCD, BandRowLabel); // CALL
-        builder.PopHl();
-        builder.PopBc();
-        builder.IncrementHl();
-        builder.Emit(0x0C); // INC C
-        builder.LoadAFromC();
-        builder.CompareImmediate((byte)NameTableRows);
-        builder.JumpRelative(0x20, inRing); // JR NZ
-        builder.Emit(0x0E, 0); // LD C,0
-        builder.Label(inRing);
-        builder.DecrementBJumpIfNotZero(row);
-        builder.Emit(0xC9); // RET
-
-        var first = $"{BandRowLabel}_first";
-        var read = $"{BandRowLabel}_read";
-        var scene = $"{BandRowLabel}_scene";
-        var store = $"{BandRowLabel}_store";
-        builder.Label(BandRowLabel);
-        builder.Emit(0x06, 0); // LD B,0: no row of a scene without bands
-        EmitForActiveBands((id, shown) =>
-        {
-            builder.LoadDeLabel(SceneMoversLabel(id));
-            builder.Emit(0x06, (byte)Math.Min(shown.Height, byte.MaxValue)); // LD B,n
-        });
-        builder.LoadAFromB();
-        builder.Emit(0xB7); // OR A
-        builder.JumpRelative(0x28, scene); // JR Z
-        builder.Emit(0xCB, 0x7C); // BIT 7,H
-        builder.JumpRelative(0x20, first); // JR NZ: above the scene
-        builder.LoadAFromH();
-        builder.Emit(0xB7); // OR A
-        builder.JumpRelative(0x20, scene); // JR NZ
-        builder.LoadAFromL();
-        builder.CompareB();
-        builder.JumpRelative(0x38, read); // JR C
-        builder.Label(scene);
-        builder.XorA();
-        builder.JumpRelative(0x18, store); // JR
-        builder.Label(first);
-        builder.LoadHl(0);
-        builder.Label(read);
-        builder.AddHlDe();
-        builder.LoadAFromHl();
-        builder.Label(store);
-        builder.LoadBFromA();
-        builder.LoadAFromC();
-        builder.AddAImmediate((byte)RowMovers);
-        builder.LoadLFromA();
-        builder.LoadHImmediate((byte)(RowMovers >> 8));
-        builder.Emit(0x70); // LD (HL),B
-        builder.Emit(0xC9); // RET
-    }
-
-    private void EmitSignedAToHl()
-    {
-        builder.LoadLFromA();
-        builder.AddAFromA();
-        builder.SbcAFromA(); // $FF for a negative one
-        builder.LoadHFromA();
-    }
-
     // The step crossed into a row: who moves it. The row counts from the camera's top, and the slot holds its place.
     private void EmitBandRowCrossed(int offset, ushort slot)
     {
@@ -555,29 +307,14 @@ public sealed partial class Portable2DMasterSystemCamera
         builder.AddHlDe();
         builder.LoadA(slot);
         builder.LoadCFromA();
-        builder.JumpAbsolute(0xCD, BandRowLabel); // CALL
+        builder.Call(Portable2DZ80FamilyBands.RowLabel);
     }
 
-    // camera_band_position: HL = the place of mover A, its position first. Keeps BC and DE. camera_band_row_position: the
-    // position of who moves the name table's row A, and the scene's column the staged row starts at for it.
-    private void EmitBandPositionRoutines()
+    // The position of who moves the name table's row A, and the scene's column the staged row starts at for it.
+    private void EmitBandRowPositionRoutine()
     {
-        builder.Label(BandPositionLabel);
-        builder.AddAFromA();
-        builder.AddAFromA();
-        builder.AddAImmediate((byte)Bands.Mover(0));
-        builder.LoadLFromA();
-        builder.LoadAImmediate((byte)(Bands.Mover(0) >> 8));
-        builder.AdcAImmediate(0);
-        builder.LoadHFromA();
-        builder.Emit(0xC9); // RET
-
         builder.Label(BandRowPositionLabel);
-        builder.AddAImmediate((byte)RowMovers);
-        builder.LoadLFromA();
-        builder.LoadHImmediate((byte)(RowMovers >> 8));
-        builder.LoadAFromHl();
-        builder.JumpAbsolute(0xCD, BandPositionLabel); // CALL
+        builder.Call(Portable2DZ80FamilyBands.RowPlaceLabel);
         builder.LoadAFromHlIncrement();
         builder.Emit(0x66); // LD H,(HL)
         builder.LoadLFromA();

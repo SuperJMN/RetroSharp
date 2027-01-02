@@ -106,8 +106,11 @@ internal sealed partial class GameBoySdkOperationLowerer
 
     internal void EmitFrameWaitPublication()
     {
-        GameBoySpritePublication.EmitPublish(builder, framePlan.RetainsSprites, framePlan.PublishesScroll && framePlan.MapPublication is null);
-        framePlan.MapPublication?.Invoke(Context);
+        GameBoySpritePublication.EmitPublish(builder, framePlan.RetainsSprites, framePlan.PublishesScroll && !Raster.IsUsed);
+        if (Raster.IsUsed)
+        {
+            Raster.EmitPublish();
+        }
     }
 
     // The LCD is off. Video memory is open and there is no frame to count.

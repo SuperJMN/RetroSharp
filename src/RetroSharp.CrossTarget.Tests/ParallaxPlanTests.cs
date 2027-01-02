@@ -349,7 +349,7 @@ public sealed class ParallaxPlanTests
         var build = ManifestBuilds.Build(ManifestBuilds.Samples().Single(sample => sample.Id == "parallax-landscape"), target);
 
         string[] layers = ["background", "ridge", "hills", "trees", "foreground"];
-        string[] merged = target is "md" or "sms" or "gg" ? [] : layers;
+        string[] merged = target is "nes" ? layers : [];
 
         Assert.Equal(merged, layers.Where(layer => (build.Output + build.Errors).Contains($"warning RS2006: Tiled layer '{layer}' is drawn with the scene")));
         using var report = JsonDocument.Parse(File.ReadAllText(build.BuildReport));

@@ -10,10 +10,8 @@ public sealed partial class Portable2DMegaDriveLowering
     /// What the Mega Drive shows of a map's layers: bands across plane A, where the scene is, and one group on plane B,
     /// behind it.
     /// </summary>
-    private sealed class MegaDriveLayers : LayerConsole
+    private sealed class MegaDriveLayers : BandConsole
     {
-        public const int WholeStep = 65536;
-
         // 68000 cycles of the worst frame: the second scroll, a position on an axis, and reading and writing a cell.
         private const int ScrollCycles = 90, PlaceCycles = 2700, CellCycles = 195;
 
@@ -23,7 +21,15 @@ public sealed partial class Portable2DMegaDriveLowering
         // A change of the HUD goes on in the next frame, but not a cell or two at a time.
         private const int LeastText = 8;
 
-        public override LayerAnswer Show(LayerGroup group, LayerShow how, IReadOnlyList<LayerGroup> shown, LayerView view)
+        protected override bool HasPlane => true;
+
+        // The scroll table asks who moves each strip of the plane, which goes round as a scene that repeats does.
+        protected override bool BandsRepeatDown => true;
+
+        // The window holds the box.
+        protected override bool BoxesLieApart => true;
+
+        protected override LayerAnswer Take(LayerGroup group, LayerShow how, IReadOnlyList<LayerGroup> shown, LayerView view)
         {
             LayerGroup[] all = [.. shown, group with { Show = how }];
             LayerGroup[] bands = [.. all.Where(other => other.Show == LayerShow.Band)];
@@ -31,22 +37,14 @@ public sealed partial class Portable2DMegaDriveLowering
             var cells = Capabilities.ScreenTiles;
             BandWork? Work(IReadOnlyList<LayerGroup> some, bool back) =>
                 some.Count == 0 ? null : BandWork.Of([some], view.Moves.HasFlag(ScrollAxes.Vertical), back ? 2 : 1);
-            if (how == LayerShow.Band)
-            {
-                // A plane scrolls down as a whole.
-                if (group.Y.Step != WholeStep)
-                    return LayerAnswer.Refuses("the Mega Drive moves a band of scanlines only across, and down with the scene");
-                if (Math.Abs(group.X.Step) > 2 * WholeStep)
-                    return LayerAnswer.Refuses("it moves more than twice as fast as the scene, and the Mega Drive draws two columns of a band a frame");
-            }
-            else
+            if (how == LayerShow.Plane)
             {
                 if (view.HasPages)
                     return LayerAnswer.Refuses("Scene.Cover's page would show the Mega Drive's plane B through its blank cells");
                 if (shown.FirstOrDefault(other => other.Show == LayerShow.Plane) is { } taken)
                     return LayerAnswer.Refuses($"the Mega Drive's plane B already shows layer '{taken.Layers[0].Name}'");
                 // The camera can enter a column and a row of plane A in a frame, and plane B takes as many.
-                if (!group.Resident && (Math.Abs(group.X.Step) > WholeStep || Math.Abs(group.Y.Step) > WholeStep))
+                if (!group.Resident && (Math.Abs(group.X.Step) > LayerMotion.WholeStep || Math.Abs(group.Y.Step) > LayerMotion.WholeStep))
                     return LayerAnswer.Refuses("it moves faster than the scene and does not fit the Mega Drive's plane B, which takes one column and one row a frame");
             }
 

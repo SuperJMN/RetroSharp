@@ -18,47 +18,42 @@ internal sealed partial class Portable2DGameBoyCamera
         ushort targetColumn,
         GameBoyCameraConfig config)
     {
-        builder.LoadAImmediate(GameBoyPackedCameraRuntime.Column);
-        builder.StoreA(Packed.CommitAxis);
         builder.LoadAImmediate(direction);
         builder.StoreA(Packed.CommitDirection);
         EmitCopyWordOrZeroHigh(sourceLow, sourceHigh, Packed.CommitWorldEdgeLow, Packed.CommitWorldEdgeHigh);
         EmitCopyByte(targetColumn, Packed.CommitTarget);
+        EmitStagePackedColumnRows(config);
+        builder.CallBanked(GameBoyWorldPackRuntimeEmitter.WorldPackPrepareEdgeLabel);
+        builder.StoreA(Packed.PreparedSlot);
+    }
+
+    // The request is a column's, over the rows the camera shows.
+    private void EmitStagePackedColumnRows(GameBoyCameraConfig config)
+    {
+        builder.LoadAImmediate(GameBoyPackedCameraRuntime.Column);
+        builder.StoreA(Packed.CommitAxis);
         EmitCopyByte(Cam.TopBackgroundRow, Packed.CommitTargetStart);
-        var slackRows = config.Plan.ColumnRows(GameBoyWorldPackRuntimeEmitter.DiagonalColumnRowSlack).SlackRows;
-        if (BlanksRowsPastScene)
-        {
-            // Where the rows outside the scene are blank, the column starts at the top row's word less the slack rows,
-            // a signed word the preparation reads cell by cell (#3644).
-            EmitStageColumnStartWord(slackRows);
-        }
-        else
+        if (!BlanksRowsPastScene)
         {
             EmitCopyWordOrZeroHigh(
                 Cam.TopSourceRow,
                 null,
                 Packed.IteratorLow,
                 Packed.IteratorHigh);
+            return;
         }
 
-        if (slackRows > 0)
+        // Where the rows outside the scene are blank, the column starts at the top row's word less the slack rows,
+        // a signed word the preparation reads cell by cell (#3644).
+        // A diagonal column becomes visible a few frames after it is prepared, so the camera can
+        // cross up to DiagonalColumnRowSlack rows in either direction meanwhile. Anchoring the
+        // span at the preparation-time top row leaves zero slack and strands a stale tile at the
+        // leading corner, so anchor the span DiagonalColumnRowSlack rows above it instead.
+        EmitStageColumnStartWord(GameBoyWorldPackRuntimeEmitter.DiagonalColumnRowSlack);
+        for (var i = 0; i < GameBoyWorldPackRuntimeEmitter.DiagonalColumnRowSlack; i++)
         {
-            // A diagonal column becomes visible a few frames after it is prepared, so the camera can
-            // cross up to DiagonalColumnRowSlack rows in either direction meanwhile. Anchoring the
-            // span at the preparation-time top row leaves zero slack and strands a stale tile at the
-            // leading corner, so anchor the span DiagonalColumnRowSlack rows above it instead.
-            for (var i = 0; i < slackRows; i++)
-            {
-                CameraEdges.EmitStep(new(Packed.CommitTargetStart), config.Plan.Rows.RingCells, forward: false);
-                if (!BlanksRowsPastScene)
-                {
-                    CameraEdges.EmitStep(new(Packed.IteratorLow), config.Plan.Rows.SourceCells, forward: false);
-                }
-            }
+            CameraEdges.EmitStep(new(Packed.CommitTargetStart), config.Plan.Rows.RingCells, forward: false);
         }
-
-        builder.CallBanked(GameBoyWorldPackRuntimeEmitter.WorldPackPrepareEdgeLabel);
-        builder.StoreA(Packed.PreparedSlot);
     }
 
     private void EmitRequestPackedRow(
@@ -76,6 +71,12 @@ internal sealed partial class Portable2DGameBoyCamera
         builder.StoreA(Packed.CommitDirection);
         EmitStagePackedRowWord(sourceRow, sourceRowHigh, cursorDelta);
         EmitStoreAddressWithDeltaModulo(targetRow, config.Plan.Rows.RingCells, cursorDelta, Packed.CommitTarget);
+        var staged = builder.CreateLabel("packed_camera_row_staged");
+        if (HasBands)
+        {
+            EmitStageBandRowStart(config, staged);
+        }
+
         if (useDiagonalTargetX)
         {
             EmitStorePackedDiagonalRowStart(config);
@@ -97,6 +98,7 @@ internal sealed partial class Portable2DGameBoyCamera
                 Packed.IteratorHigh);
         }
 
+        builder.Label(staged);
         builder.CallBanked(GameBoyWorldPackRuntimeEmitter.WorldPackPrepareEdgeLabel);
         builder.StoreA(Packed.PreparedSlot);
     }

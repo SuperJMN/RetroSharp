@@ -14,6 +14,11 @@ using RetroSharp.Z80Family.Lowering;
 /// <summary>Portable2D's Game Boy machine-lowering extension wired beside <c>Portable2DPlugin</c>.</summary>
 public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension, IPortable2DPreparation
 {
+    /// <summary>The library's frontend for this console, whose plan of a map's layers it draws.</summary>
+    public static Portable2DFrontend Frontend { get; } = new(new GameBoyLayers());
+
+    internal static int PictureBytes(int entries) => RasterBytes(entries);
+
     private Portable2DPlans plans = null!;
 
     void IPortable2DPreparation.Prepare(Portable2DPlans value) => plans = value;
@@ -50,6 +55,7 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
     private Portable2DGameBoyCollision? currentCollision;
     private Portable2DGameBoyTilemapWrites? currentTilemapWrites;
     private Portable2DGameBoyScenePage? currentPage;
+    private Portable2DGameBoyPicture? currentPicture;
     private Portable2DGameBoySprites? currentSprites;
     private Portable2DGameBoySpriteEffects? currentSpriteEffects;
     private Portable2DGameBoyAudio? currentAudio;
@@ -192,6 +198,7 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
         currentCollision = null;
         currentTilemapWrites = null;
         currentPage = null;
+        currentPicture = null;
         currentSprites = null;
         currentSpriteEffects = null;
         currentAudio = null;
@@ -211,6 +218,7 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
             enablePackedCameraCache: !sizing && Image.StreamsMap,
             enableCompiledCollisionPlane: flags,
             rowPadding: sizing ? 0 : Image.Columns.RowPadding,
+            bands: Background.Bands is not null,
             worlds: Image.Scenes?.Maps.Select(map => new GameBoyPackedWorldColumns(
                 map.OriginTileX, map.Width, map.Height, map.RepeatsHorizontally)).ToArray(),
             ram: sizing ? null : ram,
@@ -293,6 +301,7 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
     public override void PrepareCellWrites(GameBoyCellWriteSetup setup)
     {
         currentPage = new Portable2DGameBoyScenePage(setup, ram, Background, currentFrame.Boundary);
+        currentPicture = new Portable2DGameBoyPicture(currentPage, currentCamera!, RasterEntries);
         currentTilemapWrites = new Portable2DGameBoyTilemapWrites(setup, ram, currentPage, Background);
         if (Background.UsesAudio)
         {
@@ -338,7 +347,7 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
         var image = currentBackground.Image();
         var animates = image.Maps.Any(map => map.Animations.Count != 0);
         var copiesOnly = !animates && image.Activations is not null && !ReadsMapData && !image.StreamsMap;
-        var rawColumns = !animates && image.StreamsMap && image.PackedMap is { } packed
+        var rawColumns = !animates && currentBackground.Bands is null && image.StreamsMap && image.PackedMap is { } packed
             && !SdkWorldSetShape.ExceedsByteMap(packed.HardwareWidth, packed.HardwareHeight);
         Image = image with
         {
@@ -414,6 +423,7 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
         currentTilemapWrites?.EmitFrameCellFeed();
         RequireSprites().EmitPeriodEnd(); // before the vertical blank, which publishes the shadow
         RequireCamera(context).EmitStageCall();
+        RequirePicture().EmitCompose(context);
     }
 
     public override void EmitBeforeCellQueueWrite(GameBoyLoweringContext context) =>
@@ -441,8 +451,17 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
     {
         currentTileChanges?.AttachLoweringContext(context);
         Portable2DGameBoyWorldActivationEmitter.EmitInitialize(context, ram, RequireCamera(context));
+        RequireCamera(context).EmitResetBands();
         currentTileChanges?.EmitStartup(context);
         RequireSprites().EmitPeriodEnd(); // the sprites' first period starts, with its mark
+    }
+
+    public override void EmitStartupBeforeMain(GameBoyLoweringContext context)
+    {
+        if (RequirePicture().IsUsed && !context.Video.HoldsBootDisplay)
+        {
+            RequirePicture().EmitShow(context);
+        }
     }
 
     public override void EmitLeadingFixedRoutines(GameBoyLoweringContext context)
@@ -466,7 +485,13 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
 
     // The audio driver's routines, and the packed camera's wait that ticks the audio, which it calls even in a program
     // that plays none.
-    public override void EmitServiceRoutines(GameBoyLoweringContext context) =>
+    public override void EmitServiceRoutines(GameBoyLoweringContext context)
+    {
+        if (RequirePicture().IsUsed)
+        {
+            context.Hardware.MeasureFixedBankRoutines("picture routine", () => RequirePicture().EmitRoutine(context));
+        }
+
         context.Hardware.MeasureFixedBankRoutines("audio helpers", () =>
         {
             currentAudio?.EmitRoutines();
@@ -475,6 +500,7 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
                 Portable2DGameBoyAudio.EmitWaitAudioTick(context, packed, currentAudio);
             }
         });
+    }
 
     // The paged sprite tiles' copy is the last vertical-blank job (ADR 0017).
     public override bool HasTrailingVBlankJobs(GameBoyLoweringContext context) => RequireSprites().Paged.HasAssets;
@@ -545,6 +571,7 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
                     context,
                     ram,
                     RequireCamera(context),
+                    RequirePicture(),
                     RequireSprites(),
                     RequireTileChanges(context),
                     Background.StaticSetup.ScreenEffects));
@@ -586,7 +613,7 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
 
     public override bool TryEmitDisplayHoldRelease(string shownLabel, string heldLabel, GameBoyLoweringContext context)
     {
-        Portable2DGameBoyWorldActivationEmitter.EmitReleaseBootHold(context, ram, currentFrame.Boundary.PublishesCameraScroll, shownLabel, heldLabel);
+        Portable2DGameBoyWorldActivationEmitter.EmitReleaseBootHold(context, ram, currentFrame.Boundary.PublishesCameraScroll, RequirePicture(), shownLabel, heldLabel);
         return true;
     }
 
@@ -632,7 +659,7 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
                     Portable2DGameBoyWorldActivationEmitter.EmitBegin(context, call, currentTilemapWrites);
                     return true;
                 case SdkWorldActivationOperationKind.Show:
-                    Portable2DGameBoyWorldActivationEmitter.EmitShow(context, ram, currentFrame.Boundary.PublishesCameraScroll);
+                    Portable2DGameBoyWorldActivationEmitter.EmitShow(context, ram, currentFrame.Boundary.PublishesCameraScroll, RequirePicture());
                     return true;
                 case SdkWorldActivationOperationKind.Place:
                     Portable2DGameBoyHeldPlaceEmitter.EmitPlaceHeldCamera(context, ram, RequireCamera(context));
@@ -649,7 +676,7 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
             switch (cameraKind)
             {
                 case SdkCameraOperationKind.Init:
-                    Portable2DGameBoyCameraEmitter.EmitCameraInit(context, ram, camera, Calls.Site(call));
+                    Portable2DGameBoyCameraEmitter.EmitCameraInit(context, ram, camera, RequirePicture(), Calls.Site(call));
                     return true;
                 case SdkCameraOperationKind.SetPosition:
                     Portable2DGameBoyCameraEmitter.EmitSetCameraPosition(context, ram, camera, call, Calls.Site(call));
@@ -849,6 +876,10 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
     private Portable2DGameBoyScenePage RequirePage() =>
         currentPage
         ?? throw new InternalCompilerError("Portable2DGameBoyExtension was asked to lower the covered page before PrepareCellWrites ran.");
+
+    private Portable2DGameBoyPicture RequirePicture() =>
+        currentPicture
+        ?? throw new InternalCompilerError("Portable2DGameBoyExtension was asked for its picture before PrepareCellWrites ran.");
 
     private Portable2DGameBoySprites RequireSprites() =>
         currentSprites

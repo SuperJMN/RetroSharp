@@ -311,7 +311,7 @@ not read, have no picture, and the reason says why.
   `screen.camera` (`x`, `y` and, in a game whose scenes do not all start the map, `originX`), and, in
   a game that shows a dialogue box over a band of rows (`Scene.Cover(rows)`), `screen.pageBand`. See
   [the Game Boy's band](GameBoyTarget.md#a-band-of-the-page).
-- **The dialogue box.** A band is switched in and out by two interrupts within each frame, so the
+- **The dialogue box.** A band is switched in and out within each frame, so the
   registers hold the scene's tile map and scroll above its line and the page's below it. While the
   band shows, the renderer draws from what `screen.pageBand` says, not from those registers. By
   default it leaves the band out and draws the scene under it; `pageBand: true` draws the screen as
