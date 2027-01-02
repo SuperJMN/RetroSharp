@@ -777,11 +777,12 @@ sits there too, below the collision plane, when both fit in that bank (#1714):
 without it, each column crossing decoded the pack and a camera at 8 px a frame
 stopped for a frame every 128 px. The camera copies from the plane
 the cells of a column that lie in the scene's rows; where a call moves it
-vertically, the others are the blank tile. It copies a row, which goes on from
-the scene's first column past its right edge, as a camera left of the scene's
-origin or past its width shows it (#3597), only in a scene at least as wide as
-the row; any other row is prepared cell by cell, so a narrow scene never shows
-tiles from past it (#1065).
+vertically, the others are the blank tile, and otherwise the column goes no
+further than the row under the screen's last. It copies a row, which goes on
+from the scene's first column past its right edge, as a camera left of the
+scene's origin or past its width shows it (#3597), only in a scene at least as
+wide as the row; any other row is prepared cell by cell, so a narrow scene never
+shows tiles from past it (#1065).
 The camera's column plane holds each scene at its own height too (#2315), so a
 composite over 16K cells whose scenes' own cells fit in 16K, such as
 runner-lift's exterior and cave, gets one; before any scene is active the camera walks the composite, which
