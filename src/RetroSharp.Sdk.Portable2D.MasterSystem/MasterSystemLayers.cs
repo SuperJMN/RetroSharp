@@ -102,7 +102,7 @@ internal sealed record BandWork(IReadOnlyList<LayerGroup> Bands)
     private const int WalkCycles = 11_300, PlaceCycles = 1_100, SplitCycles = 500, ColumnCycles = 3_000, CellCycles = 300;
 
     /// <summary>The Z80 cycles the bands take of the worst frame, where every one of them comes into all the columns it can.</summary>
-    internal int Cycles => Bands.Count == 0 ? 0 : WalkCycles + (SplitCycles * Splits) + Bands.Sum(band => PlaceCycles + (
+    internal int Cycles => Splits == 0 ? 0 : WalkCycles + (SplitCycles * Splits) + Bands.Sum(band => PlaceCycles + (
         band.X.Step == 0 ? 0
         : Columns(band) == 1 ? ColumnCycles
         : (2 * ColumnCycles) + (CellCycles * Math.Min(Rows, band.SceneRows.End - band.SceneRows.First))));
@@ -112,7 +112,7 @@ internal sealed record BandWork(IReadOnlyList<LayerGroup> Bands)
     {
         get
         {
-            if (Bands.Count == 0)
+            if (Splits == 0)
             {
                 return 0;
             }

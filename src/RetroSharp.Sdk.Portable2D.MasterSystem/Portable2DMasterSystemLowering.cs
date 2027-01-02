@@ -330,7 +330,7 @@ public sealed class Portable2DMasterSystemExtension : MasterSystemMachineExtensi
                 IReadOnlyList<ushort> uploaded = sprites.DrawsSprites && sprites.Paged.HasAssets
                     ? [ram.PagedSprites.Required().Uploaded]
                     : [];
-                context.Hardware.EmitOpenVBlankBudget([.. uploaded, .. Camera.PendingNameTableEdges, .. Camera.PendingSecondColumn]);
+                context.Hardware.EmitOpenVBlankBudget([.. uploaded, .. Camera.PendingNameTableEdges]);
             }
 
             Camera.EmitCommit();

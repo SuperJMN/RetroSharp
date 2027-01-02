@@ -953,10 +953,10 @@ edge, the row of the scene a dialogue box writes blank or again
 queue, and the animated tiles' upload. An edge's collected and changed cells
 cost the blank nothing: they are in the staged column or row it copies (#4715).
 The columns of [layers at another speed](#layers-at-another-speed) that come in
-with the scene's are one edge, and a second job when they are more cells than
-one column has: 52 cells at most, 82 T-states each, 19 lines. With one of them on
-every row, a row, 64 sprites, paged sprite tiles, a full queue and 32 animated
-tiles, the last write falls two lines before the blank ends.
+with the scene's are one edge, and two when they are more cells than one column
+has: 56 cells at most, 82 T-states each, 20 lines. With one of them on most rows,
+a row, 64 sprites, a full queue and 32 animated tiles, the last write falls two lines before the
+blank ends.
 Portable2D opens the budget with the edges the commit is about to write,
 about 80 T-states, and, in a program with paged sprite assets, counts a job
 when `paged_sprite_upload` actually uploaded tiles in that blank (`Uploaded` in `paged_sprites`); the

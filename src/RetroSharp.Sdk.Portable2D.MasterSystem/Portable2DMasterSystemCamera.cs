@@ -228,20 +228,15 @@ public sealed partial class Portable2DMasterSystemCamera
 
     /// <summary>
     /// The bytes, each nonzero while an edge waits for the next vertical blank's commit: the column and the row a step
-    /// left, under a camera the program places that streams them, and a band's staged row.
+    /// left, under a camera the program places that streams them, and a band's staged row. The cells that bands bring in
+    /// take the time of a second edge when they are more than a column's.
     /// </summary>
     internal IReadOnlyList<ushort> PendingNameTableEdges =>
     [
-        .. HasBands ? [Bands.Count] : IsUsed && Features.StreamsColumns ? [CamEdges.PendingColumn] : Array.Empty<ushort>(),
+        .. HasBands ? [Bands.Count, Bands.SecondColumn] : IsUsed && Features.StreamsColumns ? [CamEdges.PendingColumn] : Array.Empty<ushort>(),
         .. IsUsed && Features.StreamsRows ? [CamEdges.PendingRow] : Array.Empty<ushort>(),
         .. WritesSceneRows ? [SceneRowsRam.Staged] : Array.Empty<ushort>(),
     ];
-
-    /// <summary>
-    /// The byte, nonzero while the bands bring in more cells than a column has, which then take the time of one more job of
-    /// the vertical blank.
-    /// </summary>
-    internal IReadOnlyList<ushort> PendingSecondColumn => HasBands ? [Bands.SecondColumn] : [];
 
     /// <summary>What the capacity report says of the rows and the columns this camera stages.</summary>
     internal IReadOnlyList<string> CapacityNotes =>

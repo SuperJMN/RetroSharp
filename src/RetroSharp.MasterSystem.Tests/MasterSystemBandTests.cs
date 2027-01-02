@@ -275,24 +275,37 @@ public sealed class MasterSystemBandTests
     }
 
     // Sixty-four sprites, a full queue of cells, a palette entry, a change of the scene and 32 animated tiles that always
-    // wait for their upload, beside a band that fills most of the screen and brings in two columns a frame. The scene's own
+    // wait for their upload, beside a band of 28 rows that brings in two columns a frame. The scene's own
     // tiles show in the sprite palette, whose cells take longer to write.
     [Theory]
-    [InlineData(false, 0, false)]
-    [InlineData(false, 0, true)]
-    [InlineData(false, 3, false)]
-    [InlineData(false, 3, true)]
-    [InlineData(false, 8, false)]
-    [InlineData(false, 8, true)]
-    [InlineData(true, 0, false)]
-    [InlineData(true, 0, true)]
-    [InlineData(true, 3, false)]
-    [InlineData(true, 3, true)]
-    [InlineData(true, 8, false)]
-    [InlineData(true, 8, true)]
-    public void A_band_that_brings_in_two_columns_a_frame_leaves_the_fullest_blank_in_time(bool gameGear, int stepY, bool paged)
+    [InlineData(false, 0, 0, false)]
+    [InlineData(false, 0, 0, true)]
+    [InlineData(false, 0, 3, false)]
+    [InlineData(false, 0, 3, true)]
+    [InlineData(false, 0, 8, false)]
+    [InlineData(false, 0, 8, true)]
+    [InlineData(false, 12, 0, false)]
+    [InlineData(false, 12, 0, true)]
+    [InlineData(false, 12, 3, false)]
+    [InlineData(false, 12, 3, true)]
+    [InlineData(false, 12, 8, false)]
+    [InlineData(false, 12, 8, true)]
+    [InlineData(true, 0, 0, false)]
+    [InlineData(true, 0, 0, true)]
+    [InlineData(true, 0, 3, false)]
+    [InlineData(true, 0, 3, true)]
+    [InlineData(true, 0, 8, false)]
+    [InlineData(true, 0, 8, true)]
+    [InlineData(true, 12, 0, false)]
+    [InlineData(true, 12, 0, true)]
+    [InlineData(true, 12, 3, false)]
+    [InlineData(true, 12, 3, true)]
+    [InlineData(true, 12, 8, false)]
+    [InlineData(true, 12, 8, true)]
+    public void A_band_that_brings_in_two_columns_a_frame_leaves_the_fullest_blank_in_time(bool gameGear, int first, int stepY, bool paged)
     {
         const int animated = 32, tiles = animated + 3;
+        bool Near(int cell) => cell / Columns >= first && cell / Columns < first + 28;
         TestPng.Write(PathOf("tiles.png"), tiles * 8, 8, (x, y) => x / 8 < animated
             ? ((byte)((x + y + (x / 8)) % 2 * 255), (byte)255, (byte)0)
             : ((byte)(x % 4 * 85), (byte)(y % 2 * (x / 8 % 2) * 85), (byte)((x / 8 - animated) * 85)));
@@ -307,8 +320,8 @@ public sealed class MasterSystemBandTests
               {string.Join('\n', Enumerable.Range(0, animated).Select(tile => $"""<tile id="{tile}"><animation><frame tileid="{tile}" duration="17"/><frame tileid="{(tile + 1) % animated}" duration="17"/></animation></tile>"""))}
               <tile id="{animated + 1}"><properties><property name="name" value="changed"/></properties></tile>
              </tileset>
-             {Layer("scene", 1, cell => cell / Columns < 12 ? 1 + (cell % tiles) : 0)}
-             {Layer("near", 1.999, cell => cell / Columns >= 12 ? 1 + (cell % tiles) : 0)}
+             {Layer("scene", 1, cell => Near(cell) ? 0 : 1 + (cell % tiles))}
+             {Layer("near", 1.999, cell => Near(cell) ? 1 + (cell % tiles) : 0)}
             </map>
             """);
         TestPng.Write(PathOf("dot.png"), 8, 8, (_, _) => (255, 255, 255));
@@ -371,7 +384,8 @@ public sealed class MasterSystemBandTests
     [InlineData(true, 12, 14)]
     public void A_scene_smaller_than_the_screen_starts_with_its_bands_where_the_centered_camera_shows_them(bool gameGear, int columns, int rows)
     {
-        MapLayer[] layers = [new("top", 0.5, 1, Strip(columns, 1, 0, 6)[..(columns * rows)]), new("scene", 1, 1, Strip(columns, 2, 6, 14)[..(columns * rows)])];
+        // The band starts so far from the scene that the image cannot hold the columns of both alike.
+        MapLayer[] layers = [new("top", -2, 1, Strip(columns, 1, 0, 6)[..(columns * rows)]), new("scene", 1, 1, Strip(columns, 2, 6, 14)[..(columns * rows)])];
         var (width, height) = ScreenOf(gameGear);
         Write(PathOf("room.tmx"), columns, (width, height), layers);
         var (x, y) = (((columns * 8) - width) / 2, ((rows * 8) - height) / 2);
@@ -395,10 +409,18 @@ public sealed class MasterSystemBandTests
     [InlineData(true, 2)]
     [InlineData(false, 5)]
     [InlineData(true, 5)]
-    public void A_slice_of_the_map_shows_the_bands_from_its_own_first_row(bool gameGear, int first)
+    public void A_slice_of_the_map_shows_the_bands_from_its_own_first_row(bool gameGear, int first) =>
+        ShowsSlice(gameGear, first, Landscape(Columns, 1.4));
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_slice_under_the_only_band_shows_the_scene_alone(bool gameGear) =>
+        ShowsSlice(gameGear, 4, [new("far", 0.5, 1, Strip(Columns, 1, 0, 4)), new("scene", 1, 1, Strip(Columns, 2, 4, 36))]);
+
+    private void ShowsSlice(bool gameGear, int first, MapLayer[] layers)
     {
         const int rows = 32;
-        var layers = Landscape(Columns, 1.4);
         Write(PathOf("room.tmx"), Columns, ScreenOf(gameGear), layers, slice:
             $"""<property name="retrosharpSceneY" type="int" value="{first}"/><property name="retrosharpSceneHeight" type="int" value="{rows}"/>""");
         var screen = Play("""

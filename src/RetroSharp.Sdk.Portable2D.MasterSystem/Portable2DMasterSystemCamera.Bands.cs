@@ -34,7 +34,8 @@ public sealed partial class Portable2DMasterSystemCamera
 
     private IReadOnlyList<(int Id, MasterSystemWorld World, BandWork Work)>? scenes;
 
-    internal bool HasBands => IsUsed && Scenes.Any(scene => scene.World.Bands.Count != 0);
+    // A band that lies whole above its scene shows nowhere.
+    internal bool HasBands => IsUsed && Scenes.Any(scene => scene.Work.Splits != 0);
 
     /// <summary>The most lines at which a frame changes register 8 (<see cref="MasterSystemMachineExtension.ScrollSplits"/>).</summary>
     internal int ScrollSplits => HasBands ? Scenes.Max(scene => scene.Work.Splits) : 0;
