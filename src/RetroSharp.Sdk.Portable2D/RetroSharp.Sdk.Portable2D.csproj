@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="OperationModel/ChangeList.rcs" LogicalName="ChangeList.rcs" />
+    <EmbeddedResource Include="OperationModel/LayerMotion.rcs" LogicalName="LayerMotion.rcs" />
     <PackageReference Include="SoulConverter" />
   </ItemGroup>
 

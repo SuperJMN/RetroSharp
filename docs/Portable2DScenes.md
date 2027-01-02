@@ -113,6 +113,24 @@ does yet. The tiles of layers other than `scene` take tiles and colors of the
 same budgets as the scene's. A cell that `Scene.SetTile` or `Scene.Collect`
 redraws shows the scene's tile, also under a layer in front.
 
+A target that moves a layer places it from the camera alone, axis by axis, so the
+place is the same whichever way the camera got there. With the camera at C, the
+centre of the screen at V (C plus half the screen) and the map's origin at O, all
+in pixels of the map, the first pixel of the layer on screen is
+
+```text
+C + (factor - 1) * (V - O) - offset
+```
+
+to the nearest pixel, halves to the right and down. C is the camera on screen,
+which a target may still be moving towards the one the game asked for, and is
+negative over a scene shorter than the screen, which shows centred. The screen is
+the target's own, 160x144 on the Game Gear. Past the layer's edges there is
+nothing: what lies behind shows, and the layer never repeats. A place must fit
+`i16` over the whole scene. The factor counts in 65536ths rounded up, so a place
+can be one pixel further on where the exact one falls just short of it: by less
+than a 65536th for each pixel the scene scrolls, a hundredth in a scene of 600.
+
 ### Scene size
 
 `Scene.Width()` and `Scene.Height()` answer the active scene's size in pixels,

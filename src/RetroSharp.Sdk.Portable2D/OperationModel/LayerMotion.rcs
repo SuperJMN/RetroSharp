@@ -1,0 +1,24 @@
+// A layer's position on one axis (LayerMotion.cs): the whole part of Step * camera + Start, both in 65536ths of a pixel.
+// LayerMotion.cs declares the constants: the whole part of each, and its fraction's high and low bytes.
+
+struct Axis
+{
+    u8 cameraLow;
+    u8 cameraHigh;
+    u8 positionLow;
+    u8 positionHigh;
+}
+
+// Bytes of the camera times bytes of the step, which are constants, so each product is shifts and adds. None passes 16
+// bits, nor does what is added to the first two. The camera's high byte is signed.
+void Place(ref Axis axis)
+{
+    u16 near = axis.cameraLow * StepLow + StartLow;
+    near = (near >> 8) + axis.cameraLow * StepHigh;
+    i16 far = (i8)axis.cameraHigh * StepLow;
+    u16 carry = (u8)near + (u8)far + StartHigh;
+    i16 position = (i16)(near >> 8) + (far >> 8) + (i16)(carry >> 8) + (i8)axis.cameraHigh * StepHigh + StartWhole
+        + (i16)(axis.cameraHigh * 256 + axis.cameraLow) * StepWhole;
+    axis.positionLow = (u8)position;
+    axis.positionHigh = (u8)(position >> 8);
+}

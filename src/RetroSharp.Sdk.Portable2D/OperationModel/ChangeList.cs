@@ -9,19 +9,9 @@ public sealed class ChangeList(ushort count, ushort entries, ushort column, usho
 {
     private readonly RuntimeRamRange work = new("change list", scratch, 7);
 
-    private static readonly ProgramSyntax Program = Read();
+    private static readonly ProgramSyntax Program = RuntimeSource.Read("ChangeList.rcs");
     public static readonly int Capacity = (int)LanguageFrontend.ConstantValue(Program.Constants.Single(c => c.Name == nameof(Capacity)).Value)!;
     private static readonly Dictionary<string, BlockSyntax> Bodies = Program.Functions.ToDictionary(f => f.Name, f => f.Block);
-
-    private static ProgramSyntax Read()
-    {
-        using var source = new StreamReader(typeof(ChangeList).Assembly.GetManifestResourceStream("ChangeList.rcs")!);
-        var parsed = new RetroSharpParser().Parse(source.ReadToEnd());
-        if (parsed.IsFailure) throw parsed.Error;
-        var binding = LanguageFrontend.Bind(parsed.Value);
-        var prepared = LanguageFrontend.Default.PrepareAuthoredProgram(LanguageFrontend.LowerAggregates(binding), binding);
-        return LanguageFrontend.Default.FinalizeGeneratedProgram(prepared.Program, binding).Program;
-    }
 
     public RuntimeRoutine FirstRow => new(Bodies[nameof(FirstRow)], bytes, work);
     public RuntimeRoutine Lookup => new(Bodies[nameof(Lookup)], bytes, work);
