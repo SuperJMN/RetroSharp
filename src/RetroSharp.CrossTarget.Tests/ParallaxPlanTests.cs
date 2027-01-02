@@ -250,6 +250,23 @@ public sealed class ParallaxPlanTests
     }
 
     [Fact]
+    public void Tiles_of_the_scene_layer_outside_the_slice_the_scene_shows_share_no_scanline_with_a_band()
+    {
+        // The scene is the map's rows from 10 on; the scene layer also holds tiles above, which no target draws.
+        var map = new LogicalTiledMap(
+            [new LogicalTileset(1, "tiles", 8, 8, 1, 1, null, new Dictionary<int, WorldTileFlags>())],
+            [new LogicalTileLayer(1, "sky", Rows(0, 6)) { ParallaxX = 0.5 }, new LogicalTileLayer(2, "scene", Rows(0, 40))],
+            scene: 1,
+            new WorldTileFlags[32 * 30],
+            new LogicalTiledMapGeometry(32, 40, 1, 1, worldY: 10, worldHeight: 30, streamY: 0, width: 32, height: 30, expandedWorldY: 10))
+        {
+            ParallaxOrigin = (80, 72),
+        };
+
+        Assert.Equal(LayerShow.Band, Plan(map, new Takes(bands: 1)).Groups[0].Show);
+    }
+
+    [Fact]
     public void A_layer_with_no_tile_takes_no_form_and_no_warning()
     {
         var console = new Takes(bands: 1);
