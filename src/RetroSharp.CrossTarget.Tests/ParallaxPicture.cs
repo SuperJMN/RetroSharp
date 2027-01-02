@@ -35,11 +35,12 @@ internal sealed class ParallaxPicture
         // Every tile layer is drawn, from the back to the front in the map's order, and they all move with the scene.
         var tileLayers = root.GetProperty("layers").EnumerateArray()
             .Where(layer => layer.GetProperty("type").GetString() == "tilelayer")
-            .ToDictionary(
-                layer => layer.GetProperty("name").GetString()!,
-                layer => layer.GetProperty("data").EnumerateArray().Select(gid => gid.GetInt32()).ToArray());
-        layers = [.. tileLayers.Values];
-        scene = tileLayers["scene"];
+            .Select(layer => (
+                Name: layer.GetProperty("name").GetString()!,
+                Cells: layer.GetProperty("data").EnumerateArray().Select(gid => gid.GetInt32()).ToArray()))
+            .ToArray();
+        layers = [.. tileLayers.Select(layer => layer.Cells)];
+        scene = tileLayers.Single(layer => layer.Name == "scene").Cells;
 
         var tilesetPath = Path.Combine(Path.GetDirectoryName(mapPath)!, root.GetProperty("tilesets")[0].GetProperty("source").GetString()!);
         using var tileset = JsonDocument.Parse(File.ReadAllText(tilesetPath));
