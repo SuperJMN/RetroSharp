@@ -8,7 +8,7 @@ target, and moves without input.
 
 **The Mega Drive gives every layer of the four maps its own speed.** The Master System and the Game Gear
 do so in `landscape` and `stress`, whose layers never share a row. Every other layer, and all of them on Game Boy
-and NES, moves with `scene`. The factors and the table below say how
+and NES, moves with `scene`: the NES shows layers of their own speed in scenes of up to 64 columns, and these maps have 72. The factors and the table below say how
 the maps are meant to move.
 
 Each build warns of every layer it draws at the scene's speed instead of its own (`RS2006`), and its build report lists under `layers`

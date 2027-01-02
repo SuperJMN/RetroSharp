@@ -694,7 +694,7 @@ public sealed class NesVideoServices
         bool hasStraddlingVisualPlanes,
         bool emitsColumnAnimationTables,
         IReadOnlyList<IReadOnlyList<int>> payloadSegmentBanks,
-        bool hasScrollSplit,
+        bool keepsScroll,
         ushort? paletteShadow,
         Action emitRestoreScrollAfterPpuWrites,
         Func<SdkStorageLocation, bool> isWordStorage,
@@ -708,7 +708,7 @@ public sealed class NesVideoServices
         HasStraddlingVisualPlanes = hasStraddlingVisualPlanes;
         EmitsColumnAnimationTables = emitsColumnAnimationTables;
         PayloadSegmentBanks = payloadSegmentBanks;
-        HasScrollSplit = hasScrollSplit;
+        KeepsScroll = keepsScroll;
         PaletteShadow = paletteShadow;
         EmitRestoreScrollAfterPpuWrites = emitRestoreScrollAfterPpuWrites;
         IsWordStorage = isWordStorage;
@@ -730,7 +730,8 @@ public sealed class NesVideoServices
 
     public IReadOnlyList<IReadOnlyList<int>> PayloadSegmentBanks { get; }
 
-    public bool HasScrollSplit { get; }
+    /// <summary>Whether the picture changes its scroll on the way down, so each scroll write keeps what it writes and arms the counter.</summary>
+    public bool KeepsScroll { get; }
 
     public ushort? PaletteShadow { get; }
 
@@ -882,6 +883,12 @@ public abstract class NesMachineExtension : MachineCallLoweringExtension<NesLowe
     /// row; null when this extension writes none. Read once the attempt's RAM is reserved.
     /// </summary>
     public virtual ushort? SplitRowsCoveredFlag => null;
+
+    /// <summary>
+    /// The events of the picture's scroll schedule, for one with bands (<see cref="NesScrollSchedule.Bands"/>); null without.
+    /// Read once the attempt's RAM is reserved.
+    /// </summary>
+    public virtual NesScrollTable? ScrollTable => null;
 
     /// <summary>
     /// The work RAM byte the main thread tests for zero again after a push, so that it pulls only on the branch that

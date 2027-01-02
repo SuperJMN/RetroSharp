@@ -1,5 +1,6 @@
 namespace RetroSharp.Sdk.Portable2D.NES;
 
+using RetroSharp.NES;
 using RetroSharp.NES.Lowering;
 using RetroSharp.Sdk.CompilerModel;
 using RetroSharp.Sdk.Portable2D;
@@ -21,6 +22,10 @@ internal sealed class Portable2DNesRam(Portable2DNesRam.WorldPackRam worldPack)
     internal CameraBlock? Camera { get; private set; }
 
     internal CameraControlBlock? CameraControl { get; private set; }
+
+    internal NesScrollTable? ScrollTable { get; private set; }
+
+    internal BandsBlock? Bands { get; private set; }
 
     internal PackedCameraBlock? PackedCamera { get; private set; }
 
@@ -68,6 +73,13 @@ internal sealed class Portable2DNesRam(Portable2DNesRam.WorldPackRam worldPack)
     {
         Camera = ram.Reserve(fields => new CameraBlock(fields), NesRamSpace.ZeroPage);
         CameraControl = ram.Reserve(fields => new CameraControlBlock(fields));
+    }
+
+    /// <summary>The events of a picture with bands, and the bands' positions.</summary>
+    internal void ReserveBands(INesRamAllocator ram, NesScrollSchedule schedule, int bands)
+    {
+        ScrollTable = ram.Reserve(fields => new NesScrollTable(fields, schedule));
+        Bands = ram.Reserve(fields => new BandsBlock(fields, bands));
     }
 
     /// <summary>The packed camera's slots, staging and shown position, for a camera that streams through it.</summary>
@@ -777,6 +789,28 @@ internal sealed class Portable2DNesRam(Portable2DNesRam.WorldPackRam worldPack)
         internal RamField Staged { get; } = ram.Field(1, "scene rows");
 
         internal RamField Target { get; } = ram.Field(1, "scene rows", used: keepsTarget);
+    }
+
+    /// <summary>The bands placed for a camera: where each is, and what the scroll schedule takes of it.</summary>
+    internal sealed class BandsBlock(RamBlockFields ram, int bands) : RamBlock(ram), IRamBlock
+    {
+        public static string Name => "camera_bands";
+
+        /// <summary>The camera the bands were placed for, a signed word.</summary>
+        public RamField PlacedX { get; } = ram.Field(2);
+
+        /// <summary>The scroll of the screen's first line for it: the low byte, and the name table, 0 or 1.</summary>
+        public RamField First { get; } = ram.Field(2);
+
+        /// <summary>The list of events for it.</summary>
+        public RamField Ready { get; } = ram.Field(1);
+
+        public RamField Placing { get; } = ram.Field(LayerMotion.ScratchBytes);
+
+        private RamField Positions { get; } = ram.Field(2 * bands);
+
+        /// <summary>The position of a mover that is a band, from 1.</summary>
+        public ushort Position(int mover) => (ushort)(Positions + (2 * (mover - 1)));
     }
 
     /// <summary>

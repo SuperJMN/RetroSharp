@@ -149,11 +149,11 @@ internal static class NesRomLayoutPlanner
                 "This map set requires R6 banking, which mapper 0 does not support.");
         }
 
-        if (program.ScrollSplit is not null && !layout.EmitMmc3Foundation)
+        if (program.ScrollSchedule is not null && !layout.EmitMmc3Foundation)
         {
             throw NesLinkConstraints.Failure(
                 NesLinkConstraint.Mapper0ScanlineIrq,
-                "A scanline split requires the MMC3's scanline interrupt, which mapper 0 lacks.");
+                "A change of scroll down the picture requires the MMC3's scanline interrupt, which mapper 0 lacks.");
         }
 
         if (program.SavesProgress && !layout.EmitMmc3Foundation)

@@ -250,12 +250,15 @@ public sealed record SdkStaticSetupPlan(
         var screen = capabilities.ScreenPixels;
         ScrollAxes Axes(bool horizontal, bool vertical) =>
             (horizontal ? ScrollAxes.Horizontal : ScrollAxes.None) | (vertical ? ScrollAxes.Vertical : ScrollAxes.None);
-        return scenes.Select(scene => scene.LayeredMap is not { } layered ? scene : scene with
+        SdkSceneShape[] shapes = [.. scenes];
+        return shapes.Select(scene => scene.LayeredMap is not { } layered ? scene : scene with
         {
             Layers = (layered.Name, LayerPlan.Create(
                 layered.Map,
                 new LayerView((screen.Width, screen.Height), playfieldRows * capabilities.TileSize.Height, capabilities.BackgroundBufferTiles)
                 {
+                    SceneWidth = scene.Cells.Width,
+                    WidestScene = shapes.Max(shape => shape.Cells.Width),
                     Repeats = Axes(scene.RepeatsHorizontally, scene.RepeatsVertically),
                     Moves = camera.MovingAxes,
                     Free = Axes(camera.MovesFreely(ScrollAxes.Horizontal), camera.MovesFreely(ScrollAxes.Vertical)),

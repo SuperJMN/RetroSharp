@@ -572,7 +572,7 @@ internal sealed class Portable2DNesWorldActivationEmitter(Portable2DNesRam ram)
         builder.Label(held);
     }
 
-    internal void EmitHelpers(NesLoweringContext context, SdkStaticSetupPlan setup)
+    internal void EmitHelpers(NesLoweringContext context, SdkStaticSetupPlan setup, Portable2DNesCamera? camera)
     {
         var video = context.Video;
         if (!video.HasCompiledWorlds)
@@ -604,6 +604,7 @@ internal sealed class Portable2DNesWorldActivationEmitter(Portable2DNesRam ram)
             var invalidCommit = builder.CreateLabel("nes_world_activation_prepare_commit_invalid");
             builder.Label(PrepareCommitHelperLabel);
             EmitPrepareCommitResources(context, banked, invalidCommit, setup.ScreenEffects);
+            camera?.EmitPrepareBands();
 
             // The shadow emptied here is what the commit NMI publishes right before it turns rendering back on, so
             // the frames after it show no sprite of the old world however long the game's first step takes before its
@@ -687,7 +688,7 @@ internal sealed class Portable2DNesWorldActivationEmitter(Portable2DNesRam ram)
             builder.StoreAAbsolute(Activation.Request);
             // The first picture shows the camera at its start: 0, or left of a world narrower than the screen (#3602), or
             // above one shorter than the playfield (#3637), with the scroll the bottom overscan's inset adds (#3671).
-            // Under a split the NMI keeps that scroll and arms the counter for it again (NesScrollSplit.EmitArm).
+            // Under a split the NMI keeps that scroll and arms the counter for it again (NesScrollSchedule.EmitArm).
             builder.LoadAAbsolute(hw.PpuStatusAddress);
             EmitStartScrollXToA(builder, start);
             Show(hw.PpuScrollAddress, NesLoweringMemory.ScrollSplit.ScrollX);
@@ -695,8 +696,9 @@ internal sealed class Portable2DNesWorldActivationEmitter(Portable2DNesRam ram)
             Show(hw.PpuScrollAddress, NesLoweringMemory.ScrollSplit.ScrollY);
             EmitStartControlToA(builder, start); // PPUCTRL for the camera's start: the name tables its X and its row pick
             Show(hw.PpuControlAddress, NesLoweringMemory.ScrollSplit.Control);
-            if (video.HasScrollSplit)
+            if (video.KeepsScroll)
             {
+                start?.ShowBands?.Invoke();
                 hw.EmitArmScrollSplit(keepsScroll: true);
             }
 
@@ -735,7 +737,7 @@ internal sealed class Portable2DNesWorldActivationEmitter(Portable2DNesRam ram)
             void Show(ushort register, ushort kept)
             {
                 builder.StoreAAbsolute(register);
-                if (video.HasScrollSplit)
+                if (video.KeepsScroll)
                 {
                     builder.StoreAAbsolute(kept);
                 }

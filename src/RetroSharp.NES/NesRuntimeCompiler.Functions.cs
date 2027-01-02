@@ -129,7 +129,7 @@ internal sealed partial class NesRuntimeCompiler
         if (!frameScheduler.UsesFrameSignal)
         {
             frameScheduler.EmitAwaitVerticalBlank();
-            NesFixedRuntimeEmitter.EmitWriteShownScroll(builder, ScrollSplit);
+            NesFixedRuntimeEmitter.EmitWriteShownScroll(builder, ScrollSchedule);
         }
     }
 

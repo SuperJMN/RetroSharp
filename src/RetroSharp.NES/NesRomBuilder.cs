@@ -276,7 +276,7 @@ internal static class NesRomBuilder
             linkedPrg,
             plan.Layout,
             emission.UsesNmiHandler,
-            usesIrqHandler: plan.IsMmc3 && request.Program.ScrollSplit is not null,
+            usesIrqHandler: plan.IsMmc3 && request.Program.ScrollSchedule is not null,
             sharedUserBodyNames,
             emission.Libraries.StackTrackedFlag);
         var pinnedDataBytes = BuildPinnedR7Data(emission, linkedPrg.Symbols, plan.PayloadRuntime);
@@ -583,7 +583,7 @@ internal static class NesRomBuilder
         NesFixedRuntimeEmitter.EmitRenderStart(
             builder,
             emission.FrameScheduler.PublishesScroll,
-            emission.RuntimeCompiler.ScrollSplit,
+            emission.RuntimeCompiler.ScrollSchedule,
             NesSdkOperationLowerer.PpuControlBaseFor(
                 emission.Request.Program,
                 emission.UsePackedColumns,
@@ -725,7 +725,7 @@ internal static class NesRomBuilder
         }
         if (plan.IsMmc3)
         {
-            NesFixedRuntimeEmitter.EmitMmc3IrqHandler(builder, emission.RuntimeCompiler.ScrollSplit);
+            NesFixedRuntimeEmitter.EmitMmc3IrqHandler(builder, emission.RuntimeCompiler.ScrollSchedule);
         }
     }
 
@@ -734,11 +734,11 @@ internal static class NesRomBuilder
         var frameScheduler = emission.FrameScheduler;
         if (!emission.RuntimeCompiler.HasExtensionVBlank)
         {
-            frameScheduler.EmitFrameSignalNmiHandler(emission.RuntimeCompiler.ScrollSplit);
+            frameScheduler.EmitFrameSignalNmiHandler(emission.RuntimeCompiler.ScrollSchedule);
             return;
         }
 
-        frameScheduler.EmitFrameSignalNmiHandler(emission.RuntimeCompiler.ScrollSplit, emission.RuntimeCompiler.EmitExtensionNmiVBlankWork);
+        frameScheduler.EmitFrameSignalNmiHandler(emission.RuntimeCompiler.ScrollSchedule, emission.RuntimeCompiler.EmitExtensionNmiVBlankWork);
     }
 
     /// <summary>

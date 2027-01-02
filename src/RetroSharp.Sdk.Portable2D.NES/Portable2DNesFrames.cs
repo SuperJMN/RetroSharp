@@ -169,7 +169,7 @@ internal sealed partial class Portable2DNesFrames(NesLoweringContext context)
                         : plan.WrapsAcrossStream
                             ? ((x + count - 1 - left + plan.MapWidth) % plan.MapWidth) < viewportWidth - 1 + count
                             : x < left + viewportWidth && x + count > left;
-                    if (y >= 0 && run.HardwareY >= top && run.HardwareY < top + viewportHeight && visibleX)
+                    if (run.InBand || (y >= 0 && run.HardwareY >= top && run.HardwareY < top + viewportHeight && visibleX))
                     {
                         cost += plan.WrapsAcrossStream
                             ? (count == 1 ? 22L + 8L : 24L + count * 8L + (count - 1) * 7L + 16L)
@@ -766,6 +766,11 @@ internal sealed partial class Portable2DNesFrames(NesLoweringContext context)
         Portable2DNesRam.PackedCameraBlock scroll,
         string outside)
     {
+        if (run.InBand)
+        {
+            return;
+        }
+
         var placementStart = plan.NameTableColumn(run) * 8;
         var placementSize = run.SubcellIndices.Count * 8;
         if (plan.RepeatsInRing)

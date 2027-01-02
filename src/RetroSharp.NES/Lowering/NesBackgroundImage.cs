@@ -103,7 +103,8 @@ public record NesBackgroundImage
     public IReadOnlyList<string> WindowKeys { get; init; } = [];
     public int MapCount => WindowKeys.Count;
     public virtual void PlaceWindows(IReadOnlyDictionary<string, int> pages) { }
-    public virtual NesScrollSplit? PrepareSplit() => null;
+    /// <summary>The changes of scroll down the picture, or null when the whole of it moves together.</summary>
+    public virtual NesScrollSchedule? PrepareSchedule() => null;
     public virtual bool WritesCellPalettes => false;
     public virtual bool StagesPlainColumns => false;
     public virtual bool UsesResidentGrid => false;

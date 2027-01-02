@@ -9,34 +9,11 @@ using RetroSharp.Sdk.Portable2D.Tiled;
 // says for each scene who moves each strip of rows, the scene or a band, and every question about a row reads it.
 public sealed partial class Portable2DMegaDriveLowering
 {
-    /// <summary>
-    /// Rows of the scene, the position they move with, where 0 is the scene's and the next ones its bands', and the
-    /// columns they can take in a frame in which the scene takes one. The first strip has every row above it too, which a
-    /// camera above the scene shows.
-    /// </summary>
-    private readonly record struct Strip(int First, int End, int Mover, int Columns)
-    {
-        // Past any scene, and far enough from a word's end to take a camera away from it.
-        public const int Last = 0x4000;
+    // The columns a strip can take in a frame in which the scene takes one.
+    private static int Columns(LayerStrip strip) =>
+        strip.Band is { } band ? Math.Max(1, (Math.Abs(band.X.Step) + MegaDriveLayers.WholeStep - 1) / MegaDriveLayers.WholeStep) : 1;
 
-        /// <summary>The strips of a scene with some bands, downwards; the rows no band holds are the scene's.</summary>
-        public static IReadOnlyList<Strip> Of(IEnumerable<LayerGroup> bands)
-        {
-            var strips = new List<Strip>();
-            foreach (var (band, mover) in bands.Select((band, index) => (band, index + 1)).OrderBy(band => band.band.SceneRows.First))
-            {
-                var (first, end) = band.SceneRows;
-                if (first > (strips.Count == 0 ? 0 : strips[^1].End)) Add(first, 0, 1);
-                Add(end, mover, Math.Max(1, (Math.Abs(band.X.Step) + MegaDriveLayers.WholeStep - 1) / MegaDriveLayers.WholeStep));
-            }
-            Add(Last, 0, 1);
-            return strips;
-
-            void Add(int end, int mover, int columns) => strips.Add(new(strips.Count == 0 ? -Last : strips[^1].End, end, mover, columns));
-        }
-
-        public bool IsFast => Columns > 1;
-    }
+    private static bool IsFast(LayerStrip strip) => Columns(strip) > 1;
 
     /// <summary>
     /// The most a frame of a program with bands does: its strips, the ones faster than the scene with their rows on
@@ -48,9 +25,9 @@ public sealed partial class Portable2DMegaDriveLowering
 
         public static BandWork Of(IEnumerable<IReadOnlyList<LayerGroup>> scenes, bool movesDown, int planes)
         {
-            IReadOnlyList<Strip>[] strips = [.. scenes.Select(Strip.Of)];
-            return new(strips.Max(scene => scene.Count), strips.Max(scene => scene.Count(strip => strip.IsFast)),
-                strips.Max(scene => Math.Min(ScreenRows, scene.Where(strip => strip.IsFast).Sum(strip => strip.End - strip.First))),
+            IReadOnlyList<LayerStrip>[] strips = [.. scenes.Select(scene => LayerStrip.Of(scene))];
+            return new(strips.Max(scene => scene.Count), strips.Max(scene => scene.Count(IsFast)),
+                strips.Max(scene => Math.Min(ScreenRows, scene.Where(IsFast).Sum(strip => strip.End - strip.First))),
                 // On a cell boundary a camera that never moves down stays. Two planes' entries follow each other in lines only.
                 movesDown || planes == 2 ? Capabilities.ScreenPixels.Height : Capabilities.ScreenTiles.Height, planes);
         }
@@ -128,11 +105,11 @@ public sealed partial class Portable2DMegaDriveLowering
         rom.Label(BandsLabel(scene));
         // A scene without bands moves the whole plane by the table's first entry.
         rom.Word(scene.Bands.Count == 0 ? 1 : work!.Entries);
-        foreach (var strip in Strip.Of(scene.Bands))
+        foreach (var strip in LayerStrip.Of(scene.Bands))
         {
             rom.Word(strip.End);
             rom.Word(bands.Mover(strip.Mover));
-            rom.Word(strip.Columns);
+            rom.Word(Columns(strip));
         }
     }
 
@@ -323,7 +300,7 @@ public sealed partial class Portable2DMegaDriveLowering
         rom.Word(0x36C2);
         if (work.Planes == 2) rom.Instruction(0x36F8, scroll.Across + ScrollBytes);
         rom.Label(hidden);
-        rom.Instruction(0x0C6A, Strip.Last); rom.Word(-6); // CMPI.W #last,-6(A2)
+        rom.Instruction(0x0C6A, LayerStrip.Last); rom.Word(-6); // CMPI.W #last,-6(A2)
         rom.Branch(0x6600, strip);
         rom.Word(0x4253);
         rom.Instruction(0x4CDF, 0x003C);

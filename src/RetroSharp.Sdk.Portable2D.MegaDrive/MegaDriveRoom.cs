@@ -154,7 +154,7 @@ internal sealed class MegaDriveRoom
             Source = new(Id, Edits, pictures) { WordCells = true };
         }
         Patterns = [.. patterns.Data];
-        image = layers?.ScenePicture(numbers) ?? map.Compose(numbers);
+        image = (layers?.SceneMap ?? map).Compose(numbers);
         if (Back != null) Back.Cells = Words(layers!.Picture(BackLayers!, numbers));
 
         ushort[] Allocate(uint gid, bool animated)

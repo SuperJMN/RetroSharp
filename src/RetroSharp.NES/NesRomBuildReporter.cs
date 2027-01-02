@@ -72,7 +72,7 @@ internal static class NesRomBuildReporter
             ExtensionSections =
             [
                 .. program.MachineExtensions.Extensions.SelectMany(extension =>
-                    extension.ReportSections(program.ObjectPatterns, program.ScrollSplit?.Reported)),
+                    extension.ReportSections(program.ObjectPatterns, program.ScrollSchedule?.Reported)),
             ],
             CodeSymbols = prgBuild.CodeSymbols,
             BatteryRam = prgBuild.BatteryRam,

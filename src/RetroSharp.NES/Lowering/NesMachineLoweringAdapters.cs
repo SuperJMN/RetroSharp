@@ -498,7 +498,7 @@ internal sealed class NesRomDataAllocator : INesRomDataAllocator
 internal sealed class NesHardwarePrimitives(
     PrgBuilder builder,
     bool isMmc3,
-    NesScrollSplit? scrollSplit,
+    NesScrollSchedule? scrollSchedule,
     NesPhysicalFrameScheduler frameScheduler,
     byte ppuControlBase) : INesHardwarePrimitives
 {
@@ -552,16 +552,16 @@ internal sealed class NesHardwarePrimitives(
     public void EmitAwaitVerticalBlank(bool releasesBootHold = true) =>
         frameScheduler.EmitAwaitVerticalBlank(releasesBootHold);
 
-    public void EmitRenderingOnMaskToA() => NesScrollSplit.EmitRenderingOnMaskToA(builder, scrollSplit);
+    public void EmitRenderingOnMaskToA() => NesScrollSchedule.EmitRenderingOnMaskToA(builder, scrollSchedule);
 
     public void EmitRenderStart(bool publishesScroll, byte ppuControlBase, bool showsPicture, string? label = null) =>
-        NesFixedRuntimeEmitter.EmitRenderStart(builder, publishesScroll, scrollSplit, ppuControlBase, label ?? "vblank_render_start", showsPicture);
+        NesFixedRuntimeEmitter.EmitRenderStart(builder, publishesScroll, scrollSchedule, ppuControlBase, label ?? "vblank_render_start", showsPicture);
 
     public void EmitPpuBlankRendering()
     {
         builder.LoadAImmediate(0);
         builder.StoreAAbsolute(PpuMask);
-        scrollSplit?.EmitBlanked(builder);
+        scrollSchedule?.EmitBlanked(builder);
     }
 
     public void EmitRenderingOffInVBlank()
@@ -715,10 +715,10 @@ internal sealed class NesHardwarePrimitives(
     }
 
     public void EmitArmScrollSplit(bool keepsScroll, bool frameWrite = false) =>
-        scrollSplit?.EmitArm(builder, keepsScroll, frameWrite);
+        scrollSchedule?.EmitArm(builder, keepsScroll, frameWrite);
 
     public void EmitWriteShownScroll(bool armSplit = true, bool frameWrite = false) =>
-        NesFixedRuntimeEmitter.EmitWriteShownScroll(builder, armSplit ? scrollSplit : null, frameWrite);
+        NesFixedRuntimeEmitter.EmitWriteShownScroll(builder, armSplit ? scrollSchedule : null, frameWrite);
 
     public NesVideoSafeSharing VideoSafeSharing(NesPackedColumnCommit commit) =>
         frameScheduler.VideoSafeSharing(commit);

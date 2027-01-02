@@ -13,6 +13,9 @@ using RetroSharp.Sdk.Portable2D;
 /// <summary>Portable2D's NES machine-lowering extension wired beside <c>Portable2DPlugin</c>.</summary>
 public sealed partial class Portable2DNesExtension : NesMachineExtension, IPortable2DPreparation
 {
+    /// <summary>The policy of the NES's programs: what its background shows of a map's layers.</summary>
+    public static Portable2DFrontend Frontend { get; } = new(new NesLayers());
+
     private Portable2DPlans plans = null!;
 
     void IPortable2DPreparation.Prepare(Portable2DPlans value) => plans = value;
@@ -203,6 +206,10 @@ public sealed partial class Portable2DNesExtension : NesMachineExtension, IPorta
         if (HasCamera)
         {
             ram.ReserveCamera(allocator);
+            if (Background.Image.Schedule is { Bands: > 0 } schedule)
+            {
+                ram.ReserveBands(allocator, schedule, Background.Image.Bands);
+            }
         }
 
         var showsPage = Background.TilemapSets.ShowsPage;
@@ -243,6 +250,8 @@ public sealed partial class Portable2DNesExtension : NesMachineExtension, IPorta
     public override byte? FirstNameTableShownFlag => ram.ScenePage is { } page ? page.Shown.ZeroPage() : null;
 
     public override ushort? SplitRowsCoveredFlag => ram.TextCells is { CoversHud: true } cells ? cells.HudPage : null;
+
+    public override NesScrollTable? ScrollTable => ram.ScrollTable;
 
     // The packed world's direct reads push around the plane kind test and pull only where they pushed.
     public override ushort? StackTrackedFlag => ram.WorldPack.State?.PlaneKind;
@@ -307,7 +316,8 @@ public sealed partial class Portable2DNesExtension : NesMachineExtension, IPorta
             collectsTiles: program.CollectsTiles,
             setsTiles: program.SetsTiles,
             stagesPlainColumns: program.StagesPlainColumns,
-            hasScrollSplit: program.ScrollSplit is not null,
+            hasScrollSplit: program.Schedule?.Split is not null,
+            keepsScroll: program.Schedule is not null,
             needsVisibleTileColumnHigh: program.Runtime.NeedsVisibleTileColumnHigh,
             writesCellPalettes: setup is not null && program.WritesCellPalettes,
             collectFallbackStreamY: setup is null ? 0 : program.Runtime.FirstMap?.BandRow ?? 0,
@@ -328,9 +338,9 @@ public sealed partial class Portable2DNesExtension : NesMachineExtension, IPorta
             worldImageStartRow: program.ImageStartRow,
             packedWidth: worlds is { PacksWorlds: true } ? worlds.PackedWidth : null,
             packedHeight: worlds is { PacksWorlds: true } ? worlds.PackedHeight : null,
-            scrollSplitTopScrollRow: program.ScrollSplit?.TopScrollRow,
-            scrollSplitNameTableRow: program.ScrollSplit?.NameTableRow,
-            scrollSplitNameTableColumn: program.ScrollSplit?.NameTableColumn,
+            scrollSplitTopScrollRow: program.Schedule?.Split?.TopScrollRow,
+            scrollSplitNameTableRow: program.Schedule?.Split?.NameTableRow,
+            scrollSplitNameTableColumn: program.Schedule?.Split?.NameTableColumn,
             compiledSceneRepeatsHorizontally: worlds?.Worlds.Select(world => world.RepeatsHorizontally).ToArray(),
             columnAttributeRowOffsets: program.Runtime.MapColumnAttributes?.Rows
                 .Select(row => ((byte)row.LowOffset, (byte)row.HighOffset))
@@ -548,7 +558,7 @@ public sealed partial class Portable2DNesExtension : NesMachineExtension, IPorta
         RequireAudio(context)?.EmitData();
 
     public override void EmitFixedRoutines(NesLoweringContext context) =>
-        WorldActivation.EmitHelpers(context, Background.StaticSetupPlan);
+        WorldActivation.EmitHelpers(context, Background.StaticSetupPlan, camera);
 
     public override void EmitFixedData(NesLoweringContext context) =>
         WorldActivation.EmitFixedData(context, Background.StaticSetupPlan.ReadsSceneColors);

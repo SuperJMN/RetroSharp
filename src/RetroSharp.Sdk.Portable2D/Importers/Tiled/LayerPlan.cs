@@ -33,6 +33,11 @@ public readonly record struct LayerAnswer(LayerCost? Cost, string? Limit)
 /// <param name="Buffer">The cells of the console's tile map, which wraps on both axes.</param>
 public readonly record struct LayerView((int Width, int Height) Screen, int PlayfieldHeight, Size2D Buffer)
 {
+    /// <summary>The columns of the scene, and of the widest one of the program.</summary>
+    public int SceneWidth { get; init; }
+
+    public int WidestScene { get; init; }
+
     /// <summary>The axes the scene repeats on.</summary>
     public ScrollAxes Repeats { get; init; }
 
@@ -260,26 +265,14 @@ public sealed class LayerPlan
     private IEnumerable<LogicalTileLayer> Apart => Groups.Where(group => group.Show != LayerShow.Merged).SelectMany(group => group.Layers);
 
     /// <summary>
-    /// What each 8x8 cell of the world slice shows of the layers drawn with the scene, looked up in tiles as
-    /// <see cref="LogicalTiledMap.Compose"/> does, and, on the rows of a band that moves down as the scene does, the
-    /// band's own art from its first column on.
+    /// The map as the scene's own picture shows it: without the layers of a plane, and with the art of a band, which moves
+    /// down as the scene does, from its own first column on.
     /// </summary>
-    public T[] ScenePicture<T>(IReadOnlyDictionary<uint, T[]> tiles) where T : struct
-    {
-        var picture = map.Compose(tiles, without: Apart.ToHashSet<LogicalTileLayer>(ReferenceEqualityComparer.Instance));
-        var width = map.Geometry.Width;
-        foreach (var band in Bands)
-        {
-            var art = Picture(band, tiles);
-            var (first, end) = band.SceneRows;
-            for (var row = Math.Max(first, 0); row < Math.Min(end, map.Geometry.Height); row++)
-            {
-                Array.Copy(art, (row - first + band.FirstRow) * width, picture, row * width, width);
-            }
-        }
-
-        return picture;
-    }
+    public LogicalTiledMap SceneMap => map.With(
+        from layer in map.Layers
+        let show = Groups.FirstOrDefault(shown => shown.Layers.Contains(layer, ReferenceEqualityComparer.Instance))?.Show
+        where show != LayerShow.Plane
+        select (layer, show == LayerShow.Band ? layer with { OffsetX = 0 } : layer));
 
     /// <summary>The groups shown as bands, from the back.</summary>
     public IEnumerable<LayerGroup> Bands => Groups.Where(group => group.Show == LayerShow.Band);
