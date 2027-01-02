@@ -115,8 +115,8 @@ The build decides once per scene how its layers are shown, before any target
 lowers it, and only for a map that draws a layer besides `scene`. A layer with
 no tile takes no part. Neighbouring layers that move alike are one group. A group that moves as the scene is part
 of its picture. Any other is asked of the target in two forms: a band of
-scanlines of its own, legal when it shares no scanline with another layer
-wherever the camera can be, and a plane of its own behind the scene's, legal
+scanlines of its own, legal when it shares no scanline with another layer of the
+scene's plane wherever the camera can be, and a plane of its own behind the scene's, legal
 when it covers no layer behind it. Both go by the rows and columns where the
 map file holds tiles, a tile counting whole and the gap between two tiles of a
 row as covered, and take a layer that may be drawn with the scene where the
@@ -126,16 +126,16 @@ another speed would jump where the camera wraps, so it takes neither. A group
 that gets no form is drawn with the scene, and the build warns at the layer:
 
 ```text
-level.tmj:31:3: warning RS2006: Tiled layer 'hills' is drawn with the scene and moves as it does: its parallax factor (0.3, 1) shows as (1, 1), because the Mega Drive shows no band of scanlines at a speed of its own yet, and the Mega Drive's plane B already shows layer 'background'. The build report's 'layers' section lists how every layer is shown.
+level.tmj:31:3: warning RS2006: Tiled layer 'hills' is drawn with the scene and moves as it does: its parallax factor (2.5, 1) shows as (1, 1), because it moves more than twice as fast as the scene, and the Mega Drive draws two columns of a band a frame, and the Mega Drive's plane B already shows layer 'background'. The build report's 'layers' section lists how every layer is shown.
 ```
 
-The Mega Drive takes one plane. No target takes a band yet, so every other such
-layer has this warning today. The build report (`--build-report-out`) lists each
+The Mega Drive takes bands and one plane.
+No other target takes a form yet, so every such layer has this warning there. The build report (`--build-report-out`) lists each
 scene's groups under `layers`: the layers of each from the back, the `factor` the map gives them,
 how they are `shown` (`merged`, `band` or `plane`), the `effectiveFactor` they
 show at, the rows of their art in 8x8 cells (`firstRow`, `rows`), for a group
 with a form of its own whether the target's tile map holds all the art the camera
-can show, drawn once (`resident`), or the art is streamed, what the form costs (`ramBytes`, `frameCycles`) and the `limits` that kept
+can show (`resident`), so that it can be drawn once, what the form costs (`ramBytes`, `frameCycles`) and the `limits` that kept
 another form from it.
 
 A target that moves a layer places it from the camera alone, axis by axis, so the

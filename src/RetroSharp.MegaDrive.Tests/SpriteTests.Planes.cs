@@ -181,10 +181,18 @@ public sealed partial class SpriteTests
         Layered("moving.tmx", 96, moving);
         Layered("plain.tmx", 80, plain);
         Layered("still.tmx", 72, still);
+        // Two layers of one speed side by side, which the map draws one behind the scene and one in front.
+        MapLayer[] bands =
+        [
+            new("high", 0.5, 1, Strip(88, 6, 0, 4)), new("scene", 1, 1, Strip(88, 7, 10, 20)),
+            new("low", 0.5, 1, Strip(88, 8, 4, 6)), new("near", 0.75, 1, Strip(88, 9, 30, 10)),
+        ];
+        Layered("bands.tmx", 88, bands);
         var screen = new Screen(Build("""
             SceneAsset Moving = Scene.Load("moving.tmx");
             SceneAsset Plain = Scene.Load("plain.tmx");
             SceneAsset Still = Scene.Load("still.tmx");
+            SceneAsset Bands = Scene.Load("bands.tmx");
             void Finish() { while (!Scene.AdvanceActivation()) { Video.WaitVBlank(); } }
             void Walk() { for (i16 i in 1..32) { Camera.SetPosition(i * 4, i * 2); Camera.Apply(); Video.WaitVBlank(); } }
             void Main()
@@ -194,13 +202,14 @@ public sealed partial class SpriteTests
                 {
                     Scene.BeginActivate(Moving); Finish(); Walk();
                     Scene.BeginActivate(Plain); Finish(); Walk();
+                    Scene.BeginActivate(Bands); Finish(); Walk();
                     Scene.BeginActivate(Still); Finish(); Walk();
                 }
             }
             """));
         IEnumerable<(byte[], bool)> Walk(int columns, MapLayer[] layers) =>
             Enumerable.Range(0, 32).Select(i => (Shown(columns, i * 4, i * 2, false, layers), i == 0));
-        (byte[], bool)[] round = [.. Walk(96, moving), .. Walk(80, plain), .. Walk(72, still)];
+        (byte[], bool)[] round = [.. Walk(96, moving), .. Walk(80, plain), .. Walk(88, bands), .. Walk(72, still)];
 
         Plays(screen, [.. round, .. round.SkipLast(1)]);
     }
@@ -332,18 +341,257 @@ public sealed partial class SpriteTests
         Plays(screen, Enumerable.Range(0, 64).Select(i => (Shown(64, i * 4, i / 2, false, layers), i == 0)));
     }
 
+    // Four layers on rows of their own above and below the scene, the last one at a given speed.
+    private static MapLayer[] Landscape(int columns, double near) =>
+    [
+        new("sky", 0, 1, Strip(columns, 1, 0, 3)),
+        new("ridge", -0.5, 1, Strip(columns, 2, 3, 4)),
+        new("trees", 0.6, 1, Strip(columns, 3, 7, 5)),
+        new("scene", 1, 1, Strip(columns, 4, 12, 9)),
+        new("near", near, 1, Strip(columns, 5, 21, 19)),
+    ];
+
+    private static int[] Strip(int columns, int seed, int first, int rows) =>
+        [.. new int[columns * first], .. Mixed(columns * rows, seed, Red, Green, Blue), .. new int[columns * (40 - first - rows)]];
+
     [Theory]
-    [InlineData(0.5, 0.25, "Scene.Cover(rows: 2);", "'far'", "Scene.Cover's page would show the Mega Drive's plane B through its blank cells")]
-    [InlineData(0.5, 0.25, "", "'near'", "the Mega Drive's plane B already shows layer 'far'")]
-    [InlineData(1.5, 0.25, "", "'far'", "it moves faster than the scene and does not fit the Mega Drive's plane B, which takes one column and one row a frame")]
-    public void A_layer_plane_B_cannot_show_is_drawn_with_the_scene_and_the_build_says_why(
-        double factorX, double nearFactorX, string cover, string layer, string reason)
+    // The camera stays at a row, so the boundaries lie on cells.
+    [InlineData(4, 0, 1.4, "")]
+    // They cross every scanline, upwards and downwards.
+    [InlineData(4, 3, 1.4, "")]
+    // The nearest band uncovers two columns in a frame.
+    [InlineData(8, 5, 1.4, "")]
+    // Plane B moves by itself behind all of them.
+    [InlineData(4, 3, 1.4, "far")]
+    public void Each_band_moves_at_its_own_speed_and_its_boundaries_follow_the_camera(int stepX, int stepY, double near, string behind)
+    {
+        var bands = Landscape(160, near);
+        MapLayer[] layers = behind == "" ? bands : [new(behind, 0.25, 0.5, Mixed(160 * 40, 9, Red, Green, Blue)), .. bands.Select(Holed)];
+        Layered("room.tmx", 160, layers);
+        string down = stepY == 0 ? "0" : "y";
+        var program = Prepare($$"""
+            SceneAsset Stage = Scene.Load("room.tmx");
+            void Go(i16 x, i16 y) { Camera.SetPosition(x, {{down}}); Camera.Apply(); Video.WaitVBlank(); }
+            void Main()
+            {
+                Video.Init();
+                for (i16 i in 0..30) { Go(i * {{stepX}}, i * {{stepY}}); }
+                for (i16 i in 0..30) { Go({{29 * stepX}} - i * {{stepX}}, {{29 * stepY}} - i * {{stepY}}); }
+                Go(600, {{stepY * 20}});
+                for (i16 i in 1..30) { Go(600 - i * {{stepX}}, {{stepY * 20}}); }
+                Go(-200, {{stepY * -8}});
+                for (i16 i in 1..50) { Go(-200 + i * {{stepX}}, {{(stepY == 0 ? "0" : $"{stepY * -8} + i * {stepY}")}}); }
+            }
+            """);
+        Assert.DoesNotContain(program.Warnings, warning => warning.Code == DiagnosticCodes.AssetLimitation);
+        var screen = new Screen(MegaDriveRomCompiler.Compile(program, new Portable2DMegaDriveLowering()));
+        (int X, int Y)[] away = [.. Enumerable.Range(0, 30).Select(i => (i * stepX, i * stepY))];
+
+        Plays(screen,
+        [
+            .. away.Concat(away.Reverse()).Select((camera, step) => (Shown(160, camera.X, camera.Y, false, layers), step == 0)),
+            .. Enumerable.Range(0, 30).Select(i => (Shown(160, 600 - i * stepX, stepY * 20, false, layers), i == 0)),
+            .. Enumerable.Range(0, 50).Select(i => (Shown(160, -200 + i * stepX, (i - 8) * stepY, false, layers), i == 0)),
+        ]);
+
+        static MapLayer Holed(MapLayer layer, int seed) =>
+            layer with { Gids = [.. layer.Gids.Zip(Mixed(layer.Gids.Length, 20 + seed, 0, 1), (gid, keeps) => gid * keeps)] };
+    }
+
+    [Theory]
+    [InlineData(1.4, -200, 3)]
+    [InlineData(-2, -200, 3)]
+    [InlineData(2, -60, -3)]
+    public void A_band_on_the_first_rows_moves_all_that_a_camera_above_the_scene_shows_over_it(double factor, int startY, int stepY)
+    {
+        MapLayer[] layers = [new("top", factor, 1, Strip(160, 1, 0, 4)), new("scene", 1, 1, Strip(160, 2, 4, 36))];
+        Layered("room.tmx", 160, layers);
+        var screen = new Screen(Build($$"""
+            SceneAsset Stage = Scene.Load("room.tmx");
+            void Main()
+            {
+                Video.Init();
+                for (i16 i in 0..50) { Camera.SetPosition(i * 8, {{startY}} + i * {{stepY}}); Camera.Apply(); Video.WaitVBlank(); }
+                while (true) { Video.WaitVBlank(); }
+            }
+            """));
+
+        Plays(screen, Enumerable.Range(0, 50).Select(i => (Shown(160, i * 8, startY + i * stepY, false, layers), i == 0)));
+    }
+
+    [Fact]
+    public void A_scene_smaller_than_the_screen_starts_with_its_bands_where_the_centred_camera_puts_them()
+    {
+        MapLayer[] layers = [new("near", 0.5, 1, Strip(16, 1, 0, 6)[..(16 * 20)]), new("scene", 1, 1, Strip(16, 2, 6, 14)[..(16 * 20)])];
+        Layered("room.tmx", 16, layers);
+        var screen = new Screen(Build("""
+            SceneAsset Stage = Scene.Load("room.tmx");
+            void Main()
+            {
+                Video.Init();
+                Video.WaitVBlank();
+                for (i16 i in 0..30) { Camera.SetPosition(-64 + i * 4, -32 + i); Camera.Apply(); Video.WaitVBlank(); }
+                while (true) { Video.WaitVBlank(); }
+            }
+            """));
+
+        Assert.Equal(Shown(16, -64, -32, false, layers), screen.FirstPicture());
+        Plays(screen, Enumerable.Range(0, 30).Select(i => (Shown(16, -64 + i * 4, -32 + i, false, layers), false)));
+    }
+
+    [Theory]
+    // Bands alone, one of which takes in two columns a frame, and bands over a layer on plane B.
+    [InlineData(1.4, false)]
+    [InlineData(0.8, true)]
+    public void Bands_share_the_fullest_blank_with_sprites_palette_animation_edits_and_the_HUD(double near, bool back)
+    {
+        var layers = Landscape(160, near);
+        var scene = layers[3] with { Gids = [.. layers[3].Gids.Select((gid, i) => gid == Red && i % 2 == 0 ? Blinking : gid)] };
+        layers[3] = scene;
+        if (back)
+        {
+            layers = [new("far", 0.25, 0.5, Mixed(160 * 40, 9, Green, Blue)), .. layers.Where(layer => layer.Name != "ridge")];
+        }
+        Layered("room.tmx", 160, layers);
+        Font();
+        TestPng.Write(PathOf("dot.png"), 8, 8, (_, _) => (255, 255, 255));
+        var program = Prepare("""
+            [intrinsic("vblank_palette_write")] extern void Color(u8 entry, u8 color);
+            SceneAsset Stage = Scene.Load("room.tmx");
+            FontAsset Ui = Font.Asset("font.png", "0123456789AB-");
+            SpriteAsset Dot = Sprite.Asset("dot.png");
+            void Main()
+            {
+                Video.Init();
+                i16 step = 0;
+                while (true)
+                {
+                    Color(0, 0);
+                    Camera.SetPosition(step * 8, step * 3);
+                    Camera.Apply();
+                    for (u8 i in 0..64) { Sprite.Draw(Dot, 120, i * 3, 0); }
+                    for (i16 i in 0..3) { Scene.SetTile(step * 8 + 40 + i * 8, 136, "hole"); }
+                    if ((step & 1) != 0)
+                    {
+                        Hud.Print(Ui, 0, 0, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+                        Hud.Print(Ui, 0, 1, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+                    }
+                    else
+                    {
+                        Hud.Print(Ui, 0, 0, "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB");
+                        Hud.Print(Ui, 0, 1, "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB");
+                    }
+                    Video.WaitVBlank();
+                    if (step < 30) { step++; }
+                }
+            }
+            """);
+        Assert.DoesNotContain(program.Warnings, warning => warning.Code == DiagnosticCodes.AssetLimitation);
+        var screen = new Screen(MegaDriveRomCompiler.Compile(program, new Portable2DMegaDriveLowering()));
+        // Screen.Frame checks that no write leaves the blank. A step whose work passes a frame shows in the next one, whole.
+        var picture = screen.FirstPicture();
+        Assert.True(Shows(0));
+        for (int step = 1, late = 0; step <= 30; picture = screen.Frame())
+        {
+            if (Shows(step)) step++;
+            else Assert.True(Shows(step - 1) && late++ < 30, $"The frame after step {step - 1} shows neither it nor the next.");
+        }
+
+        for (int i = 0; i < 64; i++) picture = screen.Frame();
+        var row = new string('B', 32);
+        Assert.Equal(WithWindow([.. picture], row, row), picture);
+        Assert.True(screen.UploadFrames > 1, "No tile was animated.");
+
+        bool Shows(int step) => new[] { false, true }.Any(second => Expected(step, second).AsSpan().SequenceEqual(picture.AsSpan(0, 208 * 256 * 3)));
+
+        byte[] Expected(int step, bool second)
+        {
+            // Each step edits one more tile of the row, up to the capacity of the list.
+            var changed = scene.Gids.ToArray();
+            for (int i = 0; i < Math.Min(step + 3, WorldTileChanges.Capacity); i++) changed[17 * 160 + 5 + i] = Hole;
+            layers[Array.FindIndex(layers, layer => layer.Name == "scene")] = scene with { Gids = changed };
+            var shown = Shown(160, step * 8, step * 3, second, layers);
+            for (int y = 0; y < 197; y++) Array.Fill(shown, (byte)255, 3 * (y * 256 + 120), 24);
+            return shown[..(208 * 256 * 3)];
+        }
+    }
+
+    [Theory]
+    [InlineData("0", 28)]
+    [InlineData("i * 2", 224)]
+    public void A_scene_with_bands_writes_the_entries_its_camera_needs_and_one_without_them_writes_one(string down, int entries)
+    {
+        Layered("bands.tmx", 96, Landscape(96, 0.8));
+        Layered("plain.tmx", 96, [new("scene", 1, 1, Mixed(96 * 40, 3, 0, Green, Blue))]);
+        var screen = new Screen(Build($$"""
+            SceneAsset Bands = Scene.Load("bands.tmx");
+            SceneAsset Plain = Scene.Load("plain.tmx");
+            void Walk() { while (!Scene.AdvanceActivation()) { Video.WaitVBlank(); } for (i16 i in 0..40) { Camera.SetPosition(i * 4, {{down}}); Camera.Apply(); Video.WaitVBlank(); } }
+            void Main()
+            {
+                Video.Init();
+                Scene.BeginActivate(Bands); Walk();
+                Scene.BeginActivate(Plain); Walk();
+                while (true) { Video.WaitVBlank(); }
+            }
+            """));
+
+        screen.FirstPicture();
+        Assert.Equal(entries, InAFrame());
+        for (int i = 0; i < 100; i++) screen.Frame();
+        Assert.Equal(1, InAFrame());
+
+        int InAFrame()
+        {
+            int before = screen.ScrollWrites;
+            screen.Frame();
+            return screen.ScrollWrites - before;
+        }
+    }
+
+    [Fact]
+    public void Text_printed_over_a_band_starts_at_the_first_whole_cell_of_the_band()
+    {
+        Font();
+        var layers = Landscape(96, 0.8).Select(layer => layer with { Gids = [.. layer.Gids.Select(gid => gid == 0 ? 0 : Green)] }).ToArray();
+        Layered("room.tmx", 96, layers);
+        var screen = new Screen(Build("""
+            SceneAsset Stage = Scene.Load("room.tmx");
+            FontAsset Ui = Font.Asset("font.png", "0123456789AB-");
+            void Main()
+            {
+                Video.Init();
+                u8 digit = 1;
+                Camera.SetPosition(100, 10);
+                Camera.Apply();
+                Video.WaitVBlank();
+                while (true) { Text.Print(Ui, 2, 3, $"{digit}"); Text.Print(Ui, 2, 16, $"{digit}"); Video.WaitVBlank(); }
+            }
+            """));
+        screen.FirstPicture();
+        for (int i = 0; i < 4; i++) screen.Frame();
+        var picture = screen.Frame();
+
+        // Ten lines down, a cell starts 6 lines lower. The ridge is at -50, and the scene at 100.
+        foreach (var (x, y) in new[] { (16 + 2, 24 + 6), (16 + 4, 128 + 6) })
+            Assert.Equal([255, 0, 0], Pixel(picture, x + 1, y));
+    }
+
+    [Theory]
+    [InlineData(0.5, 1, 0.25, 0, "Scene.Cover(rows: 2);", "'far'", "Scene.Cover's page would show the Mega Drive's plane B through its blank cells")]
+    [InlineData(0.5, 1, 0.25, 0, "", "'near'", "the Mega Drive's plane B already shows layer 'far'")]
+    [InlineData(1.5, 1, 0.25, 0, "", "'far'", "it moves faster than the scene and does not fit the Mega Drive's plane B, which takes one column and one row a frame")]
+    // The scene's first tile lies under both, so either could be a band.
+    [InlineData(0.5, 0.5, 0.25, 12, "Scene.Cover(rows: 2);", "'far'", "the Mega Drive moves a band of scanlines only across, and down with the scene")]
+    [InlineData(-2.5, 1, 0.25, 12, "", "'far'", "it moves more than twice as fast as the scene, and the Mega Drive draws two columns of a band a frame")]
+    public void A_layer_the_console_cannot_show_apart_is_drawn_with_the_scene_and_the_build_says_why(
+        double factorX, double factorY, double nearFactorX, int sceneFrom, string cover, string layer, string reason)
     {
         Layered("room.tmx", 96,
         [
-            new("far", factorX, 1, [.. Enumerable.Range(0, 96 * 28).Select(i => i / 96 < 6 ? Red : 0)]),
+            new("far", factorX, factorY, [.. Enumerable.Range(0, 96 * 28).Select(i => i / 96 < 6 ? Red : 0)]),
             new("near", nearFactorX, 1, [.. Enumerable.Range(0, 96 * 28).Select(i => i / 96 is >= 6 and < 12 ? Blue : 0)]),
-            new("scene", 1, 1, [.. Enumerable.Range(0, 96 * 28).Select(i => i / 96 < 12 ? 0 : Green)]),
+            new("scene", 1, 1, [.. Enumerable.Range(0, 96 * 28).Select(i => i / 96 >= sceneFrom && i % 96 == 0 ? Green : 0)]),
         ]);
 
         var program = Prepare($$"""
@@ -353,6 +601,82 @@ public sealed partial class SpriteTests
 
         var warning = Assert.Single(program.Warnings, warning => warning.Code == DiagnosticCodes.AssetLimitation && warning.Message.Contains($"Tiled layer {layer}"));
         Assert.Contains(reason, warning.Message);
+    }
+
+    [Fact]
+    public void A_layer_the_blank_has_no_room_for_is_drawn_with_the_scene()
+    {
+        // Rows of the scene between the bands make each of them a strip more.
+        Layered("room.tmx", 96,
+        [
+            new("far", 0.25, 0.5, Mixed(96 * 40, 9, Red, Green)),
+            .. Enumerable.Range(0, 5).Select(band => new MapLayer("band" + band, 1.5 + band * 0.1, 1, Strip(96, band, band * 8, 4))),
+            new("scene", 1, 1, Strip(96, 9, 36, 4)),
+        ]);
+
+        var program = Prepare("""
+            SceneAsset Stage = Scene.Load("room.tmx");
+            void Main() { Video.Init(); Camera.SetPosition(4, 4); Camera.Apply(); Video.WaitVBlank(); }
+            """);
+
+        var warnings = program.Warnings.Where(warning => warning.Code == DiagnosticCodes.AssetLimitation).ToArray();
+        Assert.DoesNotContain(warnings, warning => warning.Message.Contains("'band0'"));
+        var warning = Assert.Single(warnings, warning => warning.Message.Contains("'band4'"));
+        Assert.Contains("the Mega Drive's vertical blank has no room left for another layer at a speed of its own", warning.Message);
+    }
+
+    [Fact]
+    public void The_most_strips_the_plan_takes_stay_in_the_blank_with_every_other_upload()
+    {
+        // Eight bands and the rows below them over plane B: a ninth band would not fit.
+        MapLayer[] layers =
+        [
+            new("far", 0.25, 0.5, Mixed(160 * 40, 9, Green, Blue)),
+            .. Enumerable.Range(0, 9).Select(band => new MapLayer("band" + band, 0.91 + band * 0.01, 1, Strip(160, band, band * 4, 4))),
+            new("scene", 1, 1, [.. new int[160 * 36], .. Mixed(160 * 4, 3, Red, Green, Blinking)]),
+        ];
+        Layered("room.tmx", 160, layers);
+        Font();
+        TestPng.Write(PathOf("dot.png"), 8, 8, (_, _) => (255, 255, 255));
+        var program = Prepare("""
+            SceneAsset Stage = Scene.Load("room.tmx");
+            FontAsset Ui = Font.Asset("font.png", "0123456789AB-");
+            SpriteAsset Dot = Sprite.Asset("dot.png");
+            struct Play : IGame
+            {
+                u8 step;
+                void Start() { Scene.Activate(Stage); }
+                void Update()
+                {
+                    if ((step & 31) == 0) { Screen.Play(Effect.FadeIn, 16); }
+                    if ((step & 31) == 16) { Screen.Play(Effect.FadeOut, 16); }
+                    Camera.SetPosition(step * 4, step);
+                    for (i16 i in 0..3) { Scene.SetTile(step * 4 + 40 + i * 8, 136, "hole"); }
+                    if (step < 120) { step++; }
+                }
+                void Draw()
+                {
+                    for (u8 i in 0..64) { Sprite.Draw(Dot, 120, i * 3, 0, effect: Effect.Flash); }
+                    if ((step & 1) != 0) { Hud.Print(Ui, 0, 0, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"); }
+                    else { Hud.Print(Ui, 0, 0, "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"); }
+                }
+            }
+            void Main() { Play game; Game.Run(ref game); }
+            """);
+        var refused = Assert.Single(program.Warnings, warning => warning.Code == DiagnosticCodes.AssetLimitation);
+        Assert.Contains("vertical blank has no room left", refused.Message);
+        var screen = new Screen(MegaDriveRomCompiler.Compile(program, new Portable2DMegaDriveLowering()));
+
+        // Screen.Frame checks that no write leaves the blank.
+        screen.FirstPicture();
+        int before = screen.ScrollWrites;
+        for (int i = 0; i < 240; i++)
+        {
+            int cells = screen.WindowWrites;
+            screen.Frame();
+            Assert.InRange(screen.WindowWrites - cells, 0, 1); // what is left for the HUD
+        }
+        Assert.True(screen.ScrollWrites - before >= 120 * 448);
     }
 
     [Theory]
@@ -392,6 +716,45 @@ public sealed partial class SpriteTests
     {
         const int steps = 100;
         Layered("room.tmx", 96, [new("far", factorX, factorY, Mixed(96 * 72, 1, Red, Green, Blue)), new("scene", 1, 1, Mixed(96 * 72, 2, 0, Red, Green))]);
+        var (plane, merged) = ApartAndMerged("Camera.SetPosition(400 - i * 4, 320 - i * 3);", steps);
+        var group = ((BuildReportLayerScene[])plane.Sections.Single(section => section.Name == "layers").Content)[0].Groups[0];
+
+        int cycles = WorstFrame(plane, steps) - WorstFrame(merged, steps);
+        Assert.Equal(("plane", resident), (group.Shown, group.Resident));
+        Assert.InRange(LayerBytes(plane) - LayerBytes(merged), group.RamBytes, group.RamBytes + 1); // a byte may align the block
+        Assert.InRange(cycles, group.FrameCycles * 9 / 10, group.FrameCycles);
+    }
+
+    [Theory]
+    [InlineData("0", 0.999, -1)]
+    [InlineData("0", 1.999, -1)]
+    [InlineData("96 - i", 0.999, -1)]
+    [InlineData("96 - i", 1.999, -1)]
+    // With a layer on plane B, which the plan takes before the bands or after the first one.
+    [InlineData("96 - i", 0.999, 0)]
+    [InlineData("96 - i", 0.999, 1)]
+    public void The_build_report_gives_the_bytes_and_the_worst_frame_of_the_bands(string down, double near, int plane)
+    {
+        // Almost every step of 8 pixels takes each layer that moves to its next column.
+        const int steps = 60;
+        var layers = Landscape(160, near).ToList();
+        layers[1] = layers[1] with { X = -0.999 };
+        layers[2] = layers[2] with { X = 0.999 };
+        // Without a camera that moves down only the rows at the top of the map come on screen.
+        if (down == "0") layers[4] = layers[4] with { Gids = Strip(160, 5, 21, 7) };
+        if (plane >= 0) layers.Insert(plane, new("far", 0.999, 0.999, Strip(160, 9, 12, 9)));
+        Layered("room.tmx", 160, [.. layers]);
+        var (apart, merged) = ApartAndMerged($"Camera.SetPosition(640 - i * 8, {down});", steps);
+        var groups = ((BuildReportLayerScene[])apart.Sections.Single(section => section.Name == "layers").Content)[0].Groups;
+
+        Assert.Equal(layers.Select(layer => layer.Name switch { "scene" => "merged", "far" => "plane", _ => "band" }), groups.Select(group => group.Shown));
+        int cycles = groups.Sum(group => group.FrameCycles), ram = groups.Sum(group => group.RamBytes);
+        Assert.InRange(LayerBytes(apart) - LayerBytes(merged), ram, ram + 1);
+        Assert.InRange(WorstFrame(apart, steps) - WorstFrame(merged, steps), cycles * 9 / 10, cycles);
+    }
+
+    private (MegaDriveImage Apart, MegaDriveImage Merged) ApartAndMerged(string move, int steps)
+    {
         string source = $$"""
             SceneAsset Stage = Scene.Load("room.tmx");
             void Main()
@@ -399,21 +762,15 @@ public sealed partial class SpriteTests
                 Video.Init();
                 Scene.BeginActivate(Stage);
                 while (!Scene.AdvanceActivation()) { Video.WaitVBlank(); }
-                for (i16 i in 0..{{steps}}) { Camera.SetPosition(400 - i * 4, 320 - i * 3); Camera.Apply(); Video.WaitVBlank(); }
+                for (i16 i in 0..{{steps}}) { {{move}} Camera.Apply(); Video.WaitVBlank(); }
                 while (true) { Video.WaitVBlank(); }
             }
             """;
         MegaDriveImage Compile(Portable2DFrontend frontend) => MegaDriveRomCompiler.Compile(Prepare(source, frontend: frontend), new Portable2DMegaDriveLowering());
-        var (plane, merged) = (Compile(Portable2DMegaDriveLowering.Frontend), Compile(Portable2DFrontend.Instance));
-        var group = ((BuildReportLayerScene[])plane.Sections.Single(section => section.Name == "layers").Content)[0].Groups[0];
-
-        int cycles = WorstFrame(plane, steps) - WorstFrame(merged, steps);
-        Assert.Equal(("plane", resident), (group.Shown, group.Resident));
-        Assert.InRange(Bytes(plane) - Bytes(merged), group.RamBytes, group.RamBytes + 1); // a byte may align the block
-        Assert.InRange(cycles, group.FrameCycles * 9 / 10, group.FrameCycles);
-
-        static int Bytes(MegaDriveImage image) => image.Storage.Single(slot => slot.Construct == "VDP").Bytes;
+        return (Compile(Portable2DMegaDriveLowering.Frontend), Compile(Portable2DFrontend.Instance));
     }
+
+    private static int LayerBytes(MegaDriveImage image) => image.Storage.Single(slot => slot.Construct == "VDP").Bytes;
 
     // The most cycles the program works for between two waits for a vertical blank, in the steps after the scene shows.
     private static int WorstFrame(MegaDriveImage image, int steps)

@@ -8,6 +8,7 @@ using RetroSharp.Sdk.Portable2D.Tiled;
 // dimensions. Compare against the last uploads, resuming after a full queue.
 internal sealed class MegaDriveAnimations
 {
+    public const int Clocks = 2000;
     private readonly Vdp video;
     private readonly Cartridge rom;
     private readonly RamField cursor, queue, shown, lastWord;
@@ -22,7 +23,7 @@ internal sealed class MegaDriveAnimations
         queue = ram.Field(scenes.Max(Capacity) * 8 + 2, name: "queue");
         shown = ram.Field(scenes.Max(scene => scene.Timing.Count), name: "shown");
         video.Reserve(ram);
-        video.ExtraClocks += 2000;
+        video.ExtraClocks += Clocks;
     }
 
     private static int Capacity(MegaDriveRoom scene)

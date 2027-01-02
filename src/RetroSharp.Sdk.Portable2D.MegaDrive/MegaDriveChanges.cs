@@ -54,8 +54,9 @@ public sealed partial class Portable2DMegaDriveLowering : IWorldTileChangePort
 
     // A refill can call the lookup through seed, row, changedWord, changeAt and
     // lookup. Allow four additional return addresses and the nine saved longs,
-    // which the routines that place plane B save too.
-    public override int ExtraStackBytes => SetsTiles || HasBack ? 4 * (4 + 9) : 0;
+    // which the routines that place layers save too. The strips of bands keep
+    // four longs and three words around that.
+    public override int ExtraStackBytes => (SetsTiles || HasBack || HasBands ? 4 * (4 + 9) : 0) + (HasBands ? 4 * 6 : 0);
 
     // A list operation can run inside a span, a collect probe or a query.
     private void Routine(RuntimeRoutine routine)

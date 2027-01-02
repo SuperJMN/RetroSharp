@@ -8,8 +8,9 @@ public sealed partial class Portable2DMegaDriveLowering
     private readonly List<(int[] Table, string Label)> codes = [];
     private VdpWindow? Window => art.Window;
     private bool Covers => plans.Setup.CoversScene;
-    private int TextCapacity => Capabilities.TilemapQueueCapacity - ChangeSlots;
-    private bool LargePage => Covers && kept.PageHudFirst + kept.HudCells > TextCapacity;
+    private bool PageOnly => Covers && !kept.PrintsUncoveredScene && setup.TextCells.Count == 0;
+    private int textCapacity;
+    private bool LargePage => Covers && kept.PageHudFirst + kept.HudCells > textCapacity;
     private sealed class PageRam(RamBlockFields fields, bool large) : RamBlock(fields)
     {
         public RamField Split { get; } = fields.Field(2);
@@ -70,7 +71,7 @@ public sealed partial class Portable2DMegaDriveLowering
     private void ReserveWindow(VdpWindow window)
     {
         var fields = new RamBlockFields("window");
-        int capacity = BoardText ? 0 : Math.Min(window.Cells, TextCapacity);
+        int capacity = BoardText ? 0 : Math.Min(window.Cells, textCapacity);
         windowRam = new(fields, window, Covers ? window.Cells : kept.HudCells, capacity);
         video.Reserve(fields);
         if (!BoardText) video.ExtraClocks += Vdp.CellClocks(capacity);
@@ -237,7 +238,7 @@ public sealed partial class Portable2DMegaDriveLowering
     // Resume after the last queued change so a busy first row cannot starve the rest.
     private void PrepareWindow(VdpWindow window)
     {
-        bool pageOnly = Covers && !kept.PrintsUncoveredScene && setup.TextCells.Count == 0;
+        bool pageOnly = PageOnly;
         if (kept.HudFirst != 0)
         {
             if (Activates)
@@ -421,7 +422,8 @@ public sealed partial class Portable2DMegaDriveLowering
             {
                 rom.Instruction(0x0240, 0xF80);
                 rom.Word(0x3880);
-                rom.Instruction(0x3038, scroll.X);
+                if (HasBands) rom.Reference(0x4EB9, "$textX");
+                else rom.Instruction(0x3038, scroll.X);
                 rom.Word(0x5E40);
                 rom.Word(0xE448); // LSR.W #2
                 rom.Instruction(0xD075, 0x1000);

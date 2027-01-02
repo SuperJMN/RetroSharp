@@ -36,6 +36,9 @@ public readonly record struct LayerView((int Width, int Height) Screen, int Play
     /// <summary>The axes the scene repeats on.</summary>
     public ScrollAxes Repeats { get; init; }
 
+    /// <summary>The axes the camera moves on: on the others it stays where it starts, at a whole cell.</summary>
+    public ScrollAxes Moves { get; init; }
+
     /// <summary>The axes some call places the camera on without keeping it within the scene.</summary>
     public ScrollAxes Free { get; init; }
 
@@ -79,6 +82,9 @@ public sealed record LayerGroup(
     IReadOnlyList<LogicalTileLayer> Layers, LayerMotion X, LayerMotion Y, int FirstRow, int Rows, (int Column, int Row)? DrawnFrom)
 {
     public bool Resident => DrawnFrom is not null;
+
+    /// <summary>The rows of the scene, from the first to the one past the last, that the art of a group which moves down as the scene does lies on.</summary>
+    public (int First, int End) SceneRows => (FirstRow - (int)(Y.At(0) >> 3), FirstRow - (int)(Y.At(0) >> 3) + Rows);
 
     public LayerShow Show { get; init; }
 
@@ -162,7 +168,10 @@ public sealed class LayerPlan
 
             foreach (var how in wraps is null ? new[] { LayerShow.Band, LayerShow.Plane } : [])
             {
-                var others = how == LayerShow.Band ? facts.Where((_, other) => other != index) : facts.Take(index);
+                // A band has the scanlines of the scene's plane to itself, and shares them with a plane behind it.
+                var others = how == LayerShow.Band
+                    ? facts.Where((_, other) => other != index && groups.ElementAtOrDefault(other)?.Show != LayerShow.Plane)
+                    : facts.Take(index);
                 if (others.Select(other => Meets(group, cover, other, how)).FirstOrDefault(name => name is not null) is { } met)
                 {
                     limits.Add(how == LayerShow.Band
@@ -245,10 +254,28 @@ public sealed class LayerPlan
 
     /// <summary>
     /// What each 8x8 cell of the world slice shows of the layers drawn with the scene, looked up in tiles as
-    /// <see cref="LogicalTiledMap.Compose"/> does.
+    /// <see cref="LogicalTiledMap.Compose"/> does, and, on the rows of a band that moves down as the scene does, the
+    /// band's own art from its first column on.
     /// </summary>
-    public T[] ScenePicture<T>(IReadOnlyDictionary<uint, T[]> tiles) where T : struct =>
-        map.Compose(tiles, without: Apart.ToHashSet<LogicalTileLayer>(ReferenceEqualityComparer.Instance));
+    public T[] ScenePicture<T>(IReadOnlyDictionary<uint, T[]> tiles) where T : struct
+    {
+        var picture = map.Compose(tiles, without: Apart.ToHashSet<LogicalTileLayer>(ReferenceEqualityComparer.Instance));
+        var width = map.Geometry.Width;
+        foreach (var band in Bands)
+        {
+            var art = Picture(band, tiles);
+            var (first, end) = band.SceneRows;
+            for (var row = Math.Max(first, 0); row < Math.Min(end, map.Geometry.Height); row++)
+            {
+                Array.Copy(art, (row - first + band.FirstRow) * width, picture, row * width, width);
+            }
+        }
+
+        return picture;
+    }
+
+    /// <summary>The groups shown as bands, from the back.</summary>
+    public IEnumerable<LayerGroup> Bands => Groups.Where(group => group.Show == LayerShow.Band);
 
     /// <summary>
     /// What each 8x8 cell of a group's own art shows, over the whole map and wherever the group lies, looked up in tiles
@@ -365,8 +392,8 @@ public sealed record BuildReportLayerScene(string Scene, IReadOnlyList<BuildRepo
 /// <summary>
 /// A group of layers in the build report: its layers from the back, the parallax factor the map gives them on each axis,
 /// the form they are shown in (<c>merged</c>, <c>plane</c> or <c>band</c>), the factor they show at, the rows of their
-/// art in 8x8 cells, whether a group with a form of its own is drawn once or streamed (nothing for a merged one, which
-/// is in the scene's picture), what the form costs and why another was not taken.
+/// art in 8x8 cells, whether the tile map holds all a group with a form of its own can show (nothing for a merged one,
+/// which is in the scene's picture), what the form costs and why another was not taken.
 /// </summary>
 public sealed record BuildReportLayerGroup(
     IReadOnlyList<string> Layers,

@@ -31,7 +31,17 @@ public sealed partial class Vdp
     // NTSC H32, 37 full lines. The cell loop takes 58 clocks per command.
     private const int BlankClocks = 18000, Margin = 850, PaletteClocks = 1500;
     public static int CellClocks(int count) => 60 + 60 * count;
+    private static int SpriteClocks(int count) => count == 0 ? 0 : 100 + count * 4 * 22;
     public int ExtraClocks { get; set; }
+
+    /// <summary>The clocks a blank leaves beside a sprite table of some entries and the palette.</summary>
+    private static int ClocksBeside(int sprites) => BlankClocks - Margin - PaletteClocks - SpriteClocks(sprites);
+
+    /// <summary>The clocks that every program's blank leaves, however many sprites it has.</summary>
+    public static int SpareClocks => ClocksBeside(MegaDriveRomCompiler.Capabilities.SpriteCount);
+
+    /// <summary>The cells the blank has room for beside what the program reserved so far.</summary>
+    public int SpareCells => (ClocksBeside(entries) - ExtraClocks - CellClocks(0)) / 60;
 
     internal Vdp(Cartridge rom, IFrontendProgram program, SharedBodyPlan bodies, MegaDriveMachineExtension? extension)
     {
@@ -262,9 +272,8 @@ public sealed partial class Vdp
 
         // A full raw queue can take a separate blank. The sprite table,
         // both edges, scroll, animation and window always publish together.
-        int sprites = entries == 0 ? 0 : 100 + entries * 4 * 22;
         int raw = cells == 0 ? 0 : CellClocks(Capacity);
-        int publication = Margin + sprites + ExtraClocks;
+        int publication = Margin + SpriteClocks(entries) + ExtraClocks;
         if (100 + 11 * lastSlice + PaletteClocks + publication + raw > BlankClocks) FrameEdge();
         if (palette == 0) Palette();
         rom.Instruction(0x11FC, 1); rom.Word(Loaded);

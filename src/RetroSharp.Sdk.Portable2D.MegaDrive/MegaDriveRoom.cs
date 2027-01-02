@@ -31,6 +31,8 @@ internal sealed class MegaDriveRoom
     /// <summary>The layers plane B shows at a speed of their own, or null.</summary>
     public MegaDrivePicture? Back { get; }
     public LayerGroup? BackLayers { get; }
+    /// <summary>The groups that move across plane A at a speed of their own, each on its rows.</summary>
+    public IReadOnlyList<LayerGroup> Bands { get; }
     private ushort[] image = [];
     public int TileAt(int x, int y) => image[y * World.Width + x];
     public List<(WorldCollectibles.Cell Cell, int Original)> Changes { get; } = [];
@@ -64,7 +66,7 @@ internal sealed class MegaDriveRoom
         if (g.StreamY != 0)
             throw Diagnostics.Error(scene.Span, DiagnosticCodes.SdkOperationTarget,
                 $"Mega Drive streams from row zero. Set retrosharpStreamY to 0 in '{name}'.");
-        var animation = map.Animations(name, names, BackGids);
+        var animation = map.Animations(name, names, GidsApart);
         animations = animation.Definitions;
         int parts = g.TileScaleX * g.TileScaleY;
         if (animations.Count != 0 && parts > Vdp.AnimatedPatterns)
@@ -76,6 +78,7 @@ internal sealed class MegaDriveRoom
             Warning = Diagnostics.ResourceWarning(scene.Handle.Name, DiagnosticCodes.TileAnimationTooShort, warning);
         World = SdkCollisionWorld.Of(scene.Handle.Name, g.Width, g.Height, SdkCollisionWorld.FlagsOf(map.WorldFlags), Edits);
         BackLayers = layers?.Groups.SingleOrDefault(layer => layer.Show == LayerShow.Plane);
+        Bands = [.. layers?.Bands ?? []];
         Front = new(Label("room"), g.Width, g.Height);
         Back = BackLayers == null ? null : new(Label("back"), g.Width, g.MapHeight);
         var rules = new SdkCameraInitRules(target.Name, g.Width, g.Height) { CoversWorldWidth = true };
@@ -95,7 +98,7 @@ internal sealed class MegaDriveRoom
             ColumnAndRowWaitTogether = true, CommitsColumnAndRowTogether = true
         });
 
-        var gids = map.DrawnGids(animation, TilemapPlacedTiles.None, name, names).Union(BackGids).ToArray();
+        var gids = map.DrawnGids(animation, TilemapPlacedTiles.None, name, names).Union(GidsApart).ToArray();
         cells = map.Cells(target.Name, name, gids);
         group = animation.PaletteGroups(gids);
         var tiles = TiledTilesetCells.ColorSets(group, cells, map.PlacementWeights(animation), TileId);
@@ -103,8 +106,8 @@ internal sealed class MegaDriveRoom
         backdrop = map.BackgroundColor is { } color ? new(color.R, color.G, color.B) : PalettePlan.MostUsedBackground(tiles);
     }
 
-    // Plane B can show rows of its layers that the scene's slice leaves out.
-    private IReadOnlyList<uint> BackGids => layers?.GidsApart ?? [];
+    // Layers shown apart can show tiles that lie outside the scene's slice, or under it where the map is at rest.
+    private IReadOnlyList<uint> GidsApart => layers?.GidsApart ?? [];
 
     public Exception PaletteOverflow(PalettePlanDiagnostic diagnostic)
     {
@@ -140,7 +143,7 @@ internal sealed class MegaDriveRoom
             numbers[tile.RootGid] = Allocate(tile.Frames[0].Gid, true);
             Frames.Add(tile.Frames.SelectMany(frame => cells[frame.Gid].SelectMany(cell => Encode(frame.Gid, cell))).ToArray());
         }
-        foreach (var gid in map.ShownGids().Union(BackGids))
+        foreach (var gid in map.ShownGids().Union(GidsApart))
             if (!numbers.ContainsKey(gid)) numbers[gid] = Allocate(gid, false);
 
         if (Edits != null)

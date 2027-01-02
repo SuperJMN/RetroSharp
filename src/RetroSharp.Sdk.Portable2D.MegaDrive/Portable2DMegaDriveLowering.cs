@@ -43,7 +43,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
     private MegaDriveRoom[] rooms = [];
     private MegaDriveRoom? room => rooms.FirstOrDefault();
     private bool Activates => plans.Program.WorldActivation.RequiresTargetAdapter;
-    private bool Streams => Activates || room is { Resident: false };
+    private bool Streams => Activates || HasBands || room is { Resident: false };
     private int TakenBytes => rooms.Select(scene => scene.Items?.StateBytes ?? 0).DefaultIfEmpty().Max();
     private int ChangeSlots => TakenBytes == 0 && !SetsTiles ? 0 : MegaDriveRoom.ChangeCapacity;
     private WorldCollectiblePlan collectibles = null!;

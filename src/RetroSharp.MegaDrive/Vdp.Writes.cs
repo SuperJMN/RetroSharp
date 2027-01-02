@@ -170,6 +170,33 @@ public sealed partial class Vdp
         Copy(2 * planes);
     }
 
+    // Entries of the scroll table that hold equal values follow each other, so a span of them goes out from a register. A
+    // list of spans ends at a zero word; each holds minus twice its entries and the word of each plane. An entry takes 8
+    // clocks for plane A alone and 12 for both, and a span 38 or 42.
+    public static int SpanClocks(int spans, int entries, int planes) => 150 + (34 + 4 * planes) * spans + (4 + 4 * planes) * entries;
+
+    public void Spans(int address, int planes, int lines)
+    {
+        int step = planes == 2 ? 2 : 4 * lines;
+        Write(ScrollTable);
+        Register(AutoIncrement(step));
+        rom.Instruction(0x49F8, address);
+        rom.Reference(0x4EB9, "$spans");
+        Register(AutoIncrement(2));
+    }
+
+    public void SpanRoutine(int entries, int planes)
+    {
+        for (int i = 0; i < entries; i++) rom.Word(planes == 2 ? 0x2081 : 0x3081); // MOVE D1,(A0)
+        rom.Label("$spans");
+        rom.Word(0x301C); // MOVE.W (A4)+,D0
+        var done = rom.Branch(0x6700);
+        rom.Word(planes == 2 ? 0x221C : 0x321C); // MOVE (A4)+,D1
+        rom.Instruction(0x4EFB, 0xF8); // JMP $spans(PC,D0.W)
+        rom.Label(done);
+        rom.Word(0x4E75);
+    }
+
     public void Drain(int address, int plane)
     {
         rom.Instruction(0x49F8, address);
