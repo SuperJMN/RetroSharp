@@ -53,7 +53,12 @@ public sealed class LogicalTiledMapImporterTests : IDisposable
 
         // The neutral map keeps source-tile GID references, not lowered tile ids.
         Assert.Equal(new uint[] { 0, 0, 5, 0, 0, 9 }, map.WorldGids);
-        Assert.Null(map.BackgroundGids);
+        // A layer says nothing of its place: it is shown, where the map is, and moves with the camera.
+        var scene = Assert.Single(map.Layers);
+        Assert.Same(map.Scene, scene);
+        Assert.Equal((1, "scene", true, 0d, 0d, 1d, 1d), (scene.Id, scene.Name, scene.Visible, scene.OffsetX, scene.OffsetY, scene.ParallaxX, scene.ParallaxY));
+        Assert.Equal((0d, 0d), map.ParallaxOrigin);
+        Assert.False(map.HasOtherLayers);
         Assert.Null(map.BackgroundColor);
 
         // Collision flags are resolved for the expanded world slice (source rows 1 and 2).
@@ -603,8 +608,8 @@ public sealed class LogicalTiledMapImporterTests : IDisposable
         Assert.Equal(
             new[]
             {
-                new TiledAnimationPlacement(0, 0, 0, OfBackgroundLayer: true),
-                new TiledAnimationPlacement(0, 2, 0, OfBackgroundLayer: false),
+                new TiledAnimationPlacement(0, 0, 0, OfOtherLayer: true),
+                new TiledAnimationPlacement(0, 2, 0, OfOtherLayer: false),
             },
             animations.Placements);
         var worldPlan = TiledWorldPackPlan.Create(logical);
@@ -682,7 +687,7 @@ public sealed class LogicalTiledMapImporterTests : IDisposable
         var animations = TiledBackgroundAnimationPlan.Create(logical);
 
         Assert.Equal(
-            new[] { new TiledAnimationPlacement(0, 0, -1, OfBackgroundLayer: true) },
+            new[] { new TiledAnimationPlacement(0, 0, -1, OfOtherLayer: true) },
             animations.Placements);
     }
 
@@ -819,7 +824,8 @@ public sealed class LogicalTiledMapImporterTests : IDisposable
         Assert.Equal(expected.Geometry.Width, actual.Geometry.Width);
         Assert.Equal(expected.Geometry.Height, actual.Geometry.Height);
         Assert.Equal(expected.WorldGids, actual.WorldGids);
-        Assert.Equal(expected.BackgroundGids, actual.BackgroundGids);
+        Assert.Equal(expected.Layers.Select(layer => (layer.Id, layer.Name)), actual.Layers.Select(layer => (layer.Id, layer.Name)));
+        Assert.All(expected.Layers.Zip(actual.Layers), pair => Assert.Equal(pair.First.Gids, pair.Second.Gids));
         Assert.Equal(expected.BackgroundColor, actual.BackgroundColor);
         Assert.Equal(expected.WorldFlags, actual.WorldFlags);
 

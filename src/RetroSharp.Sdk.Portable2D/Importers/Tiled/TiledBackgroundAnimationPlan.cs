@@ -13,10 +13,10 @@ public sealed record TiledAnimationDefinitionPlan(
     IReadOnlyList<TiledAnimationFramePlan> Frames);
 
 /// <summary>
-/// An animated cell: its animation, its source cell and whether its tile is the background layer's, above the scene
-/// or under an empty scene cell, rather than the scene's own (#3522).
+/// An animated cell: its animation, its source cell and whether its tile is another layer's than the scene's, above
+/// the world slice or where it shows in it, rather than the scene's own (#3522).
 /// </summary>
-public readonly record struct TiledAnimationPlacement(int AnimationId, int SourceX, int SourceY, bool OfBackgroundLayer);
+public readonly record struct TiledAnimationPlacement(int AnimationId, int SourceX, int SourceY, bool OfOtherLayer);
 
 public sealed class TiledBackgroundAnimationPlan
 {
@@ -80,7 +80,7 @@ public sealed class TiledBackgroundAnimationPlan
             }
         }
 
-        var pendingPlacements = new List<((int TilesetIndex, int RootLocalTileId) Key, int X, int Y, bool OfBackgroundLayer)>();
+        var pendingPlacements = new List<((int TilesetIndex, int RootLocalTileId) Key, int X, int Y, bool OfOtherLayer)>();
         var geometry = logical.Geometry;
         var firstVisualSourceY = FirstVisualSourceY(logical);
         var lastVisualSourceY = checked(geometry.WorldY + geometry.WorldHeight);
@@ -88,18 +88,12 @@ public sealed class TiledBackgroundAnimationPlan
         {
             for (var sourceX = 0; sourceX < geometry.SourceWidth; sourceX++)
             {
-                var sourceIndex = sourceY * geometry.SourceWidth + sourceX;
-                var worldGid = sourceY < geometry.WorldY ? 0 : LogicalTileset.CleanTiledGid(logical.WorldGids[sourceIndex]);
-                var ofBackgroundLayer = worldGid == 0;
-                var effectiveGid = ofBackgroundLayer
-                    ? LogicalTileset.CleanTiledGid(logical.BackgroundGids?[sourceIndex] ?? 0)
-                    : worldGid;
-
-                if (effectiveGid == 0)
+                if (logical.Front(sourceX * geometry.TileScaleX, sourceY * geometry.TileScaleY) is not { } shown)
                 {
                     continue;
                 }
 
+                var effectiveGid = shown.Gid;
                 var tileset = LogicalTileset.FindTileset(logical.Tilesets, effectiveGid);
                 var tilesetIndex = TilesetIndex(logical.Tilesets, tileset);
                 var rootLocalTileId = checked((int)effectiveGid - tileset.FirstGid);
@@ -110,7 +104,7 @@ public sealed class TiledBackgroundAnimationPlan
 
                 var key = (tilesetIndex, rootLocalTileId);
                 used.Add(key);
-                pendingPlacements.Add((key, sourceX, checked(sourceY - geometry.WorldY), ofBackgroundLayer));
+                pendingPlacements.Add((key, sourceX, checked(sourceY - geometry.WorldY), !ReferenceEquals(shown.Layer, logical.Scene)));
             }
         }
 
@@ -144,7 +138,7 @@ public sealed class TiledBackgroundAnimationPlan
                 definitionIds[placement.Key],
                 placement.X,
                 placement.Y,
-                placement.OfBackgroundLayer))
+                placement.OfOtherLayer))
             .OrderBy(placement => placement.AnimationId)
             .ThenBy(placement => placement.SourceY)
             .ThenBy(placement => placement.SourceX)
@@ -156,7 +150,7 @@ public sealed class TiledBackgroundAnimationPlan
     public int? AnimationIdFor(TiledVisualMetatile metatile)
     {
         ArgumentNullException.ThrowIfNull(metatile);
-        var effective = metatile.World.IsEmpty ? metatile.Background : metatile.World;
+        var effective = metatile.Front;
         if (effective.IsEmpty)
         {
             return null;
@@ -197,14 +191,9 @@ public sealed class TiledBackgroundAnimationPlan
     private static int FirstVisualSourceY(LogicalTiledMap logical)
     {
         var geometry = logical.Geometry;
-        if (logical.BackgroundGids is null || geometry.StreamY <= 0)
-        {
-            return geometry.WorldY;
-        }
-
-        var firstBackgroundHardwareY = Math.Max(0, geometry.BackgroundOffsetY);
-        var firstBackgroundSourceY = firstBackgroundHardwareY / geometry.TileScaleY;
-        return Math.Min(geometry.WorldY, firstBackgroundSourceY);
+        return logical.HasOtherLayers && geometry.StreamY > 0
+            ? Math.Min(geometry.WorldY, Math.Max(0, geometry.FirstShownRow) / geometry.TileScaleY)
+            : geometry.WorldY;
     }
 
     private static int TilesetIndex(IReadOnlyList<LogicalTileset> tilesets, LogicalTileset selected)

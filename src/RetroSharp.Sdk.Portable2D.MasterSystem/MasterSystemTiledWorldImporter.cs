@@ -97,7 +97,7 @@ internal sealed record MasterSystemSceneRoom(int FirstTile, int Colors, Func<str
 /// (<see cref="LogicalTiledMapImporter"/>) owns the parsing, the tilesets, the geometry, the world
 /// slice and its collision flags; this stage only cuts the tileset art into 8x8 cells, plans one
 /// background palette for them, encodes 4bpp patterns with the planned entries, and composes the
-/// background layer under the world's empty cells, as Game Boy and NES do.
+/// map's other layers behind and in front of the world's tiles, as Game Boy and NES do.
 /// </summary>
 /// <remarks>
 /// The background uses palette 0, and when its entries lose colors of the art, the sprite palette's entries the sprites

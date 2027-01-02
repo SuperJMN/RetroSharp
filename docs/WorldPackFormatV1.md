@@ -63,8 +63,8 @@ sourceHeight = hardwareHeight / metatileHeight
 
 For Tiled input, one authored source cell is one logical metatile. Its visual
 identity is the complete ordered authoring tuple needed for composition (for
-the current importer, the optional `background` reference and the `scene`
-reference after GID validation). This preserves target-owned per-subcell
+the current importer, the reference of each layer the map draws, from the back
+to the front, after GID validation). This preserves target-owned per-subcell
 composition: a target expands the same logical identity to its own record.
 Visual IDs are assigned by lexicographic authoring-key order. Empty references
 sort before non-empty references, tilesets use importer order, and local tile

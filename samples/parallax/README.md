@@ -6,11 +6,9 @@ Four programs whose Tiled maps hold several tile layers, each with a parallax fa
 The same source builds for Game Boy, NES, Master System, Game Gear and Mega Drive, without naming a
 target, and moves without input.
 
-**No target gives a layer its own speed yet.** The compiler draws the layers `background` and `scene`,
-moves them together and ignores any other tile layer. Each program shows this single-speed picture
-today: `overlap` and `diagonal` whole, `landscape` without its four strips `ridge`, `hills`, `trees` and
-`foreground`, and `stress` without its `hills`. The factors and the table below say how the maps are
-meant to move.
+**No target gives a layer its own speed yet.** The compiler draws every tile layer, from the back to
+the front, and moves them all together with `scene`. Each program shows this single-speed picture
+today. The factors and the table below say how the maps are meant to move.
 
 Build them from the repository root. The cartridges go to `out/roms/samples/`.
 

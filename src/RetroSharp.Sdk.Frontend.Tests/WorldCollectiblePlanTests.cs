@@ -140,8 +140,8 @@ public sealed class WorldCollectiblePlanTests
             tileKinds: new Dictionary<int, string> { [1] = "Gem", [2] = "Coin" },
             tileNames: new Dictionary<int, string> { [1] = "gem" },
             collectedTiles: new Dictionary<int, string> { [2] = "gem" });
-        var geometry = new LogicalTiledMapGeometry(4, 3, 2, 2, 0, 3, 0, 8, 6, 0, 8, 6, 0);
-        var other = WorldCollectibles.Create(new LogicalTiledMap([gem], null, Gids, new WorldTileFlags[48], geometry), "other.tmj", Kinds, Coins)!;
+        var geometry = new LogicalTiledMapGeometry(4, 3, 2, 2, 0, 3, 0, 8, 6, 0);
+        var other = WorldCollectibles.Create(new LogicalTiledMap([gem], [new LogicalTileLayer(1, "scene", Gids)], scene: 0, new WorldTileFlags[48], geometry), "other.tmj", Kinds, Coins)!;
         var sky = WorldCollectibles.Create(Map(16, Gids), "level.tmj", Kinds, Coins)!;
 
         Assert.Equal(2, Plan(Target, sky, sky).Worlds.Count);

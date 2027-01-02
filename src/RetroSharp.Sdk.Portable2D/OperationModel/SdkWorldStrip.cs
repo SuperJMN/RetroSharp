@@ -202,14 +202,10 @@ public static class SdkWorldStrip
             streamY: 0,
             width: columns,
             height: rows,
-            expandedWorldY: 0,
-            backgroundWidth: columns,
-            backgroundHeight: rows,
-            backgroundOffsetY: 0);
-        return new LogicalTiledMap(tilesets, backgroundGids: null, gids, flags, geometry)
+            expandedWorldY: 0);
+        return new LogicalTiledMap(tilesets, [new LogicalTileLayer(1, "scene", gids) { At = at }], scene: 0, flags, geometry)
         {
             MapAt = at,
-            WorldLayerAt = at,
         };
     }
 

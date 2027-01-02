@@ -2,37 +2,63 @@ using RetroSharp.Core;
 
 namespace RetroSharp.Sdk.Portable2D.Tiled;
 
+// A visual tile layer of a Tiled map: its gids at source-tile granularity, one per cell of the map, and what it
+// inherits from the groups around it. Id is Tiled's layer id, which stays when the layer is renamed or moved.
+public sealed record LogicalTileLayer(int Id, string Name, uint[] Gids)
+{
+    // Whether Tiled shows the layer: false when it or a group around it is hidden. A hidden layer is not drawn.
+    public bool Visible { get; init; } = true;
+
+    // Where the layer's first cell lies from the map's, in pixels, with the offsets of the groups around it added:
+    // whole tiles of the map in a layer the map draws.
+    public double OffsetX { get; init; }
+
+    public double OffsetY { get; init; }
+
+    // How far the layer moves for each pixel the camera does, with the factors of the groups around it multiplied in.
+    public double ParallaxX { get; init; } = 1;
+
+    public double ParallaxY { get; init; } = 1;
+
+    // Where the layer lies in the map file.
+    public SourceSpan At { get; init; }
+}
+
+// The tile a cell of the map shows: the layer it comes from, its gid without flip flags, and which 8x8 part of the
+// tile, row by row.
+public readonly record struct LogicalShownTile(LogicalTileLayer Layer, uint Gid, int Part);
+
 // Target-neutral logical model of an imported Tiled map. It holds parsed and
 // validated structure: tileset references, raw layer GIDs at source-tile
 // granularity, resolved collision flags for the playable world slice, and the
 // geometry needed to lower the map to a tile machine. It deliberately holds no
-// decoded pixels and no target tile ids; pixel generation, deduplication, and
-// per-pixel layer composition stay in each target backend.
+// decoded pixels and no target tile ids; pixel generation and deduplication stay
+// in each target backend, which asks Front which layer each cell shows.
 public sealed class LogicalTiledMap
 {
+    // layers are the map's visual tile layers from the back to the front, and scene the position among them of the
+    // one the world is anchored to.
     public LogicalTiledMap(
         IReadOnlyList<LogicalTileset> tilesets,
-        uint[]? backgroundGids,
-        uint[] worldGids,
+        IReadOnlyList<LogicalTileLayer> layers,
+        int scene,
         WorldTileFlags[] worldFlags,
         LogicalTiledMapGeometry geometry,
         IReadOnlyDictionary<string, IReadOnlyList<LogicalActorSpawn>>? actorSpawnLayers = null,
         TiledMapColor? backgroundColor = null)
     {
         ArgumentNullException.ThrowIfNull(tilesets);
-        ArgumentNullException.ThrowIfNull(worldGids);
+        ArgumentNullException.ThrowIfNull(layers);
         ArgumentNullException.ThrowIfNull(worldFlags);
         ArgumentNullException.ThrowIfNull(geometry);
 
         var sourceCells = checked(geometry.SourceWidth * geometry.SourceHeight);
-        if (worldGids.Length != sourceCells)
+        foreach (var layer in layers)
         {
-            throw new ArgumentException($"Logical Tiled map expected {sourceCells} scene GID(s), got {worldGids.Length}.", nameof(worldGids));
-        }
-
-        if (backgroundGids is not null && backgroundGids.Length != sourceCells)
-        {
-            throw new ArgumentException($"Logical Tiled map expected {sourceCells} background GID(s), got {backgroundGids.Length}.", nameof(backgroundGids));
+            if (layer.Gids.Length != sourceCells)
+            {
+                throw new ArgumentException($"Logical Tiled map expected {sourceCells} GID(s) in layer '{layer.Name}', got {layer.Gids.Length}.", nameof(layers));
+            }
         }
 
         var sliceCells = checked(geometry.Width * geometry.Height);
@@ -42,8 +68,8 @@ public sealed class LogicalTiledMap
         }
 
         Tilesets = tilesets;
-        BackgroundGids = backgroundGids;
-        WorldGids = worldGids;
+        Layers = layers;
+        Scene = layers[scene];
         WorldFlags = worldFlags;
         Geometry = geometry;
         ActorSpawnLayers = actorSpawnLayers ?? new Dictionary<string, IReadOnlyList<LogicalActorSpawn>>(StringComparer.Ordinal);
@@ -52,12 +78,21 @@ public sealed class LogicalTiledMap
 
     public IReadOnlyList<LogicalTileset> Tilesets { get; }
 
-    // Background layer GIDs at source-tile granularity (SourceWidth * SourceHeight),
-    // or null when the map declares no background layer.
-    public uint[]? BackgroundGids { get; }
+    // Every visual tile layer, from the back to the front as Tiled draws them, hidden ones included.
+    public IReadOnlyList<LogicalTileLayer> Layers { get; }
 
-    // World layer GIDs at source-tile granularity (SourceWidth * SourceHeight).
-    public uint[] WorldGids { get; }
+    // The layer of Layers the world is anchored to: collision, tile kinds, tile changes and spawns read it, and it
+    // exists only inside the world slice. The other layers cover the whole map.
+    public LogicalTileLayer Scene { get; }
+
+    // The map's parallax origin in pixels: where the centre of the view shows every layer at its own place.
+    public (double X, double Y) ParallaxOrigin { get; init; }
+
+    // The scene's GIDs at source-tile granularity (SourceWidth * SourceHeight).
+    public uint[] WorldGids => Scene.Gids;
+
+    // Whether the map draws a layer besides its scene, which shows around the world slice too.
+    public bool HasOtherLayers => VisibleLayers.Any(layer => !ReferenceEquals(layer, Scene));
 
     public TiledBackgroundAnimationPlan Animations(string name, IReadOnlyList<WorldSetTileName>? setTileNames = null) =>
         TiledBackgroundAnimationPlan.Create(this, WorldTileChanges.Gids(this, name, setTileNames));
@@ -74,33 +109,84 @@ public sealed class LogicalTiledMap
             .Cells(gid, Geometry.TileScaleX, Geometry.TileScaleY, $"{name} tile gid {gid}"));
     }
 
-    // Only an empty scene cell reveals the corresponding cell of the background layer.
-    public int Underlay(bool empty, int x, int y) =>
-        empty && BackgroundGids != null ? Geometry.BackgroundOverlayIndex(x, y) : -1;
-
-    public T[] Compose<T>(IReadOnlyDictionary<uint, T[]> tiles) where T : struct
+    // The tile an 8x8 cell of the whole map shows, for layers that move together: that of the front visible layer
+    // that has one there which the caller does not call blank, or null when none has. The scene takes part only
+    // inside the world slice, and not at all without withScene, which gives what shows around the slice.
+    public LogicalShownTile? Front(int column, int row, Func<uint, int, bool>? blank = null, bool withScene = true)
     {
         var g = Geometry;
-        var image = new T[g.Width * g.Height];
-        for (int y = 0; y < g.WorldHeight; y++)
-        for (int x = 0; x < g.SourceWidth; x++)
+        var part = (row % g.TileScaleY) * g.TileScaleX + column % g.TileScaleX;
+        var (sourceX, sourceY) = (column / g.TileScaleX, row / g.TileScaleY);
+        for (var index = Layers.Count - 1; index >= 0; index--)
         {
-            var gid = LogicalTileset.CleanTiledGid(WorldGids[(g.WorldY + y) * g.SourceWidth + x]);
-            TiledCellExpansion.ForEachSubcell(x, y, g.TileScaleX, g.TileScaleY, g.Width, (part, col, row, index) =>
+            var layer = Layers[index];
+            if (!layer.Visible || (ReferenceEquals(layer, Scene) && (!withScene || sourceY < g.WorldY || sourceY >= g.WorldY + g.WorldHeight)))
             {
-                var cell = gid == 0 ? default : tiles[gid][part];
-                var under = Underlay(EqualityComparer<T>.Default.Equals(cell, default), col, row);
-                if (under >= 0)
-                {
-                    var bx = under % g.BackgroundWidth;
-                    var by = under / g.BackgroundWidth;
-                    var bg = LogicalTileset.CleanTiledGid(BackgroundGids![(by / g.TileScaleY) * g.SourceWidth + bx / g.TileScaleX]);
-                    if (bg != 0) cell = tiles[bg][(by % g.TileScaleY) * g.TileScaleX + bx % g.TileScaleX];
-                }
-                image[index] = cell;
-            });
+                continue;
+            }
+
+            var gid = GidAt(layer, sourceX, sourceY);
+            if (gid != 0 && blank?.Invoke(gid, part) != true)
+            {
+                return new LogicalShownTile(layer, gid, part);
+            }
         }
-        return image;
+
+        return null;
+    }
+
+    // The gid, without flip flags, a layer puts at a source cell of the map, which its offset moves by whole tiles;
+    // 0 where it has none.
+    public uint GidAt(LogicalTileLayer layer, int sourceX, int sourceY)
+    {
+        var x = sourceX - (int)layer.OffsetX / (Geometry.TileScaleX * 8);
+        var y = sourceY - (int)layer.OffsetY / (Geometry.TileScaleY * 8);
+        return x >= 0 && x < Geometry.SourceWidth && y >= 0 && y < Geometry.SourceHeight
+            ? LogicalTileset.CleanTiledGid(layer.Gids[y * Geometry.SourceWidth + x])
+            : 0;
+    }
+
+    // The layers the map draws, from the back to the front.
+    public IEnumerable<LogicalTileLayer> VisibleLayers => Layers.Where(layer => layer.Visible);
+
+    // What each 8x8 cell shows, row by row (Front): the cells of the world slice, or, with around, those of the whole
+    // map without the scene, which is what a screen shows around the slice.
+    public LogicalShownTile?[] Shown(Func<uint, int, bool>? blank = null, bool around = false)
+    {
+        var g = Geometry;
+        var (firstRow, rows) = around ? (0, g.MapHeight) : (g.ExpandedWorldY, g.Height);
+        var shown = new LogicalShownTile?[g.Width * rows];
+        for (var index = 0; index < shown.Length; index++)
+        {
+            shown[index] = Front(index % g.Width, firstRow + index / g.Width, blank, withScene: !around);
+        }
+
+        return shown;
+    }
+
+    // Shown as each cell's tile, looked up in tiles by gid and part; a tile's default value is blank.
+    public T[] Compose<T>(IReadOnlyDictionary<uint, T[]> tiles, bool around = false) where T : struct =>
+        [.. Shown((gid, part) => EqualityComparer<T>.Default.Equals(tiles[gid][part], default), around)
+            .Select(shown => shown is { } tile ? tiles[tile.Gid][tile.Part] : default)];
+
+    // The tiles the map draws, in the order a target numbers them: each visible layer from the back, its cells row by
+    // row, the scene's only those of the world slice.
+    public IEnumerable<(LogicalTileLayer Layer, int X, int Y, uint Gid)> DrawnTiles()
+    {
+        foreach (var layer in VisibleLayers)
+        {
+            var (firstRow, rows) = ReferenceEquals(layer, Scene) ? (Geometry.WorldY, Geometry.WorldHeight) : (0, Geometry.SourceHeight);
+            for (var y = firstRow; y < firstRow + rows; y++)
+            {
+                for (var x = 0; x < Geometry.SourceWidth; x++)
+                {
+                    if (GidAt(layer, x, y) is not 0 and var gid)
+                    {
+                        yield return (layer, x, y, gid);
+                    }
+                }
+            }
+        }
     }
 
     public IReadOnlyDictionary<string, IReadOnlyList<LogicalActorSpawn>> ActorSpawnLayers { get; }
@@ -110,10 +196,10 @@ public sealed class LogicalTiledMap
     public TiledMapColor? BackgroundColor { get; }
 
     // Where the scene layer lies in the map file, for an error about what the world holds, such as a limit.
-    public SourceSpan WorldLayerAt { get; init; }
+    public SourceSpan WorldLayerAt => Scene.At;
 
     // The name of the tile layer the scene is drawn from, as the map writes it.
-    public string WorldLayerName { get; init; } = string.Empty;
+    public string WorldLayerName => Scene.Name;
 
     // Where the map element lies in the map file, for an error about what the map itself declares, such as a
     // property or its tile size.
@@ -155,27 +241,20 @@ public sealed class LogicalTiledMap
         return [.. cells];
     }
 
-    // Every tile gid the world slice can show, in ascending order: the world layer's rows of the
-    // slice and the background rows under them. Tiles outside the slice take no tile or color.
-    public uint[] ShownGids()
-    {
-        IEnumerable<uint> Rows(uint[] gids, int first, int count) =>
-            gids.Skip(Math.Max(0, first) * Geometry.SourceWidth).Take(Math.Max(0, count) * Geometry.SourceWidth);
-
-        var world = Rows(WorldGids, Geometry.WorldY, Geometry.WorldHeight);
-        var firstBackgroundRow = Geometry.ExpandedWorldY / Geometry.TileScaleY;
-        var lastBackgroundRow = (Geometry.ExpandedWorldY + Geometry.Height - 1) / Geometry.TileScaleY;
-        var background = BackgroundGids is { } backgroundGids
-            ? Rows(backgroundGids, firstBackgroundRow, lastBackgroundRow - firstBackgroundRow + 1)
-            : [];
-        return world
-            .Concat(background)
-            .Select(LogicalTileset.CleanTiledGid)
+    // Every tile gid the world slice can show, in ascending order: what each visible layer puts in the slice's cells,
+    // also behind another layer's tile. Tiles outside the slice take no tile or color.
+    public uint[] ShownGids() =>
+        [.. SliceCells()
+            .SelectMany(cell => VisibleLayers.Select(layer => GidAt(layer, cell.X, cell.Y)))
             .Where(gid => gid != 0)
             .Distinct()
-            .Order()
-            .ToArray();
-    }
+            .Order()];
+
+    // The source cells of the world slice, row by row.
+    private IEnumerable<(int X, int Y)> SliceCells() =>
+        from y in Enumerable.Range(Geometry.WorldY, Geometry.WorldHeight)
+        from x in Enumerable.Range(0, Geometry.SourceWidth)
+        select (x, y);
 
     // Every tile gid the map can show or draw: its shown rows, every frame of its animations,
     // runtime-placed tiles, and world tile changes.
@@ -195,41 +274,17 @@ public sealed class LogicalTiledMap
             .Order()
             .ToArray();
 
-    // How many cells of the map show each tile gid, for weighting palette quantization: background rows,
-    // the world slice's visible cells, and every frame of each animation by its placements (at least 1).
+    // How many cells of the map show each tile gid, for weighting palette quantization: every cell of the visible
+    // layers besides the scene, the front tile of each cell of the world slice, and every frame of each animation by
+    // its placements (at least 1).
     public Dictionary<uint, int> PlacementWeights(TiledBackgroundAnimationPlan animations)
     {
         var result = new Dictionary<uint, int>();
-        if (BackgroundGids is { } backgroundGids)
+        var around = DrawnTiles().Where(tile => !ReferenceEquals(tile.Layer, Scene)).Select(tile => tile.Gid);
+        var slice = SliceCells().Select(cell => Front(cell.X * Geometry.TileScaleX, cell.Y * Geometry.TileScaleY)?.Gid ?? 0);
+        foreach (var gid in around.Concat(slice.Where(gid => gid != 0)))
         {
-            for (var y = 0; y < Geometry.SourceHeight; y++)
-            {
-                for (var x = 0; x < Geometry.SourceWidth; x++)
-                {
-                    var cleanGid = LogicalTileset.CleanTiledGid(backgroundGids[(y * Geometry.SourceWidth) + x]);
-                    if (cleanGid != 0)
-                    {
-                        result[cleanGid] = result.TryGetValue(cleanGid, out var count) ? count + 1 : 1;
-                    }
-                }
-            }
-        }
-
-        for (var y = Geometry.WorldY; y < Geometry.WorldY + Geometry.WorldHeight; y++)
-        {
-            for (var x = 0; x < Geometry.SourceWidth; x++)
-            {
-                var index = (y * Geometry.SourceWidth) + x;
-                var worldGid = LogicalTileset.CleanTiledGid(WorldGids[index]);
-                var backgroundGid = BackgroundGids is null
-                    ? 0
-                    : LogicalTileset.CleanTiledGid(BackgroundGids[index]);
-                var visualGid = worldGid == 0 ? backgroundGid : worldGid;
-                if (visualGid != 0)
-                {
-                    result[visualGid] = result.TryGetValue(visualGid, out var count) ? count + 1 : 1;
-                }
-            }
+            result[gid] = result.GetValueOrDefault(gid) + 1;
         }
 
         // An animated tile the program draws and no cell shows weighs as one placement, as drawnGids do.
@@ -298,10 +353,7 @@ public sealed class LogicalTiledMapGeometry
         int streamY,
         int width,
         int height,
-        int expandedWorldY,
-        int backgroundWidth,
-        int backgroundHeight,
-        int backgroundOffsetY)
+        int expandedWorldY)
     {
         SourceWidth = sourceWidth;
         SourceHeight = sourceHeight;
@@ -313,9 +365,6 @@ public sealed class LogicalTiledMapGeometry
         Width = width;
         Height = height;
         ExpandedWorldY = expandedWorldY;
-        BackgroundWidth = backgroundWidth;
-        BackgroundHeight = backgroundHeight;
-        BackgroundOffsetY = backgroundOffsetY;
     }
 
     // Source-tile dimensions of the full map.
@@ -342,25 +391,9 @@ public sealed class LogicalTiledMapGeometry
 
     public int ExpandedWorldY { get; }
 
-    // Expanded background layer geometry.
-    public int BackgroundWidth { get; }
+    // The whole map's height in 8x8 cells, which the layers besides the scene cover.
+    public int MapHeight => SourceHeight * TileScaleY;
 
-    public int BackgroundHeight { get; }
-
-    public int BackgroundOffsetY { get; }
-
-    // Resolves the background-layer cell index that a world-slice cell at
-    // expanded position (targetX, targetY) overlays, or -1 when that row falls
-    // outside the background's vertical extent. Both targets compose a single
-    // logical background layer as the visual base, then overlay it with
-    // non-empty world cells while empty world cells keep showing the background
-    // underneath. This is that shared overlay-index lookup; deciding whether a
-    // resolved world cell counts as "empty" stays with each target.
-    public int BackgroundOverlayIndex(int targetX, int targetY)
-    {
-        var backgroundY = checked(ExpandedWorldY + targetY);
-        return backgroundY >= 0 && backgroundY < BackgroundHeight
-            ? checked(backgroundY * BackgroundWidth + targetX)
-            : -1;
-    }
+    // The row of the whole map, in 8x8 cells, that the screen's first row shows: StreamY rows above the world slice.
+    public int FirstShownRow => ExpandedWorldY - StreamY;
 }

@@ -75,6 +75,44 @@ values. A managed A → B → A transition uses `Activate`, `IsActivating` and
 `IsActive` without a game-owned loading loop. `Draw` and `Update` are suspended while a scene loads; buttons pressed
 meanwhile are not replayed; a new request replaces a pending one.
 
+### Tiled layers
+
+A Tiled map draws every tile layer it has but `collision`, in Tiled's order:
+the first is the back, and each next one covers it. The layer named `scene` is
+the world: its tiles carry the collision flags and kinds, `Scene.SetTile` and
+`Scene.Collect` change them, and object layers place their objects on it.
+Layers before `scene` show behind it through its empty cells, and layers after
+it cover it. Neither kind collides, has kinds or changes. A layer Tiled hides,
+itself or through a group, is not drawn; image layers are not read.
+
+| Tiled setting | Layer | Default | What the build reads |
+| --- | --- | --- | --- |
+| `id` | tile layer | its position among the map's tile layers, from 1 | The layer's identity, which stays when it is renamed or moved |
+| `visible` | layer or group | shown | A group hides every layer inside it |
+| `offsetx`, `offsety` | layer or group | 0 | Pixels from the map's corner; a group's offset is added to its layers' |
+| `parallaxx`, `parallaxy` | layer or group | 1 | How far the layer moves for each pixel the camera does; a group's factor multiplies its layers' |
+| `parallaxoriginx`, `parallaxoriginy` | map | 0 | The map pixel at which, at the centre of the view, every layer shows at its own place |
+
+TMX and TMJ give the same layers. The scene is the anchor: it moves with the
+camera and lies where the map does, and so do `collision` and the object
+layers, whose objects are places of the world. An object layer's offset moves
+its objects. The build stops at the layer otherwise:
+
+| Rule | Build error |
+| --- | --- |
+| `scene` and `collision` have factor 1 and offset 0, their groups' included | `Tiled map 'level.tmj' layer 'scene' has parallax factor (0.5, 1), its groups' included, and the world's collisions, spawns and triggers lie on it; leave its factor at 1 and move the layers around it.`, `... layer 'collision' has offset (8, 0), its groups' included, ...; leave its offset at 0 and move its tiles.` |
+| `scene` is shown (`collision` may be hidden) | `Tiled map 'level.tmj' layer 'scene' is hidden, and it is the scene the world is drawn from; show it and its groups.` |
+| An object layer has factor 1 | `Tiled map 'level.tmj' object layer 'actors' has parallax factor (0.5, 1), its groups' included, and its objects are places of the world; leave its factor at 1.` |
+| A drawn layer's offset is a whole number of map tiles | `Tiled map 'level.tmj' layer 'hills' has offset (4, 0), its groups' included; a layer is drawn on the map's grid of 8x8-pixel tiles, so give it an offset of whole tiles.` |
+
+Every target draws the layers as one picture today, which moves with the
+scene: each 8x8 cell shows the front layer that has a tile there which is not
+blank, and the backdrop where none has. The build keeps each layer's factors
+and the map's origin for the targets that will move layers on their own; none
+does yet. The tiles of layers other than `scene` take tiles and colors of the
+same budgets as the scene's. A cell that `Scene.SetTile` or `Scene.Collect`
+redraws shows the scene's tile, also under a layer in front.
+
 ### Scene size
 
 `Scene.Width()` and `Scene.Height()` answer the active scene's size in pixels,

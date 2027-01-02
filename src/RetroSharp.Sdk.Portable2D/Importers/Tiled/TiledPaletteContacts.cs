@@ -7,7 +7,7 @@ public static class TiledPaletteContacts
 {
     // The colors the map can put side by side, each pixel with the one right of it and the one below it, on the 8x8 cells
     // as Lower composes them: inside each tile the map can show or draw, and across each two cells side by side in the
-    // scene slice (a scene cell shows its tile, an empty one the background layer's tile under it, else the backdrop),
+    // scene slice (a cell shows its front tile that is not empty, LogicalTiledMap.Front, else the backdrop),
     // every frame of a tile that animates included. The slice is what the map shows (LogicalTiledMap.ShownGids). A
     // transparent pixel shows the backdrop, and touches nothing on a map with no backdrop color.
     public static IReadOnlyCollection<PaletteContact> Of(
@@ -59,10 +59,9 @@ public static class TiledPaletteContacts
         }
 
         // The pictures a source cell's subcell can show: its tile and each frame of the tile's animation.
-        (uint Gid, int Subcell)[] Pictures(uint rawGid, int subcell)
+        (uint Gid, int Subcell)[] Pictures(uint gid, int subcell)
         {
-            var gid = LogicalTileset.CleanTiledGid(rawGid);
-            if (gid == 0 || LogicalTileset.TryFindTileset(logical.Tilesets, gid) is not { } tileset)
+            if (LogicalTileset.TryFindTileset(logical.Tilesets, gid) is not { } tileset)
             {
                 return [(0, 0)];
             }
@@ -77,24 +76,10 @@ public static class TiledPaletteContacts
             || !cellsByGid.TryGetValue(picture.Gid, out var cells)
             || cells[picture.Subcell].All(pixel => pixel == CanonicalTileGenerator.Transparent);
 
-        (uint Gid, int Subcell)[] Background(int x, int y) =>
-            logical.BackgroundGids is { } backgroundGids && y / scaleY < geometry.SourceHeight
-                ? Pictures(backgroundGids[((y / scaleY) * geometry.SourceWidth) + (x / scaleX)], ((y % scaleY) * scaleX) + (x % scaleX))
+        (uint Gid, int Subcell)[] Scene(int x, int y) =>
+            logical.Front(x, geometry.ExpandedWorldY + y, (gid, part) => IsEmpty((gid, part))) is { } shown
+                ? Pictures(shown.Gid, shown.Part)
                 : [(0, 0)];
-
-        (uint Gid, int Subcell)[] Scene(int x, int y)
-        {
-            var scene = Pictures(
-                logical.WorldGids[((geometry.WorldY + (y / scaleY)) * geometry.SourceWidth) + (x / scaleX)],
-                ((y % scaleY) * scaleX) + (x % scaleX));
-            if (!IsEmpty(scene[0]) || logical.BackgroundGids is null)
-            {
-                return scene;
-            }
-
-            var under = geometry.BackgroundOverlayIndex(x, y);
-            return under >= 0 ? Background(under % geometry.BackgroundWidth, under / geometry.BackgroundWidth) : [(0, 0)];
-        }
 
         var edges = new HashSet<((uint Gid, int Subcell) First, (uint Gid, int Subcell) Second, bool Across)>();
         void Pair(IEnumerable<(uint Gid, int Subcell)> first, IEnumerable<(uint Gid, int Subcell)> second, bool across)

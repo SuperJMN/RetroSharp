@@ -102,17 +102,14 @@ public sealed class WorldPackRuntimeGeometryTests
             streamY: 0,
             width: sourceWidth,
             height: sourceHeight,
-            expandedWorldY: 0,
-            backgroundWidth: sourceWidth,
-            backgroundHeight: sourceHeight,
-            backgroundOffsetY: 0);
+            expandedWorldY: 0);
         var tilesets = new[]
         {
             new LogicalTileset(1, "tiles", 8, 8, 2, 2, null, new Dictionary<int, WorldTileFlags>()),
         };
         var world = Enumerable.Range(0, sourceWidth * sourceHeight).Select(cell => cell % sourceWidth == 8 ? 2u : 1u).ToArray();
         var flags = Enumerable.Repeat(WorldTileFlags.Solid, sourceWidth * sourceHeight).ToArray();
-        var plan = TiledWorldPackPlan.Create(new LogicalTiledMap(tilesets, null, world, flags, mapGeometry));
+        var plan = TiledWorldPackPlan.Create(new LogicalTiledMap(tilesets, [new LogicalTileLayer(1, "scene", world)], scene: 0, flags, mapGeometry));
         return plan.Build(new byte[] { 9, 10 }, targetCellStride: 1);
     }
 }

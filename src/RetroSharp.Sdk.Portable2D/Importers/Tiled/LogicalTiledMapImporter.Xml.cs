@@ -11,16 +11,16 @@ public static partial class LogicalTiledMapImporter
 
         var tileLayers = new List<TiledTileLayer>();
         var objectLayers = new List<TiledObjectLayer>();
-        foreach (var layer in EnumerateXmlLayers(root))
+        foreach (var (layer, place) in EnumerateXmlLayers(root, TiledLayerPlace.OfMap, file))
         {
             var name = XmlAttributeOrDefault(layer, "name", "<unnamed>");
-            if (layer.Name.LocalName == "layer" && IsImportedTileLayer(name))
+            if (layer.Name.LocalName == "layer")
             {
-                tileLayers.Add(ReadXmlTileLayer(layer, file));
+                tileLayers.Add(ReadXmlTileLayer(layer, file, tileLayers.Count + 1, place));
             }
-            else if (layer.Name.LocalName == "objectgroup")
+            else
             {
-                objectLayers.Add(ReadXmlObjectLayer(layer, name, file));
+                objectLayers.Add(ReadXmlObjectLayer(layer, name, file, place));
             }
         }
 
@@ -39,7 +39,8 @@ public static partial class LogicalTiledMapImporter
             ReadXmlProperties(root),
             ReadXmlTilesets(root, file),
             tileLayers,
-            objectLayers);
+            objectLayers,
+            (XmlNumberAttributeOrDefault(root, "parallaxoriginx", 0, file), XmlNumberAttributeOrDefault(root, "parallaxoriginy", 0, file)));
     }
 
     private static IReadOnlyList<LogicalTileset> ReadXmlTilesets(XElement root, TiledFile mapFile)
@@ -58,25 +59,32 @@ public static partial class LogicalTiledMapImporter
         return result.OrderBy(tileset => tileset.FirstGid).ToArray();
     }
 
-    private static IEnumerable<XElement> EnumerateXmlLayers(XElement parent)
+    // Every tile and object layer, in Tiled's order, with what it and the groups around it say of its place.
+    private static IEnumerable<(XElement Layer, TiledLayerPlace Place)> EnumerateXmlLayers(XElement parent, TiledLayerPlace group, TiledFile file)
     {
-        foreach (var element in parent.Elements())
+        foreach (var element in parent.Elements().Where(element => element.Name.LocalName is "group" or "layer" or "objectgroup"))
         {
+            var place = new TiledLayerPlace(
+                XmlBoolAttributeOrDefault(element, "visible", true, file),
+                XmlNumberAttributeOrDefault(element, "offsetx", 0, file),
+                XmlNumberAttributeOrDefault(element, "offsety", 0, file),
+                XmlNumberAttributeOrDefault(element, "parallaxx", 1, file),
+                XmlNumberAttributeOrDefault(element, "parallaxy", 1, file)).Within(group);
             if (element.Name.LocalName == "group")
             {
-                foreach (var child in EnumerateXmlLayers(element))
+                foreach (var child in EnumerateXmlLayers(element, place, file))
                 {
                     yield return child;
                 }
             }
-            else if (element.Name.LocalName is "layer" or "objectgroup")
+            else
             {
-                yield return element;
+                yield return (element, place);
             }
         }
     }
 
-    private static TiledTileLayer ReadXmlTileLayer(XElement layer, TiledFile file)
+    private static TiledTileLayer ReadXmlTileLayer(XElement layer, TiledFile file, int position, TiledLayerPlace place)
     {
         var layerName = XmlAttributeOrDefault(layer, "name", "<unnamed>");
         var width = XmlIntAttribute(layer, "width", file);
@@ -101,10 +109,10 @@ public static partial class LogicalTiledMapImporter
             values.Add(value);
         }
 
-        return new TiledTileLayer(layerName, width, height, values.ToArray(), file.At(layer));
+        return new TiledTileLayer(XmlIntAttributeOrDefault(layer, "id", position, file), layerName, width, height, values.ToArray(), file.At(layer), place);
     }
 
-    private static TiledObjectLayer ReadXmlObjectLayer(XElement layer, string layerName, TiledFile file)
+    private static TiledObjectLayer ReadXmlObjectLayer(XElement layer, string layerName, TiledFile file, TiledLayerPlace place)
     {
         var result = new List<TiledObject>();
         foreach (var obj in XmlElements(layer, "object"))
@@ -125,7 +133,7 @@ public static partial class LogicalTiledMapImporter
                 file.At(obj)));
         }
 
-        return new TiledObjectLayer(layerName, result, file.At(layer));
+        return new TiledObjectLayer(layerName, result, file.At(layer), place);
     }
 
     private static IReadOnlyDictionary<string, string> ReadXmlProperties(XElement element)
@@ -166,6 +174,19 @@ public static partial class LogicalTiledMapImporter
             _ when bool.TryParse(value, out var boolean) => boolean,
             _ => throw file.Error(file.At(element), $"Tiled map '{file.DisplayName}' attribute '{name}' must be a boolean."),
         };
+    }
+
+    private static double XmlNumberAttributeOrDefault(XElement element, string name, double fallback, TiledFile file)
+    {
+        var text = element.Attribute(name)?.Value;
+        if (text is null)
+        {
+            return fallback;
+        }
+
+        return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+            ? value
+            : throw file.Error(file.At(element), $"Tiled map '{file.DisplayName}' attribute '{name}' must be a number.");
     }
 
     private static double XmlNumberAttribute(XElement element, string name, TiledFile file, string layerName, int objectId)

@@ -13,17 +13,17 @@ public static partial class LogicalTiledMapImporter
         var objectLayers = new List<TiledObjectLayer>();
         if (root.TryGetProperty("layers", out var layers) && layers.Kind == JsonValueKind.Array)
         {
-            foreach (var layer in EnumerateJsonLayers(layers))
+            foreach (var (layer, place) in EnumerateJsonLayers(layers, TiledLayerPlace.OfMap))
             {
                 var type = JsonStringPropertyOrDefault(layer, "type", "");
                 var name = JsonStringPropertyOrDefault(layer, "name", "<unnamed>");
-                if (type == "tilelayer" && IsImportedTileLayer(name))
+                if (type == "tilelayer")
                 {
-                    tileLayers.Add(ReadJsonTileLayer(layer));
+                    tileLayers.Add(ReadJsonTileLayer(layer, tileLayers.Count + 1, place));
                 }
                 else if (type == "objectgroup")
                 {
-                    objectLayers.Add(ReadJsonObjectLayer(layer, name));
+                    objectLayers.Add(ReadJsonObjectLayer(layer, name, place));
                 }
             }
         }
@@ -43,7 +43,8 @@ public static partial class LogicalTiledMapImporter
             ReadJsonProperties(root),
             ReadJsonTilesets(root, file),
             tileLayers,
-            objectLayers);
+            objectLayers,
+            (JsonNumberPropertyOrDefault(root, "parallaxoriginx", 0), JsonNumberPropertyOrDefault(root, "parallaxoriginy", 0)));
     }
 
     private static IReadOnlyList<LogicalTileset> ReadJsonTilesets(JsonAt root, TiledFile mapFile)
@@ -67,34 +68,34 @@ public static partial class LogicalTiledMapImporter
         return result.OrderBy(tileset => tileset.FirstGid).ToArray();
     }
 
-    private static IEnumerable<JsonAt> EnumerateJsonLayers(JsonAt layers)
+    // Every layer that is not a group, in Tiled's order, with what it and the groups around it say of its place.
+    private static IEnumerable<(JsonAt Layer, TiledLayerPlace Place)> EnumerateJsonLayers(JsonAt layers, TiledLayerPlace group)
     {
         foreach (var layer in layers.Items())
         {
+            var place = new TiledLayerPlace(
+                JsonBoolPropertyOrDefault(layer, "visible", true),
+                JsonNumberPropertyOrDefault(layer, "offsetx", 0),
+                JsonNumberPropertyOrDefault(layer, "offsety", 0),
+                JsonNumberPropertyOrDefault(layer, "parallaxx", 1),
+                JsonNumberPropertyOrDefault(layer, "parallaxy", 1)).Within(group);
             if (JsonStringPropertyOrDefault(layer, "type", "") == "group" &&
                 layer.TryGetProperty("layers", out var childLayers) &&
                 childLayers.Kind == JsonValueKind.Array)
             {
-                foreach (var childLayer in EnumerateJsonLayers(childLayers))
+                foreach (var child in EnumerateJsonLayers(childLayers, place))
                 {
-                    yield return childLayer;
+                    yield return child;
                 }
             }
             else
             {
-                yield return layer;
+                yield return (layer, place);
             }
         }
     }
 
-    private static bool IsImportedTileLayer(string name)
-    {
-        return name.Equals("scene", StringComparison.OrdinalIgnoreCase) ||
-               name.Equals("collision", StringComparison.OrdinalIgnoreCase) ||
-               name.Equals("background", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static TiledTileLayer ReadJsonTileLayer(JsonAt layer)
+    private static TiledTileLayer ReadJsonTileLayer(JsonAt layer, int position, TiledLayerPlace place)
     {
         var layerName = JsonStringPropertyOrDefault(layer, "name", "<unnamed>");
         var width = JsonIntProperty(layer, "width");
@@ -115,14 +116,14 @@ public static partial class LogicalTiledMapImporter
             values.Add(value);
         }
 
-        return new TiledTileLayer(layerName, width, height, values.ToArray(), layer.Span);
+        return new TiledTileLayer(JsonIntPropertyOrDefault(layer, "id", position), layerName, width, height, values.ToArray(), layer.Span, place);
     }
 
-    private static TiledObjectLayer ReadJsonObjectLayer(JsonAt layer, string layerName)
+    private static TiledObjectLayer ReadJsonObjectLayer(JsonAt layer, string layerName, TiledLayerPlace place)
     {
         if (!layer.TryGetProperty("objects", out var objects) || objects.Kind != JsonValueKind.Array)
         {
-            return new TiledObjectLayer(layerName, [], layer.Span);
+            return new TiledObjectLayer(layerName, [], layer.Span, place);
         }
 
         var result = new List<TiledObject>();
@@ -144,7 +145,7 @@ public static partial class LogicalTiledMapImporter
                 obj.Span));
         }
 
-        return new TiledObjectLayer(layerName, result, layer.Span);
+        return new TiledObjectLayer(layerName, result, layer.Span, place);
     }
 
     private static IReadOnlyDictionary<string, string> ReadJsonProperties(JsonAt element)
@@ -204,6 +205,13 @@ public static partial class LogicalTiledMapImporter
     private static int JsonIntPropertyOrDefault(JsonAt element, string name, int fallback)
     {
         return element.TryGetProperty(name, out var property) && property.Kind == JsonValueKind.Number && property.Element.TryGetInt32(out var value)
+            ? value
+            : fallback;
+    }
+
+    private static double JsonNumberPropertyOrDefault(JsonAt element, string name, double fallback)
+    {
+        return element.TryGetProperty(name, out var property) && property.Kind == JsonValueKind.Number && property.Element.TryGetDouble(out var value)
             ? value
             : fallback;
     }

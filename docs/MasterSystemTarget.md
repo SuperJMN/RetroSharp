@@ -1103,8 +1103,9 @@ scene slice and its collision flags; the library's importer cuts each placed til
 `.sms.png` tileset variant wins, with the same fallback as sprites) into 8x8
 cells, plans one 16-color background palette for them with the neutral palette
 plan (ADR 0005), and encodes 4bpp patterns with the planned entries, each
-distinct one once, from tile 6 after the built-in tiles. The background layer
-shows through the scene's empty cells, as on Game Boy and NES. The result is a
+distinct one once, from tile 6 after the built-in tiles. The map's other
+layers show through the scene's empty cells and over it, as on Game Boy and NES
+([Tiled layers](Portable2DScenes.md#tiled-layers)). The result is a
 scene like a `Scene.Map` one, so the camera, its streaming plan and the
 collision queries read it unchanged.
 

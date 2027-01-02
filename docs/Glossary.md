@@ -17,10 +17,12 @@ background: it has collision flags, a camera and queries like any other.
 ## Scene background
 
 The part of a scene that only shows: art behind its tiles that appears through
-their empty cells and carries no collision. A Tiled map authors it as the layer
-named `background`. It belongs to its scene, moves with it under the camera,
-and is composed into the scene's art at compile time; it is not a separate
-scene object.
+their empty cells, or in front of them, and carries no collision. A Tiled map
+authors it as its tile layers other than `scene` and `collision`, those before
+`scene` behind it and those after it in front (see
+[Tiled layers](Portable2DScenes.md#tiled-layers)). It belongs to its scene,
+moves with it under the camera, and is composed into the scene's art at compile
+time; it is not a separate scene object.
 
 ## Background plane
 
