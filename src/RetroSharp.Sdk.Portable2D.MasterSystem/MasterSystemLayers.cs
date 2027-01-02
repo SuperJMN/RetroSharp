@@ -65,33 +65,11 @@ internal sealed record BandWork(IReadOnlyList<LayerGroup> Bands)
     /// <summary>The columns of a band that a frame can bring into view: the scene takes one at most.</summary>
     internal static int Columns(LayerGroup band) => Math.Abs(band.X.Step) > MasterSystemLayers.WholeStep ? 2 : 1;
 
-    /// <summary>
-    /// Who moves each of the scene's first <paramref name="height"/> rows: 0 the scene, or a band by its place in the
-    /// list, from 1.
-    /// </summary>
-    internal byte[] Movers(int height)
-    {
-        var movers = new byte[height];
-        foreach (var (band, index) in Bands.Select((band, index) => (band, index)))
-        {
-            for (var row = Math.Max(0, band.SceneRows.First); row < Math.Min(height, band.SceneRows.End); row++)
-            {
-                movers[row] = (byte)(index + 1);
-            }
-        }
+    /// <summary>Who moves each of the scene's rows.</summary>
+    internal IReadOnlyList<LayerStrip> Strips { get; } = LayerStrip.Of(Bands);
 
-        return movers;
-    }
-
-    internal int Splits
-    {
-        get
-        {
-            // The rows past the last band are the scene's, and a band may lie whole above the scene.
-            var movers = Movers(Math.Max(0, Bands.Select(band => band.SceneRows.End).DefaultIfEmpty().Max()) + 1);
-            return movers.Zip(movers.Skip(1)).Count(rows => rows.First != rows.Second);
-        }
-    }
+    // A band may lie whole above the scene, where the screen shows nothing of it.
+    internal int Splits => Strips.Count(strip => strip.End > 0) - 1;
 
     /// <summary>A column of every row, and a second of the rows that a band faster than the scene can have on screen.</summary>
     internal int Cells => Bands.Count == 0 ? 0 : Rows + Math.Min(Rows, Bands.Where(band => Columns(band) > 1)

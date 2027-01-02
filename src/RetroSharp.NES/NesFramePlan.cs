@@ -79,7 +79,7 @@ internal sealed record NesFramePlan(
     internal long VideoSafeCycleCost(NesPackedColumnCommit? columnCommit, long? uploadColumnCycles = null) =>
         FixedVideoSafeCycles + VideoSafeAlternatives(columnCommit, uploadColumnCycles).Select(work => work.Cycles).DefaultIfEmpty(0).Max();
 
-    /// <summary>What a split of the picture adds to every vertical blank (<see cref="NesScrollSplit.VideoSafeCycles"/>, #1226); 0 without one.</summary>
+    /// <summary>What the changes of scroll down the picture add to every vertical blank (<see cref="NesScrollSchedule.VideoSafeCycles"/>, #1226); 0 without one.</summary>
     internal long ScrollSplitCycles { get; init; }
 
     // What every frame pays inside the window, whatever else it does: with run-time tilemap_set, the drain of its
@@ -354,7 +354,7 @@ internal sealed record NesFramePlan(
             useSequentialOamPublication,
             useFourScreenNametables,
             work,
-            program.ScrollSplit?.VideoSafeCycles ?? 0,
+            program.ScrollSchedule?.VideoSafeCycles ?? 0,
             program.SetsVBlankScroll,
             program.CellWrites.IsUsed,
             program.WritesPalette);

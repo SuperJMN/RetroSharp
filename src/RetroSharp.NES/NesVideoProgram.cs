@@ -190,8 +190,8 @@ internal sealed partial class NesVideoProgram : ILocalProgram
             extension => extension.CreateBackgroundImage(backgroundSetup), "NES background image") ?? NesBackgroundImage.Blank();
         // Setup reports malformed resource calls by their public names before the bank walk expands helpers.
         result.BankReadWork = BankReadWork.Find(functions, targetIntrinsics, resourceDeclarations, validatedRomTables, prepared.ImportedRomTables);
+        result.ScrollSchedule = result.BackgroundImage.PrepareSchedule();
         result.ValidatePreparedProgram();
-        result.ScrollSplit = result.BackgroundImage.PrepareSplit();
 
         // The placed palettes determine the constants that ResolveProgramIndex substitutes.
         result.PlaceObjectPatterns();
@@ -283,9 +283,9 @@ internal sealed partial class NesVideoProgram : ILocalProgram
 
         WaitsForFrames = TargetIntrinsicResolver.EmitsStatement(
             MainBlock, Functions, SharedBodyPlan, ResourceDeclarations, TargetIntrinsics, TargetIntrinsicOperation.WaitVBlank);
-        if (ScrollSplit is { } splitUnderPage && BackgroundImage.CoversSplit)
+        if (ScrollSchedule is { Split: not null } schedule && BackgroundImage.CoversSplit)
         {
-            ScrollSplit = splitUnderPage with { PageMayCoverRows = true };
+            ScrollSchedule = schedule with { PageMayCoverRows = true };
         }
     }
 
@@ -318,7 +318,8 @@ internal sealed partial class NesVideoProgram : ILocalProgram
             BackgroundImage.MapCount,
             BackgroundImage.RequiresR6,
             NesFramePlan.NtscCpuCyclesPerVideoSafeWindow,
-            NesFramePlan.OamDmaCycles);
+            NesFramePlan.OamDmaCycles,
+            ScrollSchedule?.VideoSafeCycles ?? 0);
         foreach (var extension in activeExtensions.Extensions)
         {
             if (validatedExtensionIds.Add(extension.Id))
@@ -328,10 +329,10 @@ internal sealed partial class NesVideoProgram : ILocalProgram
         }
     }
 
-    internal NesScrollSplit? ScrollSplit { get; private set; }
+    internal NesScrollSchedule? ScrollSchedule { get; private set; }
 
     /// <summary>The whole rows kept in the name tables, across the split or at the foot of the first table.</summary>
-    internal IReadOnlyList<(ushort Address, int Offset, int Count)> SplitRuns => ScrollSplit is { } split
+    internal IReadOnlyList<(ushort Address, int Offset, int Count)> SplitRuns => ScrollSchedule?.Split is { } split
         ? split.SplitRuns()
         : [((ushort)(0x2000 + BackgroundImage.PlayfieldRows * 32), 0, (NesTarget.Capabilities.ScreenTiles.Height - BackgroundImage.PlayfieldRows) * 32)];
 

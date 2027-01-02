@@ -5,6 +5,7 @@ using RetroSharp.MasterSystem;
 using RetroSharp.MasterSystem.Lowering;
 using RetroSharp.Sdk.CompilerModel;
 using RetroSharp.Sdk.Portable2D;
+using RetroSharp.Sdk.Portable2D.Tiled;
 using RetroSharp.Sdk.Portable2D.Z80Family;
 using RetroSharp.Z80Family.Lowering;
 using Scroll = RetroSharp.MasterSystem.Lowering.MasterSystemLoweringMemory.VBlankScroll;
@@ -68,7 +69,8 @@ public sealed partial class Portable2DMasterSystemCamera
         foreach (var (id, scene, work) in Scenes.Where(scene => scene.World.Bands.Count != 0))
         {
             builder.Label(SceneMoversLabel(id));
-            builder.Emit(work.Movers(Math.Min(scene.Height, byte.MaxValue)));
+            builder.Emit([.. from row in Enumerable.Range(0, Math.Min(scene.Height, byte.MaxValue))
+                             select (byte)LayerStrip.At(work.Strips, row).Mover]);
         }
     }
 
@@ -621,8 +623,6 @@ public sealed partial class Portable2DMasterSystemCamera
     private static int StartColumn(MasterSystemWorld world, int row, SdkCameraStreamingFeatures features)
     {
         var start = Start(world, features).Column;
-        return new BandWork(world.Bands).Movers(world.Height)[row] is var mover and not 0
-            ? (int)(world.Bands[mover - 1].X.At(start * 8) >> 3)
-            : start;
+        return LayerStrip.At(new BandWork(world.Bands).Strips, row).Band is { } band ? (int)(band.X.At(start * 8) >> 3) : start;
     }
 }

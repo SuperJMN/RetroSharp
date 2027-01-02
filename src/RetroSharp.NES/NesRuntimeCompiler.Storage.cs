@@ -161,7 +161,7 @@ internal sealed partial class NesRuntimeCompiler
     internal RuntimeRamRange UserStorageRange { get; }
 
     /// <summary>The program's scroll split with this attempt's covered rows' flag, which every emitter of the split arms.</summary>
-    internal NesScrollSplit? ScrollSplit { get; }
+    internal NesScrollSchedule? ScrollSchedule { get; }
 
     internal int UserStorageBytes => localStorage.ExtendedUsedBytes;
 

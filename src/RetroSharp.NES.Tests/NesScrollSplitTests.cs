@@ -33,7 +33,7 @@ public sealed class NesScrollSplitTests
         var build = NesSampleProjectBuilds.Build(Sample);
         Assert.Equal(Mmc3Mapper, (build.Rom[6] >> 4) | (build.Rom[7] & 0xF0));
         Assert.Equal("a split of the screen, at screen rows 28 to 28", build.Report.ExtensionSections.Hud().Shown);
-        Assert.Contains($"at line {HudLine} shows name-table rows 42 to 43, which the scenes leave, in at most {SampleSplit.FrameCycles} CPU cycles a frame; the build takes MMC3 for it", build.Report.ExtensionSections.Hud().Why, StringComparison.Ordinal);
+        Assert.Contains($"at line {HudLine} shows name-table rows 42 to 43, which the scenes leave, in at most {new NesScrollSchedule(SampleSplit, 0).FrameCycles} CPU cycles a frame; the build takes MMC3 for it", build.Report.ExtensionSections.Hud().Why, StringComparison.Ordinal);
     }
 
     // Scenes within the left name tables' 32 columns leave the right ones, whose rows the split takes from the first,
@@ -739,7 +739,7 @@ public sealed class NesScrollSplitTests
         var withoutHud = source.Replace("Hud.Print(Ui, 1, 0,", "Text.Print(Ui, 1, 28,", StringComparison.Ordinal);
         Assert.DoesNotContain("Hud.Print", withoutHud, StringComparison.Ordinal);
 
-        Assert.Equal(VideoSafeModel(withoutHud) + SampleSplit.VideoSafeCycles, VideoSafeModel(source));
+        Assert.Equal(VideoSafeModel(withoutHud) + new NesScrollSchedule(SampleSplit, 0).VideoSafeCycles, VideoSafeModel(source));
     }
 
     // samples/scrolling-hud's map and font, its camera 4 pixels a frame across and 2 down, a fade in every 8 frames,
@@ -907,8 +907,8 @@ public sealed class NesScrollSplitTests
                 && writes[^2..].All(write => write.Timing is { Scanline: HudLine - 1, Dot: >= 257 and <= 320 }),
                 $"frame {frame}: the split's interrupt writes {shown}, not from line {HudLine - 2} on with its X scroll and address last, in the horizontal blank of line {HudLine - 1}.");
             Assert.True(
-                irqCycles - cyclesBefore <= SampleSplit.FrameCycles,
-                $"frame {frame}: the split's interrupt took {irqCycles - cyclesBefore} CPU cycles, more than the {SampleSplit.FrameCycles} the report gives.");
+                irqCycles - cyclesBefore <= new NesScrollSchedule(SampleSplit, 0).FrameCycles,
+                $"frame {frame}: the split's interrupt took {irqCycles - cyclesBefore} CPU cycles, more than the {new NesScrollSchedule(SampleSplit, 0).FrameCycles} the report gives.");
         }
 
         Assert.True(entries == frames, $"the split's interrupt came {entries} times in {frames} frames, not once a frame.");

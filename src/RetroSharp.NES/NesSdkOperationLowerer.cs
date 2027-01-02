@@ -39,7 +39,7 @@ internal sealed partial class NesSdkOperationLowerer
     private readonly NesVideoProgram program;
     private readonly NesSdkLoweringContext context;
     private readonly NesPhysicalFrameScheduler frameScheduler;
-    private readonly NesScrollSplit? scrollSplit;
+    private readonly NesScrollSchedule? scrollSchedule;
     private readonly bool useFourScreenNametables;
     private readonly bool usePackedColumns;
     private readonly bool hasExtensionVBlank;
@@ -73,7 +73,7 @@ internal sealed partial class NesSdkOperationLowerer
                 useFourScreenNametables,
                 usePackedColumns,
                 useSequentialOamPublication),
-            program.ScrollSplit)
+            program.ScrollSchedule)
     {
     }
 
@@ -82,7 +82,7 @@ internal sealed partial class NesSdkOperationLowerer
         NesVideoProgram program,
         NesSdkLoweringContext context,
         NesPhysicalFrameScheduler frameScheduler,
-        NesScrollSplit? scrollSplit,
+        NesScrollSchedule? scrollSchedule,
         bool hasExtensionVBlank = false,
         NesSdkLowererExtensionHooks? extensionHooks = null,
         byte? firstNameTableShownFlag = null,
@@ -93,7 +93,7 @@ internal sealed partial class NesSdkOperationLowerer
         this.program = program;
         this.context = context;
         this.frameScheduler = frameScheduler;
-        this.scrollSplit = scrollSplit;
+        this.scrollSchedule = scrollSchedule;
         useFourScreenNametables = frameScheduler.UseFourScreenNametables;
         usePackedColumns = frameScheduler.UsesPackedColumns;
         this.hasExtensionVBlank = hasExtensionVBlank;
@@ -105,7 +105,7 @@ internal sealed partial class NesSdkOperationLowerer
     internal byte PpuControlBase => PpuControlBaseFor(program, usePackedColumns, frameScheduler.UsesFrameSignal, hasExtensionVBlank);
 
     internal static byte PpuControlBaseFor(NesVideoProgram program, bool usePackedColumns, bool usesFrameSignal, bool hasExtensionVBlank = false) =>
-        usePackedColumns || usesFrameSignal || program.ScrollSplit is not null || hasExtensionVBlank ? (byte)0x88 : (byte)0x08;
+        usePackedColumns || usesFrameSignal || program.ScrollSchedule is not null || hasExtensionVBlank ? (byte)0x88 : (byte)0x08;
 
     internal void EmitVideoSafeTransfer(NesVideoSafeTransfer transfer)
     {
@@ -115,7 +115,7 @@ internal sealed partial class NesSdkOperationLowerer
                 EmitRenderingHoldRelease();
                 break;
             case NesVideoSafeTransfer.PublishVBlankScroll:
-                EmitWriteVBlankScroll(scrollSplit, frameWrite: true);
+                EmitWriteVBlankScroll(scrollSchedule, frameWrite: true);
                 break;
             case NesVideoSafeTransfer.ExtensionWork:
                 extensionHooks.EmitVBlankWork();
@@ -266,9 +266,9 @@ internal sealed partial class NesSdkOperationLowerer
         builder.BranchRelative(0xF0, shown); // BEQ
         builder.LoadAImmediate(0);
         builder.StoreAZeroPage(NesRuntimeMemoryLayout.RenderingHold.Held);
-        NesScrollSplit.EmitRenderingOnMaskToA(builder, scrollSplit);
+        NesScrollSchedule.EmitRenderingOnMaskToA(builder, scrollSchedule);
         builder.StoreAAbsolute(0x2001);
-        if (scrollSplit is { HidesTop: true, PageMayCoverRows: true })
+        if (scrollSchedule is { HidesTop: true, PageMayCoverRows: true })
         {
             // Rendering is now on for this frame's scroll write, even when the previous picture had no split interrupt.
             builder.StoreAAbsolute(NesRuntimeMemoryLayout.ScrollSplit.Rendered);
@@ -279,7 +279,7 @@ internal sealed partial class NesSdkOperationLowerer
 
     // Publishes the vblank_scroll_set shadow without overwriting it while the first name table shows from its corner, a
     // held screen's (#4818), as the extension's flag says (NesMachineExtension.FirstNameTableShownFlag).
-    private void EmitWriteVBlankScroll(NesScrollSplit? split, bool frameWrite = false)
+    private void EmitWriteVBlankScroll(NesScrollSchedule? schedule, bool frameWrite = false)
     {
         if (frameScheduler.ReleasesRendering)
         {
@@ -290,15 +290,15 @@ internal sealed partial class NesSdkOperationLowerer
             builder.LoadAZeroPage(shown);
             builder.BranchRelative(0xF0, restore); // BEQ: showing background, write shadow scroll
             NesFixedRuntimeEmitter.EmitCornerScroll(builder, PpuControlBase);
-            split?.EmitArm(builder, keepsScroll: false, frameWrite);
+            schedule?.EmitArm(builder, keepsScroll: false, frameWrite);
             builder.JumpAbsolute(done);
             builder.Label(restore);
-            NesFixedRuntimeEmitter.EmitWriteShownScroll(builder, split, frameWrite);
+            NesFixedRuntimeEmitter.EmitWriteShownScroll(builder, schedule, frameWrite);
             builder.Label(done);
             return;
         }
 
-        NesFixedRuntimeEmitter.EmitWriteShownScroll(builder, split, frameWrite);
+        NesFixedRuntimeEmitter.EmitWriteShownScroll(builder, schedule, frameWrite);
     }
 
     internal void EmitInitialScroll() => scrollEmitter.EmitInitialScroll();

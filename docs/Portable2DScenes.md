@@ -129,8 +129,9 @@ that gets no form is drawn with the scene, and the build warns at the layer:
 level.tmj:31:3: warning RS2006: Tiled layer 'hills' is drawn with the scene and moves as it does: its parallax factor (2.5, 1) shows as (1, 1), because it moves more than twice as fast as the scene, and the Mega Drive draws two columns of a band a frame, and the Mega Drive's plane B already shows layer 'background'. The build report's 'layers' section lists how every layer is shown.
 ```
 
-The Mega Drive takes bands and one plane, and the Master System and the Game Gear take bands.
-Game Boy and NES take no form yet, so every such layer has this warning there. The build report (`--build-report-out`) lists each
+The Mega Drive takes bands and one plane, and the Master System and the Game Gear take bands. The NES takes bands in
+scenes of at most 64 columns under a camera that never moves down.
+Game Boy takes no form yet, so every such layer has this warning there. The build report (`--build-report-out`) lists each
 scene's groups under `layers`: the layers of each from the back, the `factor` the map gives them,
 how they are `shown` (`merged`, `band` or `plane`), the `effectiveFactor` they
 show at, the rows of their art in 8x8 cells (`firstRow`, `rows`), for a group

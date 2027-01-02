@@ -108,7 +108,7 @@ internal sealed class NesBackgroundWorld(Func<string, string> pathOf, bool useFo
     internal int FirstSceneTile => NesBackgroundPatternTable.FirstTile + SceneGlyphs.Count;
 
     // A scene loaded in setup, or a declared one, named by its declaration or else its file.
-    internal void ApplyWorldLoad(string relativePath, SourceSpan at, string? name = null, string? sceneSymbol = null)
+    internal void ApplyWorldLoad(string relativePath, SourceSpan at, LayerPlan? layers, string? name = null, string? sceneSymbol = null)
     {
         var repeats = camera.RepeatsHorizontally(sceneSymbol);
         RepeatsHorizontally = repeats;
@@ -124,7 +124,8 @@ internal sealed class NesBackgroundWorld(Func<string, string> pathOf, bool useFo
                 NoRoomBesideGlyphs(name ?? SdkSceneGlyphs.SceneName(relativePath)),
                 HudFonts,
                 repeatsHorizontally: repeats,
-                minimumPresentedWidth: SeedsWholeRing ? shownColumns : NesTarget.Capabilities.ScreenTiles.Width),
+                minimumPresentedWidth: SeedsWholeRing ? shownColumns : NesTarget.Capabilities.ScreenTiles.Width,
+                layers: layers),
             relativePath,
             repeats,
             at);

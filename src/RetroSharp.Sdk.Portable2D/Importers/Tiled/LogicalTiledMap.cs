@@ -76,6 +76,19 @@ public sealed class LogicalTiledMap
         BackgroundColor = backgroundColor;
     }
 
+    // The same map with some of its layers, each given with what takes its place.
+    internal LogicalTiledMap With(IEnumerable<(LogicalTileLayer Layer, LogicalTileLayer Placed)> layers)
+    {
+        var placed = layers.ToArray();
+        return new LogicalTiledMap(
+            Tilesets, [.. placed.Select(item => item.Placed)], Array.FindIndex(placed, item => ReferenceEquals(item.Layer, Scene)),
+            WorldFlags, Geometry, ActorSpawnLayers, BackgroundColor)
+        {
+            ParallaxOrigin = ParallaxOrigin,
+            MapAt = MapAt,
+        };
+    }
+
     public IReadOnlyList<LogicalTileset> Tilesets { get; }
 
     // Every visual tile layer, from the back to the front as Tiled draws them, hidden ones included.
@@ -114,10 +127,9 @@ public sealed class LogicalTiledMap
 
     // The tile an 8x8 cell of the whole map shows, for layers that move together: that of the front visible layer
     // that has one there which the caller does not call blank, or null when none has. The scene takes part only
-    // inside the world slice, and not at all without withScene, which gives what shows around the slice. The layers of
-    // without take none: they show apart from the others (LayerPlan).
+    // inside the world slice, and not at all without withScene, which gives what shows around the slice.
     public LogicalShownTile? Front(
-        int column, int row, Func<uint, int, bool>? blank = null, bool withScene = true, IReadOnlySet<LogicalTileLayer>? without = null)
+        int column, int row, Func<uint, int, bool>? blank = null, bool withScene = true)
     {
         var g = Geometry;
         var part = (row % g.TileScaleY) * g.TileScaleX + column % g.TileScaleX;
@@ -125,7 +137,7 @@ public sealed class LogicalTiledMap
         for (var index = Layers.Count - 1; index >= 0; index--)
         {
             var layer = Layers[index];
-            if (!layer.Visible || without?.Contains(layer) == true || (ReferenceEquals(layer, Scene) && (!withScene || sourceY < g.WorldY || sourceY >= g.WorldY + g.WorldHeight)))
+            if (!layer.Visible || (ReferenceEquals(layer, Scene) && (!withScene || sourceY < g.WorldY || sourceY >= g.WorldY + g.WorldHeight)))
             {
                 continue;
             }
@@ -172,22 +184,22 @@ public sealed class LogicalTiledMap
 
     // What each 8x8 cell shows, row by row (Front): the cells of the world slice, or, with around, those of the whole
     // map without the scene, which is what a screen shows around the slice.
-    public LogicalShownTile?[] Shown(Func<uint, int, bool>? blank = null, bool around = false, IReadOnlySet<LogicalTileLayer>? without = null)
+    public LogicalShownTile?[] Shown(Func<uint, int, bool>? blank = null, bool around = false)
     {
         var g = Geometry;
         var (firstRow, rows) = around ? (0, g.MapHeight) : (g.ExpandedWorldY, g.Height);
         var shown = new LogicalShownTile?[g.Width * rows];
         for (var index = 0; index < shown.Length; index++)
         {
-            shown[index] = Front(index % g.Width, firstRow + index / g.Width, blank, withScene: !around, without);
+            shown[index] = Front(index % g.Width, firstRow + index / g.Width, blank, withScene: !around);
         }
 
         return shown;
     }
 
     // Shown as each cell's tile, looked up in tiles by gid and part; a tile's default value is blank.
-    public T[] Compose<T>(IReadOnlyDictionary<uint, T[]> tiles, bool around = false, IReadOnlySet<LogicalTileLayer>? without = null) where T : struct =>
-        [.. Shown((gid, part) => EqualityComparer<T>.Default.Equals(tiles[gid][part], default), around, without)
+    public T[] Compose<T>(IReadOnlyDictionary<uint, T[]> tiles, bool around = false) where T : struct =>
+        [.. Shown((gid, part) => EqualityComparer<T>.Default.Equals(tiles[gid][part], default), around)
             .Select(shown => shown is { } tile ? tiles[tile.Gid][tile.Part] : default)];
 
     // The tiles the map draws, in the order a target numbers them: each visible layer from the back, its cells row by

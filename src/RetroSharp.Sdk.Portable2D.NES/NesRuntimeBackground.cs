@@ -4,6 +4,7 @@ using RetroSharp.Core;
 using RetroSharp.NES;
 using RetroSharp.NES.Lowering;
 using RetroSharp.Sdk.CompilerModel;
+using RetroSharp.Sdk.Portable2D.Tiled;
 
 /// <summary>
 /// The scene data Portable2D keeps for lowering after static setup. The target receives
@@ -110,6 +111,9 @@ internal sealed record NesRuntimeMap(
 
     /// <summary>Whether a collected cell may show another palette than before (#4002).</summary>
     public bool CollectsCellPalettes { get; init; }
+
+    /// <summary>Who moves each of the scene's rows: the scene, or a band of its layers.</summary>
+    public IReadOnlyList<LayerStrip> Strips { get; init; } = [];
 
     /// <summary>
     /// The collectibles among the cells the scene's tile animation rewrites (#1444), which its commit keeps collected,

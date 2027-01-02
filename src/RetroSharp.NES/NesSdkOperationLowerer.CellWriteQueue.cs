@@ -196,7 +196,7 @@ internal sealed partial class NesSdkOperationLowerer
 
         if (program.SetsVBlankScroll)
         {
-            EmitWriteVBlankScroll(frameScheduler.UsesFrameSignal ? null : scrollSplit);
+            EmitWriteVBlankScroll(frameScheduler.UsesFrameSignal ? null : scrollSchedule);
             return;
         }
 

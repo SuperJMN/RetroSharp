@@ -21,6 +21,9 @@ internal sealed record NesTiledWorldPack(
 {
     public SourceSpan WorldLayerAt { get; init; }
 
+    /// <summary>Who moves each of the scene's rows: the scene, or a band of its layers.</summary>
+    public IReadOnlyList<LayerStrip> Strips { get; init; } = [];
+
     /// <summary>The world's collectibles (#1444), or null when the program collects none of its tiles.</summary>
     public WorldCollectibles? Collectibles { get; init; }
 
@@ -158,6 +161,7 @@ internal sealed record NesTiledWorldPack(
     {
         ChangesCellPalettes = ChangesCellPalettes,
         CollectsCellPalettes = CollectsCellPalettes,
+        Strips = Strips,
     };
 
     /// <summary>
@@ -224,10 +228,11 @@ internal static class NesTiledWorldImporter
         Func<string, Exception>? noRoom = null,
         IReadOnlyList<SdkLoadedFont>? hudFonts = null,
         bool repeatsHorizontally = false,
-        int minimumPresentedWidth = NesHardwareGeometry.RingColumns / 2)
+        int minimumPresentedWidth = NesHardwareGeometry.RingColumns / 2,
+        LayerPlan? layers = null)
     {
         var (image, changes, collectibles) = LogicalTiledMapImporter.Import(path, tileKinds, setTileNames, collectCalls,
-            (logical, name) => CompileWorldPack(logical, name, firstGeneratedTile, placedTiles, noRoom, hudFonts, setTileNames, repeatsHorizontally, minimumPresentedWidth));
+            (logical, name) => CompileWorldPack(logical, name, firstGeneratedTile, placedTiles, noRoom, hudFonts, setTileNames, repeatsHorizontally, minimumPresentedWidth, layers));
         return image with { TileChanges = changes, Collectibles = collectibles };
     }
 
@@ -241,14 +246,17 @@ internal static class NesTiledWorldImporter
         IReadOnlyList<SdkLoadedFont>? hudFonts = null,
         IReadOnlyList<WorldSetTileName>? setTileNames = null,
         bool repeatsHorizontally = false,
-        int minimumPresentedWidth = NesHardwareGeometry.RingColumns / 2)
+        int minimumPresentedWidth = NesHardwareGeometry.RingColumns / 2,
+        LayerPlan? layers = null)
     {
+        logical = layers?.SceneMap ?? logical;
+        LayerGroup[] bands = [.. layers?.Bands ?? []];
         var plan = TiledWorldPackPlan.Create(logical);
         var animationPlan = logical.Animations(displayName, setTileNames);
 
         // Preserve the current palette plan plus first-encounter CHR dedup order,
         // then remap those target results into lexicographic WorldPack visual IDs.
-        var lowering = Lower(logical, displayName, plan, animationPlan, firstGeneratedTile, placedTiles ?? TilemapPlacedTiles.None, hudFonts ?? [], noRoom, setTileNames, repeatsHorizontally, minimumPresentedWidth);
+        var lowering = Lower(logical, displayName, plan, animationPlan, firstGeneratedTile, placedTiles ?? TilemapPlacedTiles.None, hudFonts ?? [], noRoom, setTileNames, repeatsHorizontally, minimumPresentedWidth, bands);
         var lowered = lowering.World;
         var metatileCells = checked(plan.MetatileWidth * plan.MetatileHeight);
         const int targetCellStride = 2;
@@ -277,7 +285,11 @@ internal static class NesTiledWorldImporter
             lowered.BackgroundPalette,
             lowered,
             lowering.Animations,
-            animationPlan.Placements) { WorldLayerAt = logical.WorldLayerAt };
+            animationPlan.Placements)
+        {
+            WorldLayerAt = logical.WorldLayerAt,
+            Strips = LayerStrip.Of(bands, -logical.Geometry.StreamY),
+        };
     }
 
     public static NesTiledWorld Load(string path, int firstGeneratedTile)
@@ -299,9 +311,11 @@ internal static class NesTiledWorldImporter
         Func<string, Exception>? noRoom = null,
         IReadOnlyList<WorldSetTileName>? setTileNames = null,
         bool repeatsHorizontally = false,
-        int minimumPresentedWidth = NesHardwareGeometry.RingColumns / 2)
+        int minimumPresentedWidth = NesHardwareGeometry.RingColumns / 2,
+        IReadOnlyList<LayerGroup>? bands = null)
     {
         var geometry = logical.Geometry;
+        bool InBand(int sceneRow) => bands?.Any(band => sceneRow >= band.SceneRows.First && sceneRow < band.SceneRows.End) == true;
 
         var tilesets = logical.Tilesets.Select(tileset => new NesTileset(new TiledTilesetCells(tileset, "nes"))).ToArray();
         var setTileGids = WorldTileChanges.Gids(logical, displayName, setTileNames);
@@ -343,6 +357,22 @@ internal static class NesTiledWorldImporter
 
         var (worldTileIds, worldPaletteSlots, worldSourceTiles) = Picture(around: false);
         (int[] TileIds, byte[] PaletteSlots, byte[] OfScene)? backgroundTiles = logical.HasOtherLayers ? Picture(around: true) : null;
+        var backgroundWidth = geometry.Width;
+        if (backgroundTiles is { } once && bands is { Count: > 0 })
+        {
+            // A band shows once, and the other layers go on across the name tables.
+            backgroundWidth = NesHardwareGeometry.RingColumns;
+            backgroundTiles = (AcrossRing(once.TileIds), AcrossRing(once.PaletteSlots), AcrossRing(once.OfScene));
+        }
+
+        T[] AcrossRing<T>(T[] cells) where T : struct =>
+        [
+            .. from row in Enumerable.Range(0, geometry.MapHeight)
+               from column in Enumerable.Range(0, backgroundWidth)
+               select column >= geometry.Width && InBand(row - geometry.ExpandedWorldY)
+                   ? default
+                   : cells[(row * geometry.Width) + (column % geometry.Width)],
+        ];
 
         // The tiles tilemap_set and tilemap_fill may place, then those SetTile draws, take tiles after the map's own.
         var room = $"the {256 - firstGeneratedTile} background tiles of the NES";
@@ -350,7 +380,7 @@ internal static class NesTiledWorldImporter
             resolver.PlacedTileIds(animationPlan.InitialVisualGid(logical, gid), geometry.TileScaleX, geometry.TileScaleY, $"{displayName} tile gid {gid}");
         var placed = placedTiles.TableFor(logical, displayName, room, TilesFor);
         var setTilePictures = WorldTileChanges.Pictures(logical, displayName, setTileNames, room, TilesFor);
-        var animations = CompileAnimations(logical, worldPackPlan, animationPlan, resolver, displayName, repeatsHorizontally, minimumPresentedWidth);
+        var animations = CompileAnimations(logical, worldPackPlan, animationPlan, resolver, displayName, repeatsHorizontally, minimumPresentedWidth, InBand);
         string AnimatedTile(int id) =>
             $"tile {animationPlan.Definitions[id].RootLocalTileId} of tileset '{logical.Tilesets[animationPlan.Definitions[id].TilesetIndex].Name}'";
 
@@ -380,7 +410,7 @@ internal static class NesTiledWorldImporter
             geometry.Width,
             geometry.Height,
             geometry.StreamY,
-            geometry.Width,
+            backgroundWidth,
             geometry.MapHeight,
             geometry.FirstShownRow,
             backgroundTiles?.TileIds,
@@ -441,7 +471,8 @@ internal static class NesTiledWorldImporter
         NesTileResolver resolver,
         string displayName,
         bool repeatsHorizontally,
-        int minimumPresentedWidth)
+        int minimumPresentedWidth,
+        Func<int, bool> inBand)
     {
         var geometry = logical.Geometry;
         var definitions = source.Definitions.Select(definition =>
@@ -487,9 +518,9 @@ internal static class NesTiledWorldImporter
             return new NesTiledAnimationDefinition(definition.Id, visualIds, paletteSlots[0], frames);
         }).ToArray();
         // A scene that does not declare Scene.RepeatHorizontally shows once, so a cell of its own shows once too; a
-        // cell of another layer repeats across the screen with that layer (#3522, #3902).
+        // cell of another layer repeats across the screen with that layer (#3522, #3902), unless it is a band's.
         bool Repeats(TiledAnimationPlacement placement) =>
-            repeatsHorizontally || placement.OfOtherLayer;
+            repeatsHorizontally || (placement.OfOtherLayer && !inBand(placement.SourceY * geometry.TileScaleY));
         var presentedWidth = Math.Max(geometry.Width, minimumPresentedWidth);
         var repeatsInRing = repeatsHorizontally
                             && minimumPresentedWidth == NesHardwareGeometry.RingColumns
@@ -505,15 +536,15 @@ internal static class NesTiledWorldImporter
             geometry.Width,
             presentedWidth,
             Repeats,
-            maxRunLength);
+            maxRunLength).Select(run => run with { InBand = inBand(run.HardwareY) }).ToArray();
         var maximumVisibleWrites = MaximumVisibleRunCells(
-            runs,
+            [.. runs.Where(run => !run.InBand)],
             presentedWidth,
             geometry.Height,
             geometry.StreamY,
             NesTarget.Capabilities.ScreenTiles.Width,
             NesTarget.Capabilities.ScreenTiles.Height,
-            repeatsInRing);
+            repeatsInRing) + runs.Where(run => run.InBand).Sum(run => run.SubcellIndices.Count);
         return new NesTiledAnimationPlan(
             geometry.Width,
             geometry.Height,

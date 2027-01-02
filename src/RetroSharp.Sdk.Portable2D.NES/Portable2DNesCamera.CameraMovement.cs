@@ -22,6 +22,7 @@ internal sealed partial class Portable2DNesCamera
             builder.StoreAAbsolute(Packed.SelectedSlot);
         }
 
+        EmitInitialBands();
         EmitCaptureCameraScroll();
     }
 
@@ -505,6 +506,11 @@ internal sealed partial class Portable2DNesCamera
             }
 
             EmitStagePendingCameraColumn();
+            if (HasBands)
+            {
+                EmitCaptureCameraScroll(); // the bands take more than the vertical blank leaves
+            }
+
             hardware.EmitAwaitVerticalBlank();
             EmitCameraApplication(config, RefreshesEnteringAnimatedRuns(config));
             if (staticColumns)

@@ -110,9 +110,18 @@ internal sealed partial class Portable2DNesCamera
     /// </summary>
     internal NesActivationCameraStart ActivationCameraStart => new(
         EmitActivationCameraStart,
-        CameraStartsLeft ? () => builder.LoadAZeroPage(CameraRam.X) : null,
+        HasBands ? () => builder.LoadAAbsolute(Bands.First) : CameraStartsLeft ? () => builder.LoadAZeroPage(CameraRam.X) : null,
         cameraConfig is { } config && (StartsAbove(config) || config.InsetRows != 0) ? () => EmitStartScrollYToA(config) : null,
-        EmitStartControlToA);
+        HasBands
+            ? () =>
+            {
+                EmitStartControlToA();
+                EmitFirstNameTableToControl();
+            }
+            : EmitStartControlToA)
+    {
+        ShowBands = HasBands ? EmitStageReadyBands : null,
+    };
 
     // A = the start's vertical scroll, where the camera may start above a short scene or moves its picture down to clear
     // the bottom overscan (#3671): the start's tile row on the ring, moved by the bottom overscan's inset rows and counted
@@ -194,4 +203,8 @@ internal sealed partial class Portable2DNesCamera
 /// the camera there, and A = the scroll and PPUCTRL its first picture shows it with; no scroll on an axis whose start
 /// is the origin's, 0.
 /// </summary>
-internal sealed record NesActivationCameraStart(Action Start, Action? ScrollXToA, Action? ScrollYToA, Action ControlToA);
+internal sealed record NesActivationCameraStart(Action Start, Action? ScrollXToA, Action? ScrollYToA, Action ControlToA)
+{
+    /// <summary>What has the scroll's arming show the scene's bands; null in a program without them.</summary>
+    public Action? ShowBands { get; init; }
+}

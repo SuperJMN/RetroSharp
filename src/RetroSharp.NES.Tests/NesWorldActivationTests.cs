@@ -208,7 +208,8 @@ public sealed class NesWorldActivationTests
             var modelledCycles = Portable2DNesWorldActivationCommitBudget.Calculate(
                 activation.Worlds.Count,
                 activation.PacksWorlds,
-                NesFramePlan.OamDmaCycles);
+                NesFramePlan.OamDmaCycles,
+                scrollScheduleCycles: 0);
             Assert.InRange(modelledCycles, 1, 2_273);
 
             var cpu = new NesTestCpu(ExplicitPortable2DTestHost.Nes.CompileSource(source, directory));

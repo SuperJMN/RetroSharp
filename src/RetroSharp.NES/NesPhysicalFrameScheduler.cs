@@ -317,7 +317,7 @@ internal sealed class NesPhysicalFrameScheduler
         builder.Label(done);
     }
 
-    internal void EmitFrameSignalNmiHandler(NesScrollSplit? split, Action? emitNmiWork = null)
+    internal void EmitFrameSignalNmiHandler(NesScrollSchedule? schedule, Action? emitNmiWork = null)
     {
         builder.Label(FrameSignalNmiHandlerLabel);
         builder.Enter(FrameSignalNmiHandlerLabel); // named by a hardware vector
@@ -330,10 +330,10 @@ internal sealed class NesPhysicalFrameScheduler
             builder.PushA();
         }
 
-        if (split is not null)
+        if (schedule is not null)
         {
-            split.EmitRestore(builder);
-            split.EmitArm(builder, keepsScroll: false);
+            schedule.EmitRestore(builder);
+            schedule.EmitArm(builder, keepsScroll: false, showsStaged: false);
         }
 
         builder.LoadAImmediate(1);

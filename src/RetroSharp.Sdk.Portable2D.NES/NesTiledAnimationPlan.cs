@@ -21,6 +21,9 @@ internal sealed record NesTiledAnimationRun(
     /// start where it holds the camera's (#3611); a background layer's, and a scene's that repeats, show from column 0.
     /// </summary>
     public bool ShowsOnce { get; init; }
+
+    /// <summary>Whether the run's row moves across at a band's speed, so the camera does not say whether it shows: it is taken to.</summary>
+    public bool InBand { get; init; }
 }
 
 internal sealed record NesTiledAnimationPlan(

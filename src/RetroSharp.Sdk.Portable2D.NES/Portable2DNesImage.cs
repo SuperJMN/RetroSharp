@@ -21,19 +21,27 @@ internal sealed record Portable2DNesImage : NesBackgroundImage
             : [];
 
     internal required NesRuntimeBackground Runtime { get; set; }
-    internal NesScrollSplit? ScrollSplit { get; private set; }
+    internal NesScrollSchedule? Schedule { get; private set; }
     internal bool HoldsBootDisplay { get; init; }
 
     public override void PlaceWindows(IReadOnlyDictionary<string, int> pages) =>
         Runtime = Runtime with { ActivatedMaps = Runtime.ActivatedMaps?.WithSpriteChrPages(pages) };
 
-    public override NesScrollSplit? PrepareSplit()
+    public override NesScrollSchedule? PrepareSchedule()
     {
-        if (Split is not { } hud) return null;
-        var split = HudSplit(hud, this);
-        Runtime = Runtime with { ActivatedMaps = Runtime.ActivatedMaps?.UnderSplit(split) };
-        ScrollSplit = split with { HidesTop = split.TopScrollRow is { } top && SceneStartRows(Runtime).Any(row => row < top) };
-        return ScrollSplit;
+        // A strip after a scene's first takes an event at most: one may lie past the screen's last line.
+        var maps = Runtime.ActivatedMaps?.Worlds.Select(world => world.PackedWorld) ?? (Runtime.PackedMap is { } map ? [map] : []);
+        var bands = maps.Max(map => (int?)map.Strips.Count - 1) ?? 0;
+        var split = Split is { } hud ? HudSplit(hud, this) : null;
+        if (split is not null)
+        {
+            Runtime = Runtime with { ActivatedMaps = Runtime.ActivatedMaps?.UnderSplit(split) };
+        }
+
+        return Schedule = split is null && bands == 0 ? null : new NesScrollSchedule(split, bands)
+        {
+            HidesTop = split?.TopScrollRow is { } top && SceneStartRows(Runtime).Any(row => row < top),
+        };
     }
 
     public override bool PreferInline => Runtime.RepeatsVertically;

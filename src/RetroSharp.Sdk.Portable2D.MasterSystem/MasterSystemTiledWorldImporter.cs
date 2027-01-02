@@ -242,7 +242,7 @@ internal static class MasterSystemTiledWorldImporter
         var placed = placedTiles.TableFor(logical, name, tileRoom, PlacedTiles);
         var setTilePictures = WorldTileChanges.Pictures(logical, name, setTileNames, tileRoom, PlacedTiles);
 
-        var world = layers?.ScenePicture(tilesByGid) ?? logical.Compose(tilesByGid);
+        var world = (layers?.SceneMap ?? logical).Compose(tilesByGid);
         var tiles = new byte[geometry.Width * geometry.Height];
         var flags = new byte[geometry.Width * geometry.Height];
         for (var y = 0; y < geometry.Height; y++)

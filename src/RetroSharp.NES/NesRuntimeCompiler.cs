@@ -100,11 +100,12 @@ internal sealed partial class NesRuntimeCompiler : IFunctionTarget, ICallEffects
         callRecorder = new NesUserFunctionCallRecorder(builder);
         nmiExtensions = this.machineExtensions.Extensions.Where(extension => extension.HasNmiVBlankWork).ToArray();
         var firstNameTableShown = this.machineExtensions.SelectSingleOrDefault(extension => extension.FirstNameTableShownFlag, "NES first name table's shown flag");
-        ScrollSplit = program.ScrollSplit is { } split
-            ? split with
+        ScrollSchedule = program.ScrollSchedule is { } schedule
+            ? schedule with
             {
                 CoveredRowsFlag = this.machineExtensions.SelectSingleOrDefault(extension => extension.SplitRowsCoveredFlag, "NES split rows' covered flag"),
                 FirstNameTableShownFlag = firstNameTableShown,
+                RamTable = this.machineExtensions.SelectSingleOrDefault(extension => extension.ScrollTable, "NES scroll schedule's table"),
             }
             : null;
         sdkOperationLowerer = new NesSdkOperationLowerer(
@@ -117,7 +118,7 @@ internal sealed partial class NesRuntimeCompiler : IFunctionTarget, ICallEffects
                 VariableAddress,
                 EmitRuntimeMemberIndexToX),
             frameScheduler,
-            ScrollSplit,
+            ScrollSchedule,
             hasExtensionVBlank: HasExtensionVBlank,
             extensionHooks: new NesSdkLowererExtensionHooks(
                 EmitExtensionResidentRoutines,
@@ -189,7 +190,7 @@ internal sealed partial class NesRuntimeCompiler : IFunctionTarget, ICallEffects
                 codeBuilder,
                 expressionEmitter,
                 romDataAllocator ?? new NesRomDataAllocator(),
-                new NesHardwarePrimitives(builder, isMmc3, ScrollSplit, frameScheduler, sdkOperationLowerer.PpuControlBase),
+                new NesHardwarePrimitives(builder, isMmc3, ScrollSchedule, frameScheduler, sdkOperationLowerer.PpuControlBase),
                 program.Functions,
                 program.TargetIntrinsics,
                 program.ResourceDeclarations,
@@ -219,7 +220,7 @@ internal sealed partial class NesRuntimeCompiler : IFunctionTarget, ICallEffects
             hasStraddlingVisualPlanes: hasStraddlingVisualPlanes,
             emitsColumnAnimationTables: emitsColumnAnimationTables,
             payloadSegmentBanks: payloadSegmentBanks,
-            hasScrollSplit: program.ScrollSplit is not null,
+            keepsScroll: program.ScrollSchedule is not null,
             paletteShadow: sdkOperationLowerer.PaletteShadow,
             emitRestoreScrollAfterPpuWrites: sdkOperationLowerer.EmitRestoreScrollAfterVideoWrites,
             isWordStorage: location => VariableStorageType(location) is "i16" or "u16",
@@ -235,6 +236,7 @@ internal sealed partial class NesRuntimeCompiler : IFunctionTarget, ICallEffects
     /// <summary>The runtime's boot state that is not zero: boot has zeroed the RAM (<see cref="NesFixedRuntimeEmitter.EmitBoot"/>).</summary>
     public void EmitInitialization()
     {
+        ScrollSchedule?.EmitInitialization(builder);
         sdkOperationLowerer.EmitScrollInitialization();
         EmitExtensionBootStateInitialization();
         EmitExtensionLateBootStateInitialization();
@@ -256,7 +258,7 @@ internal sealed partial class NesRuntimeCompiler : IFunctionTarget, ICallEffects
             frameScheduler.UsesFrameSignal,
             program.BackgroundImage.MapCount != 0,
             program.SetsVBlankScroll,
-            program.ScrollSplit is not null,
+            program.ScrollSchedule?.Split is not null,
             program.SplitRuns);
 
     private void ForEachExtension(Action<NesMachineExtension, NesLoweringContext> emit)

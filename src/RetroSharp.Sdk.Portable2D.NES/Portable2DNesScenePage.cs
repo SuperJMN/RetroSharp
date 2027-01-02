@@ -316,6 +316,7 @@ internal sealed class Portable2DNesScenePage
             builder.LoadAImmediate(0);
             builder.StoreAAbsolute(NesLoweringMemory.VBlankScroll.X);
             builder.StoreAAbsolute(NesLoweringMemory.VBlankScroll.Y);
+            camera.EmitStageNoBands();
         }
         else
         {

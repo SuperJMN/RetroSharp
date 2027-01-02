@@ -75,6 +75,7 @@ internal sealed class NesCameraSetupContext
         bool setsTiles,
         bool stagesPlainColumns,
         bool hasScrollSplit,
+        bool keepsScroll,
         bool needsVisibleTileColumnHigh,
         bool writesCellPalettes,
         int collectFallbackStreamY,
@@ -126,6 +127,7 @@ internal sealed class NesCameraSetupContext
         SetsTiles = setsTiles;
         StagesPlainColumns = stagesPlainColumns;
         HasScrollSplit = hasScrollSplit;
+        KeepsScroll = keepsScroll;
         NeedsVisibleTileColumnHigh = needsVisibleTileColumnHigh;
         WritesCellPalettes = writesCellPalettes;
         CollectFallbackStreamY = collectFallbackStreamY;
@@ -200,7 +202,11 @@ internal sealed class NesCameraSetupContext
 
     public bool StagesPlainColumns { get; }
 
+    /// <summary>Whether a split of the picture shows the HUD.</summary>
     public bool HasScrollSplit { get; }
+
+    /// <summary>Whether the picture changes its scroll on the way down, for the HUD or for a band.</summary>
+    public bool KeepsScroll { get; }
 
     public bool NeedsVisibleTileColumnHigh { get; }
 

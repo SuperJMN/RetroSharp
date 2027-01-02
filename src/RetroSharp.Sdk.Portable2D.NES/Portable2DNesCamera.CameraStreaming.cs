@@ -708,15 +708,15 @@ internal sealed partial class Portable2DNesCamera
     // A program that does not wait for frames writes the camera's scroll after its vertical blank's writes; with a split
     // it captures it first and writes it as a frame wait does, so the split keeps it and re-arms (#1226). Only the vertical
     // blank's last scroll write (lastWrite) arms the split and keeps the scroll: the frame plan
-    // prices that once (NesScrollSplit.VideoSafeCycles), and a job's rewrite before the boundary's last costs what it did.
+    // prices that once (NesScrollSchedule.VideoSafeCycles), and a job's rewrite before the boundary's last costs what it did.
     private void EmitRestoreScroll(NesCameraConfig config, bool lastWrite)
     {
-        if (!DefersCameraScroll)
+        if (!DefersCameraScroll && !HasBands)
         {
-            EmitCameraScroll(config, toShadow: setup.HasScrollSplit);
+            EmitCameraScroll(config, toShadow: setup.KeepsScroll);
         }
 
-        if (DefersCameraScroll || setup.HasScrollSplit)
+        if (DefersCameraScroll || setup.KeepsScroll)
         {
             hardware.EmitWriteShownScroll(armSplit: lastWrite, frameWrite: true);
         }
@@ -729,7 +729,7 @@ internal sealed partial class Portable2DNesCamera
     /// </summary>
     internal void EmitCaptureCameraScroll()
     {
-        if (!DefersCameraScroll)
+        if (!DefersCameraScroll && !HasBands)
         {
             return;
         }
@@ -752,7 +752,9 @@ internal sealed partial class Portable2DNesCamera
         }
 
         EmitCameraScroll(cameraConfig, toShadow: true);
+        EmitStageBands();
         builder.Return();
+        EmitPlaceBandsRoutines();
     }
 
     // The camera's PPUCTRL and PPUSCROLL values, written to the registers or kept in the shown scroll.

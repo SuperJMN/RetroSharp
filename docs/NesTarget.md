@@ -1173,7 +1173,7 @@ MMC3 split:
   last row (plus the partial row under it when the camera scrolls vertically).
   A byte after the kept cells' cursor, `HudPage`, says whether the page holds
   those rows, 0 the HUD or 4 the page; the publication that writes them sets
-  it. Under a split (`NesScrollSplit`), the split's scanline interrupt is
+  it. Under a split (`NesScrollSchedule`), the split's scanline interrupt is
   suppressed only while `HudPage` is nonzero and the page or opened box is
   shown (`scene page.Shown` bit 0 set, which the split reads through
   `NesMachineExtension.FirstNameTableShownFlag`), so a box's opening and closing
@@ -1558,6 +1558,58 @@ the scene's name-table image but the HUD's rows, which keep what they show, so
 the HUD shows from the new scene's first picture (#4097); a print made while
 the activation runs shows once the new scene does. A `Tilemap.Set` in
 the HUD's rows under a split writes behind the HUD.
+
+## Layers At Another Speed
+
+A map's [layers](Portable2DScenes.md#tiled-layers) on rows of their own move
+across at their own parallax factor, as bands of the one background, in a scene
+of at most 64 columns under a camera that never moves down. The MMC3's interrupt
+gives the PPU another position from the first line of each band, whether the
+scene is the only one or the program activates others, with a HUD or without it.
+The name tables hold each scene whole, so no band streams a column. Past the
+scene's own columns a band shows the backdrop, and its animated tiles are
+written whether or not the screen shows them.
+
+These layers are drawn with the scene, and the build warns of them:
+
+- one that shares rows with another: there is no plane behind the background;
+- one with a vertical factor other than 1, and every one under a camera that
+  moves vertically: a band keeps its lines;
+- every one in a program with a scene of more than 64 columns, whose columns the
+  name tables take in turn (#489);
+- one whose position leaves the name tables' 64 columns somewhere in the
+  camera's range: the picture would show both of its ends. A camera the game
+  places with `Camera.SetPosition` may go past the scene's ends as far as the
+  name tables do, and one that follows a target stays over the scene;
+- every one in a scene that repeats vertically, or that `Scene.Cover(rows: n)`
+  covers in part;
+- one that the frame has no time left for.
+
+`NesScrollSchedule` holds every change of scroll down the picture: the lines
+above a short scene, the bands and the HUD's split, which go through the one
+interrupt handler. A program with a HUD alone has its one event in the
+handler's code. With bands the events are a list in RAM: the line count, the name
+table, the row and the column of each. The camera places the bands when it
+moves, in the one of two lists that the picture does not show, and the frame's
+scroll write takes that list, so a step that misses its frame leaves the last
+picture whole. Each interrupt comes two lines before its event, points the
+counter at the next one and ends its two last writes in the horizontal blank
+(dots 257-320) of the line before the event. Bands lie on rows of 8 lines, so two events
+are never closer than the interrupt takes. A page shows the list without bands,
+and a scene's activation stages the new scene's.
+
+The camera's step and the bands must fit in the frame's 29,780 cycles together:
+
+| Work | Cycles |
+| --- | ---: |
+| The step without bands | 1,800 |
+| The first band: the list, and its start in the vertical blank | 330 |
+| Each band that moves | 1,430 at the most, by its factor |
+| Each line where the speed changes | 210 |
+
+The bands take 34 bytes of RAM, 49 beside a HUD's split, 10 more for each line where the speed changes
+and 2 for each band, and a program with them takes the MMC3, as one with a split does.
+One whose layers all move as the scene takes neither.
 
 ## Audio
 

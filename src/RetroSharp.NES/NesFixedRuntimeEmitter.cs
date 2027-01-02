@@ -121,13 +121,13 @@ internal static class NesFixedRuntimeEmitter
     /// frame shows what the first frame boundary will: the camera's scroll as initialization
     /// captured it when the boundaries write that scroll, otherwise the world from its origin.
     /// </summary>
-    internal static void EmitRenderStart(PrgBuilder builder, bool writesShownScroll, NesScrollSplit? split, byte ppuControlBase, string label = "vblank_render_start", bool showsPicture = true)
+    internal static void EmitRenderStart(PrgBuilder builder, bool writesShownScroll, NesScrollSchedule? schedule, byte ppuControlBase, string label = "vblank_render_start", bool showsPicture = true)
     {
         builder.Emit(0x2C, 0x02, 0x20);             // BIT $2002 (clear a stale vblank flag)
         EmitWaitVBlank(builder, label);
         if (writesShownScroll)
         {
-            EmitWriteShownScroll(builder, split);
+            EmitWriteShownScroll(builder, schedule);
         }
         else
         {
@@ -136,7 +136,7 @@ internal static class NesFixedRuntimeEmitter
             builder.StoreAAbsolute(0x2005);
             builder.LoadAImmediate(ppuControlBase);
             builder.StoreAAbsolute(0x2000);
-            if (split is not null)
+            if (schedule is not null)
             {
                 // The control the split's interrupt writes back, with the cleared RAM's scroll 0, until the program
                 // first writes its camera's (#1226).
@@ -149,7 +149,7 @@ internal static class NesFixedRuntimeEmitter
             return; // a follow camera turns rendering on once it is on its target (#2370)
         }
 
-        NesScrollSplit.EmitRenderingOnMaskToA(builder, split);
+        NesScrollSchedule.EmitRenderingOnMaskToA(builder, schedule);
         builder.StoreAAbsolute(0x2001);
     }
 
@@ -168,19 +168,19 @@ internal static class NesFixedRuntimeEmitter
     }
 
     /// <summary>PPUCTRL and the two PPUSCROLL writes from the scroll the last camera capture kept.</summary>
-    internal static void EmitWriteShownScroll(PrgBuilder builder, NesScrollSplit? split, bool frameWrite = false)
+    internal static void EmitWriteShownScroll(PrgBuilder builder, NesScrollSchedule? schedule, bool frameWrite = false)
     {
         builder.LoadAAbsolute(0x2002);              // reset PPU scroll latch
         Write(NesRuntimeMemoryLayout.VBlankScroll.Control, 0x2000, NesRuntimeMemoryLayout.ScrollSplit.Control);
         Write(NesRuntimeMemoryLayout.VBlankScroll.X, 0x2005, NesRuntimeMemoryLayout.ScrollSplit.ScrollX);
         Write(NesRuntimeMemoryLayout.VBlankScroll.Y, 0x2005, NesRuntimeMemoryLayout.ScrollSplit.ScrollY);
-        split?.EmitArm(builder, keepsScroll: true, frameWrite);
+        schedule?.EmitArm(builder, keepsScroll: true, frameWrite);
 
         void Write(ushort shown, ushort register, ushort kept)
         {
             builder.LoadAAbsolute(shown);
             builder.StoreAAbsolute(register);
-            if (split is not null)
+            if (schedule is not null)
             {
                 builder.StoreAAbsolute(kept);
             }
@@ -210,17 +210,17 @@ internal static class NesFixedRuntimeEmitter
     }
 
     /// <summary>
-    /// The mapper's IRQ, the one source left on: a program that splits the picture (<paramref name="split"/>, #1226)
-    /// takes its one interrupt a frame there; any other acknowledges it and returns. Its stores leave the bank-select
+    /// The mapper's IRQ, the one source left on: a program that changes its scroll down the picture
+    /// (<paramref name="schedule"/>, #1226) takes its interrupts there; any other acknowledges it and returns. Its stores leave the bank-select
     /// latch alone, so the handler stays bank-neutral.
     /// </summary>
-    internal static void EmitMmc3IrqHandler(PrgBuilder builder, NesScrollSplit? split)
+    internal static void EmitMmc3IrqHandler(PrgBuilder builder, NesScrollSchedule? schedule)
     {
         builder.Label(Mmc3IrqHandlerLabel);
         builder.Enter(Mmc3IrqHandlerLabel); // named by a hardware vector
-        if (split is not null)
+        if (schedule is not null)
         {
-            split.EmitInterruptHandler(builder);
+            schedule.EmitInterruptHandler(builder);
             return;
         }
 
