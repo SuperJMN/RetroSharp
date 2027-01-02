@@ -778,6 +778,9 @@ public sealed class GameBoyBandTests
                 Assert.False(write.Cycles % 456 is >= 80 and < 252, $"{write}");
             }
 
+            // The interrupt of an entry that line 0 starts comes on line 153, and would hold the writes to video memory there.
+            Assert.DoesNotContain(cpu.IoWrites.Skip(checkedIo), write => write is { Register: 0xFF43, LcdEnabled: true, Ly: 0 });
+
             checkedIo = cpu.IoWrites.Count;
         }
 
