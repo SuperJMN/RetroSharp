@@ -338,18 +338,30 @@ internal sealed partial class Portable2DGameBoyCamera
             camera.hardware.EmitWriteRaster();
         }
 
-        // The tile map's top row and the scene's row it shows, which the cursors step together.
+        // The tile map's row at the top of the screen and the scene's row it shows, from the cursors, which step together.
         public void EmitFirstRowToHlAndA()
         {
-            camera.LoadHl(camera.Cam.TopSourceRow, camera.ram.CameraRowWords?.TopSourceRowHigh);
-            if (camera.ram.CameraRowWords is null)
+            var padding = camera.setup.MapRowPadding;
+            if (camera.Streaming.StreamsRows)
             {
-                Builder.LoadHImmediate(0);
+                camera.LoadHl(camera.Cam.TopSourceRow, camera.ram.CameraRowWords.Required().TopSourceRowHigh);
+                Builder.LoadDe(unchecked((ushort)-padding));
+                Builder.AddHlDe();
+                Builder.LoadA(camera.Cam.TopBackgroundRow);
+                return;
             }
 
-            Builder.LoadDe(unchecked((ushort)-camera.setup.MapRowPadding));
-            Builder.AddHlDe();
+            // The first row stays there, over the scene's by less than a screen.
             Builder.LoadA(camera.Cam.TopBackgroundRow);
+            Builder.AddAImmediate(padding);
+            Builder.LoadBFromA();
+            Builder.LoadA(camera.Cam.TopSourceRow);
+            Builder.SubtractB();
+            Builder.LoadLFromA();
+            Builder.AddAFromA(); // the sign to carry
+            Builder.SbcAFromA();
+            Builder.LoadHFromA();
+            Builder.XorA();
         }
 
         public void EmitColumnEntered()

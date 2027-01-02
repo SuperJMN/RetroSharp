@@ -250,10 +250,10 @@ internal sealed partial class Portable2DGameBoyCamera
         }
 
         // The camera's Y at its start: 0, or above the program's one scene where it is shorter than the playfield (#3636),
-        // or above the active world, by its start row in RAM, which SCY shows (+1) or the image does (-1) (#3662).
-        var startSign = CameraWalksActiveWorld && CameraStart.RowInRam ? (CameraStart.ImageHoldsStartRow ? -1 : 1) : 0;
+        // or above the active world, by its start row in RAM (#3662).
+        var startsInRam = CameraWalksActiveWorld && CameraStart.RowInRam;
         var startY = CameraStart.OneScene.Row * 8;
-        if (startSign != 0)
+        if (startsInRam)
         {
             CameraStart.EmitActiveStartYToHl(builder);
             StoreHl(Cam.YLow, Cam.YHigh);
@@ -312,22 +312,22 @@ internal sealed partial class Portable2DGameBoyCamera
         // band the call starts below those rows begins that far lower, and an image that holds the camera's start below
         // its top row lower by the rows above the scene it shows (SdkCameraStart.ImageRow, #3636). A camera
         // that streams rows starts them at its start row, which SCY shows (SdkCameraStart.ScrollRow, #3651). Over the
-        // active world the start row is its own, from RAM (startSign).
+        // active world the start row is its own, from RAM, and its first row lies at a tilemap row of its own.
         var rows = plan.Rows;
         var bandRow = (usesPackedCameraRuntime ? Math.Max(0, config.StreamY - setup.MapRowPadding) : 0) - CameraStart.OneScene.ImageRow;
         var (top, bottom) = (CameraStart.OneScene.ScrollRow + rows.TrailingEdge, CameraStart.OneScene.ScrollRow + rows.LeadingEdge);
-        EmitStartRowToA(rows.RingCell(bandRow + top), startSign, rows.RingCells);
+        EmitStartRingRowToA(top);
         builder.StoreA(Cam.TopBackgroundRow);
-        EmitStartRowToA(rows.RingCell(bandRow + bottom), startSign, rows.RingCells);
+        EmitStartRingRowToA(bottom);
         builder.StoreA(Cam.BottomBackgroundRow);
         if (BlanksRowsPastScene)
         {
             // The source rows are words that never count round (#3640).
-            EmitStartRowToA(top, startSign);
+            EmitStartSourceRowToA(top);
             builder.StoreA(Cam.TopSourceRow);
-            EmitStartRowToA(bottom, startSign);
+            EmitStartSourceRowToA(bottom);
             builder.StoreA(Cam.BottomSourceRow);
-            EmitRowWordsStarted(builder, startSign == 0 ? top : null);
+            EmitRowWordsStarted(builder, CameraWalksActiveWorld ? null : top);
         }
         else
         {
@@ -339,33 +339,56 @@ internal sealed partial class Portable2DGameBoyCamera
 
         EmitCollectibleCameraInit(config);
         EmitResetBands();
-    }
 
-    // A = `row`, a row's low byte, plus the active world's start row from RAM times `sign` (1, or -1 where the image holds
-    // the start, which shows the world that many rows lower), wrapped in `cells` rows when given; `row` alone for sign 0.
-    private void EmitStartRowToA(int row, int sign, int? cells = null)
-    {
-        if (sign == 0)
+        // The tile map row that shows a row from the camera's start. Without row streaming that start is the scene's first
+        // row, wherever the image holds it.
+        void EmitStartRingRowToA(int row)
         {
-            builder.LoadAImmediate(row & 0xFF);
-            return;
+            if (!CameraWalksActiveWorld || (BlanksRowsPastScene && !startsInRam))
+            {
+                builder.LoadAImmediate(rows.RingCell(bandRow + row));
+                return;
+            }
+
+            if (BlanksRowsPastScene)
+            {
+                builder.LoadA(Activation.StartRow);
+            }
+            else
+            {
+                EmitActiveFirstRowToA();
+            }
+
+            builder.AddAImmediate(row);
+            builder.AndImmediate(rows.RingCells - 1);
         }
 
-        builder.LoadA(Activation.StartRow);
-        if (sign < 0)
+        // The scene's row there.
+        void EmitStartSourceRowToA(int row)
         {
+            if (!CameraWalksActiveWorld)
+            {
+                builder.LoadAImmediate(row & 0xFF);
+                return;
+            }
+
+            EmitActiveFirstRowToA();
             builder.Emit(0x2F); // CPL
-            builder.IncrementA(); // A = the start's negation
+            builder.AddAImmediate(row + 1);
         }
 
-        if (row != 0)
+        // The active scene's first row, in rows from the camera's start.
+        void EmitActiveFirstRowToA()
         {
-            builder.AddAImmediate(row & 0xFF);
-        }
-
-        if (cells is { } wrap)
-        {
-            builder.AndImmediate(wrap - 1);
+            builder.LoadA(Activation.StreamY);
+            if (startsInRam)
+            {
+                builder.LoadBFromA();
+                builder.LoadA(Activation.StartRow);
+                builder.LoadCFromA();
+                builder.LoadAFromB();
+                builder.SubtractAFromC();
+            }
         }
     }
 

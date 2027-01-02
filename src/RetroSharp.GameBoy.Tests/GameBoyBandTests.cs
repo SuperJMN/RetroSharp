@@ -350,32 +350,107 @@ public sealed class GameBoyBandTests
     }
 
     [Theory]
-    // The camera stays at a row, and the cells under the lower scene stay blank, with its layers apart and as one.
-    [InlineData(true)]
-    [InlineData(false)]
-    public void A_scene_lower_than_the_screen_beside_a_taller_one_shows_no_row_of_it(bool apart)
+    // A scene lower than the screen that follows a taller one, both from the tile map's first row or from another, with its
+    // layers apart and as one.
+    [InlineData(true, 0)]
+    [InlineData(false, 0)]
+    [InlineData(true, 3)]
+    [InlineData(false, 3)]
+    public void A_scene_lower_than_the_screen_shows_nothing_over_or_under_its_rows(bool apart, int streamY)
     {
-        const int columns = 136, rows = 12;
-        MapLayer[] low = [new("sky", apart ? 0.5 : 1, 1, Strip(columns, 1, 0, 5)[..(columns * rows)]), new("scene", 1, 1, Strip(columns, 2, 5, 7)[..(columns * rows)])];
-        Write(PathOf("low.tmx"), columns, Size, low);
-        Write(PathOf("tall.tmx"), columns, Size, [new("scene", 1, 1, Strip(columns, 3, 0, 24))]);
+        const int columns = 136, rows = 15;
+        int[] Rows(int seed, int first, int count) => Strip(columns, seed, streamY + first, count)[..(columns * rows)];
+        MapLayer[] low = [new("sky", apart ? 0.5 : 1, 1, Rows(1, 0, 5)), new("scene", 1, 1, Rows(2, 5, rows - streamY - 5))];
+        Write(PathOf("low.tmx"), columns, Size, low, streamY: streamY);
+        MapLayer[] tall = [new("scene", 1, 1, Strip(columns, 3, streamY, 24)[..(columns * (streamY + 24))])];
+        Write(PathOf("tall.tmx"), columns, Size, tall, streamY: streamY);
         var screen = Play("""
             SceneAsset Tall = Scene.Load("tall.tmx");
             SceneAsset Low = Scene.Load("low.tmx");
-            void Main()
+            void Walk()
             {
-                Video.Init();
-                Scene.BeginActivate(Tall);
-                while (!Scene.AdvanceActivation()) { Video.WaitVBlank(); }
-                Scene.BeginActivate(Low);
                 while (!Scene.AdvanceActivation()) { Video.WaitVBlank(); }
                 for (u8 i in 0..10) { Camera.SetPosition(0, 0); Camera.Apply(); Video.WaitVBlank(); } // down from the centered scene
                 for (i16 i in 0..60) { Camera.SetPosition(i * 4, 0); Camera.Apply(); Video.WaitVBlank(); }
+                Video.WaitVBlank();
+            }
+            void Main()
+            {
+                Video.Init();
+                Scene.BeginActivate(Tall); Walk();
+                Scene.BeginActivate(Low); Walk();
                 while (true) { Video.WaitVBlank(); }
             }
             """);
 
-        screen.Follows([.. Enumerable.Range(0, 60).Select(i => (i * 4, 0))], columns, low, late: 0);
+        foreach (var layers in new[] { tall, low })
+        {
+            screen.Follows([.. Enumerable.Range(0, 60).Select(i => (i * 4, 0))], columns, layers, late: 0);
+        }
+    }
+
+    [Theory]
+    // No call moves the camera down, so the image itself shows the scene in the middle, its bands from a row of their own,
+    // or from the row it names.
+    [InlineData("", 0, 3)]
+    [InlineData("Scene.BeginActivate(Low); Wait();", 0, 3)]
+    [InlineData("Scene.BeginActivate(Low); Wait(); Camera.Init(160, 0, 12);", 0, 3)]
+    [InlineData("", 4, 4)]
+    [InlineData("Scene.BeginActivate(Low); Wait();", 4, 4)]
+    [InlineData("Scene.BeginActivate(Low); Wait(); Camera.Init(160, 4, 12);", 4, 4)]
+    public void A_scene_that_only_moves_across_keeps_its_bands_over_its_rows(string start, int streamY, int top)
+    {
+        const int rows = 12;
+        int[] Rows(int seed, int first, int count, int from) => Strip(Columns, seed, from + first, count)[..(Columns * (from + rows))];
+        MapLayer[] Low(int from) => [new("sky", 0.5, 1, Rows(1, 0, 2, from)), new("scene", 1, 1, Rows(2, 2, 10, from))];
+        Write(PathOf("low.tmx"), Columns, Size, Low(streamY), streamY: streamY);
+        var screen = Play($$"""
+            SceneAsset Low = Scene.Load("low.tmx");
+            void Wait() { while (!Scene.AdvanceActivation()) { Video.WaitVBlank(); } }
+            void Main()
+            {
+                Video.Init();
+                {{start}}
+                for (i16 i in 0..60) { Camera.SetX(i * 4); Camera.Apply(); Video.WaitVBlank(); }
+                while (true) { Video.WaitVBlank(); }
+            }
+            """);
+
+        screen.Follows([.. Enumerable.Range(0, 60).Select(i => (i * 4, 0))], Columns, Low(top), late: 0);
+    }
+
+    [Theory]
+    // Past the tile map's height and back, where its first rows must show again over the scene's.
+    [InlineData(true, "")]
+    [InlineData(false, "")]
+    // The camera starts again over the scene.
+    [InlineData(true, "Camera.Init(160, 3, 29);")]
+    public void An_activated_scene_that_starts_under_the_first_row_scrolls_down_and_back(bool apart, string init)
+    {
+        const int streamY = 3;
+        MapLayer[] layers =
+        [
+            new("sky", apart ? 0.5 : 1, 1, Strip(Columns, 1, streamY, 5)),
+            new("scene", 1, 1, Strip(Columns, 2, streamY + 5, 20)),
+            new("near", apart ? 1.5 : 1, 1, Strip(Columns, 3, streamY + 25, 12)),
+        ];
+        Write(PathOf("room.tmx"), Columns, Size, layers, streamY: streamY);
+        var screen = Play($$"""
+            SceneAsset Stage = Scene.Load("room.tmx");
+            void Main()
+            {
+                Video.Init();
+                Scene.BeginActivate(Stage);
+                while (!Scene.AdvanceActivation()) { Video.WaitVBlank(); }
+                {{init}}
+                for (i16 i in 0..50) { Camera.SetPosition(i * 4, i * 4); Camera.Apply(); Video.WaitVBlank(); }
+                for (i16 i in 0..65) { Camera.SetPosition(196 - i * 2, 196 - i * 4); Camera.Apply(); Video.WaitVBlank(); }
+                while (true) { Video.WaitVBlank(); }
+            }
+            """);
+
+        screen.Follows(
+            [.. Enumerable.Range(0, 50).Select(i => (i * 4, i * 4)), .. Enumerable.Range(0, 65).Select(i => (196 - (i * 2), 196 - (i * 4)))], Columns, layers, late: 0);
     }
 
     [Theory]
@@ -842,6 +917,7 @@ public sealed class GameBoyBandTests
                     continue;
                 }
 
+                if (place > 0 && !ShowsPlace(place - 1)) { var e = Shown(Size, columns, route[place].X, route[place].Y, false, layers); File.WriteAllText("/tmp/retrosharp-401-gb-parallax/dump.txt", string.Join("\n", Enumerable.Range(0, 144).Select(y => y + " " + string.Concat(Enumerable.Range(0, 20).Select(x => "krgb"[(e[(y*160+x*8+4)*3] > 0 ? 1 : e[(y*160+x*8+4)*3+1] > 0 ? 2 : e[(y*160+x*8+4)*3+2] > 0 ? 3 : 0)])) + " " + string.Concat(Enumerable.Range(0, 20).Select(x => (char)('0' + "0123456789abcdef".IndexOf("0")+ (int)(cpu.ShownBackgroundShade(x * 8 + 4, y) % 97 % 10))))))); } // DBG
                 Assert.True(place == 0 || ShowsPlace(place - 1), $"The frame after place {place - 1} shows neither it nor the next, {route[place]}.");
                 if (place < 2)
                 {

@@ -260,8 +260,8 @@ internal static class Portable2DGameBoyWorldActivationEmitter
         builder.AddHlDe(); // past the descriptor state, to its transfers.
         EmitTransfers(builder, hardware, banked);
         EmitResetTargetState(context, ram, camera, mapSet, tileChanges, screenEffects);
-        // The top row cursor, which the descriptor sets, lies above the world where the camera starts above it (#3662).
-        camera.EmitRowWordsStarted(builder, camera.CameraStart.RowInRam ? null : 0);
+        // The top row cursor lies above the world where the camera starts above it (#3662) or the world starts lower.
+        camera.EmitRowWordsStarted(builder, null);
         builder.LoadA(activation.PendingWorld);
         builder.PushAf();
         builder.XorA();
@@ -474,9 +474,15 @@ internal static class Portable2DGameBoyWorldActivationEmitter
         camera.CameraStart.EmitRingColumns(builder, columns, camera.CameraStart.InRam ? null : 0);
         if (!camera.CameraStart.RowInRam)
         {
-            // The camera's top row is the world's first, which the descriptor's start row sets otherwise.
+            // The camera's top row, which the descriptor's start row sets otherwise: SourceRow or RingRow of it.
             builder.LoadA(activation.StreamY);
-            builder.StoreA(cam.TopBackgroundRow);
+            if (camera.BlanksRowsPastScene)
+            {
+                builder.Emit(0x2F); // CPL
+                builder.IncrementA();
+            }
+
+            builder.StoreA(camera.BlanksRowsPastScene ? cam.TopSourceRow : cam.TopBackgroundRow);
         }
 
         if (camera.CameraStart.InRam)
@@ -662,8 +668,12 @@ internal static class Portable2DGameBoyWorldActivationEmitter
             Math.Min(world.Height, Portable2DGameBoyCamera.BackgroundBuffer.Height),
             cameraLeavesWorld: rowsLeaveWorld).Rows;
         var (startRow, scrollRow) = (over.Row, over.ScrollRow);
-        var firstRow = world.StreamY - (startRow - scrollRow); // the tilemap row of the camera's row 0 at the start
-        int SourceRow(int edge) => rowsLeaveWorld ? scrollRow + edge : rows.SourceCell(scrollRow + edge);
+        var firstRow = world.StreamY - (startRow - scrollRow); // the tilemap row of the world's first
+
+        // The cursors of a camera that streams rows start at the screen's, which may lie above the world; another's stay at
+        // the world's first row.
+        int SourceRow(int edge) => rowsLeaveWorld ? scrollRow + edge - firstRow : rows.SourceCell(edge);
+        int RingRow(int edge) => rows.RingCell(edge + (rowsLeaveWorld ? scrollRow : firstRow));
 
         builder.Emit(
             (byte)world.OriginTileX, (byte)(world.OriginTileX >> 8),
@@ -674,7 +684,7 @@ internal static class Portable2DGameBoyWorldActivationEmitter
             (byte)cameraColumn, (byte)(cameraColumn >> 8),
             (byte)rightSource, (byte)(rightSource >> 8),
             (byte)leftSource, (byte)(leftSource >> 8),
-            (byte)rows.RingCell(firstRow + scrollRow + rows.LeadingEdge),
+            (byte)RingRow(rows.LeadingEdge),
             (byte)SourceRow(rows.LeadingEdge));
         if (camera.CameraStart.InRam)
         {
@@ -686,7 +696,7 @@ internal static class Portable2DGameBoyWorldActivationEmitter
             var cameraY = startRow * 8;
             builder.Emit(
                 (byte)cameraY, (byte)(cameraY >> 8),
-                (byte)rows.RingCell(firstRow + scrollRow + rows.TrailingEdge),
+                (byte)RingRow(rows.TrailingEdge),
                 (byte)SourceRow(rows.TrailingEdge),
                 (byte)startRow);
         }
