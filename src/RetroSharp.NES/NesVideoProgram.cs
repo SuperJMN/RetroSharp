@@ -190,8 +190,8 @@ internal sealed partial class NesVideoProgram : ILocalProgram
             extension => extension.CreateBackgroundImage(backgroundSetup), "NES background image") ?? NesBackgroundImage.Blank();
         // Setup reports malformed resource calls by their public names before the bank walk expands helpers.
         result.BankReadWork = BankReadWork.Find(functions, targetIntrinsics, resourceDeclarations, validatedRomTables, prepared.ImportedRomTables);
-        result.ScrollSchedule = result.BackgroundImage.PrepareSchedule();
         result.ValidatePreparedProgram();
+        result.ScrollSchedule = result.BackgroundImage.PrepareSchedule();
 
         // The placed palettes determine the constants that ResolveProgramIndex substitutes.
         result.PlaceObjectPatterns();
@@ -318,8 +318,7 @@ internal sealed partial class NesVideoProgram : ILocalProgram
             BackgroundImage.MapCount,
             BackgroundImage.RequiresR6,
             NesFramePlan.NtscCpuCyclesPerVideoSafeWindow,
-            NesFramePlan.OamDmaCycles,
-            ScrollSchedule?.VideoSafeCycles ?? 0);
+            NesFramePlan.OamDmaCycles);
         foreach (var extension in activeExtensions.Extensions)
         {
             if (validatedExtensionIds.Add(extension.Id))

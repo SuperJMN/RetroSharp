@@ -208,7 +208,7 @@ public sealed partial class Portable2DNesExtension : NesMachineExtension, IPorta
             ram.ReserveCamera(allocator);
             if (Background.Image.Schedule is { Bands: > 0 } schedule)
             {
-                ram.ReserveBands(allocator, schedule);
+                ram.ReserveBands(allocator, schedule, Background.Image.Bands);
             }
         }
 

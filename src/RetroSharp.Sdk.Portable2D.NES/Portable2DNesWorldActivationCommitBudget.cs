@@ -33,8 +33,7 @@ public static class Portable2DNesWorldActivationCommitBudget
     public static long Calculate(
         int sceneCount,
         bool packsWorlds,
-        long oamDmaCycles,
-        long scrollScheduleCycles)
+        long oamDmaCycles)
     {
         if (sceneCount < 1)
         {
@@ -50,7 +49,6 @@ public static class Portable2DNesWorldActivationCommitBudget
                + (packsWorlds ? PackedWindowStartCycles : 0)
                + OamPublicationBaseCycles
                + oamDmaCycles
-               + scrollScheduleCycles
                + PublicationTailCycles;
     }
 
@@ -65,8 +63,7 @@ public static class Portable2DNesWorldActivationCommitBudget
         var cycles = Calculate(
             context.MapCount,
             context.RequiresR6,
-            context.OamDmaCycles,
-            context.ScrollScheduleCycles);
+            context.OamDmaCycles);
         if (cycles <= context.NtscVBlankCycles)
         {
             return;

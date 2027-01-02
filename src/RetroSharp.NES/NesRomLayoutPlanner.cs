@@ -153,7 +153,7 @@ internal static class NesRomLayoutPlanner
         {
             throw NesLinkConstraints.Failure(
                 NesLinkConstraint.Mapper0ScanlineIrq,
-                "A scanline split requires the MMC3's scanline interrupt, which mapper 0 lacks.");
+                "A change of scroll down the picture requires the MMC3's scanline interrupt, which mapper 0 lacks.");
         }
 
         if (program.SavesProgress && !layout.EmitMmc3Foundation)

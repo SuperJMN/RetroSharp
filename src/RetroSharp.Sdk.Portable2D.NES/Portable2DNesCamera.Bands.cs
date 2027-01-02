@@ -22,13 +22,13 @@ internal sealed partial class Portable2DNesCamera
     private NesScrollTable Table => ram.ScrollTable.Required();
 
     private IReadOnlyList<BandScene> BandScenes => bandScenes ??= Background.Image.Runtime is { ActivatedMaps: { } maps }
-        ? [.. maps.Worlds.Select(world => BandsOf(world.Index, world.PackedWorld, world.StartColumn, world.StartScrollRow))]
-        : [BandsOf(0, Background.Image.Runtime.PackedMap!, 0, Background.Image.Runtime.MapStartScrollRow)];
+        ? [.. maps.Worlds.Select(world => BandsOf(world.Index, world.PackedWorld, world.StartColumn))]
+        : [BandsOf(0, Background.Image.Runtime.PackedMap!, 0)];
 
-    // The camera never moves down, so each strip keeps its lines: those from the row its start shows on.
-    private BandScene BandsOf(int index, NesRuntimeMap map, int startColumn, int startRow)
+    // The camera never moves down, so each strip keeps its lines: those from the scene's first row on.
+    private BandScene BandsOf(int index, NesRuntimeMap map, int startColumn)
     {
-        var top = startRow + (cameraConfig?.InsetRows ?? 0);
+        var top = cameraConfig?.InsetRows ?? 0;
         var end = Background.Image.Schedule?.Split?.Line ?? NesTarget.Capabilities.ScreenPixels.Height;
         int Line(int row) => (map.BandRow + row - top) * setup.TileHeight;
         return new BandScene(

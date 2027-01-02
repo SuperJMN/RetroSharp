@@ -664,16 +664,12 @@ public interface INesHardwarePrimitives
     void ConfigureColumnUploadBudget(long cycles);
 }
 
-/// <summary>
-/// Read-only program validation facts handed to <see cref="NesMachineExtension.ValidateProgram"/>; the scroll schedule's
-/// cycles are those it takes of a vertical blank.
-/// </summary>
+/// <summary>Read-only program validation facts handed to <see cref="NesMachineExtension.ValidateProgram"/>.</summary>
 public sealed record NesProgramValidationContext(
     int MapCount,
     bool RequiresR6,
     long NtscVBlankCycles,
-    long OamDmaCycles,
-    long ScrollScheduleCycles);
+    long OamDmaCycles);
 
 /// <summary>
 /// The split of the picture a build takes, as its report tells it: the MMC3's scanline interrupt at

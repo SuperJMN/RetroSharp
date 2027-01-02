@@ -104,9 +104,8 @@ public sealed record NesScrollSchedule(NesScrollSplit? Split, int Bands)
     private int EventWait => BlankWrite - (HasTable ? 7 + 10 + 23 + 12 + 16 + 8 + 4 : 7 + 6 + 12 + 6) - (HidesTop ? DispatchCycles : 0);
 
     // The hiding interrupt's: its first instructions 7, its head 7 with the taken branch (8 where the branch crosses a
-    // page), the clears and the phase 12, the latch and its stores 22, the mask's write 6; with the table, whose next latch
-    // may be none, 31.
-    private int HideWait => BlankWrite - (7 + 7 + 12 + 6) - (HasTable ? 31 : 22);
+    // page), the clears and the phase 12, the latch and its stores 22, the mask's write 6.
+    private const int HideWait = BlankWrite - (7 + 7 + 12 + 22 + 6);
 
     // Background and sprites shown, including their leftmost 8 pixels; and with the background off, which the picture's
     // top lines show with.
@@ -163,8 +162,13 @@ public sealed record NesScrollSchedule(NesScrollSplit? Split, int Bands)
     /// Whether a camera of the program may stand above <see cref="NesScrollSplit.TopScrollRow"/>, at the start above a scene
     /// shorter than the playfield, and so show the four-screen ring's last rows, the HUD's among them, above the scene
     /// (#4096): those lines start with the background off, and an earlier interrupt turns it on at row 0's first line.
+    /// Only a camera that moves vertically stands there, and no band is under one, so a schedule with bands hides no top.
     /// </summary>
-    public bool HidesTop { get; init; }
+    public bool HidesTop
+    {
+        get;
+        init => field = value && HasTable ? throw new InternalCompilerError("A NES scroll schedule with bands hides the picture's top.") : value;
+    }
 
     /// <summary>
     /// Whether the program's page may cover the name-table rows below the HUD's split (#4293), which then checks
@@ -297,11 +301,11 @@ public sealed record NesScrollSchedule(NesScrollSplit? Split, int Bands)
 
         builder.StoreAAbsolute(State.Hides); // nonzero: the next interrupt is the hiding one
         builder.BranchRelative(0xF0, split); // BEQ: nothing hides
-        EmitLatch(builder, on: HasTable || !frameWrite);
+        EmitLatch(builder, on: !frameWrite);
         EmitMask(SpritesOnlyMask);
         builder.JumpAbsolute(armed);
         builder.Label(split);
-        if (!HasTable && CoveredRows is { } topCoveredFlag)
+        if (CoveredRows is { } topCoveredFlag)
         {
             var arm = builder.CreateLabel("nes_split_arm_footer");
             var mask = builder.CreateLabel("nes_split_arm_mask");
@@ -547,23 +551,7 @@ public sealed record NesScrollSchedule(NesScrollSplit? Split, int Bands)
         builder.LoadAAbsolute(State.LastHiddenLine);
         builder.Emit(0x49, 0xFF); // EOR #$FF: -lines
         builder.ClearCarry();
-        if (HasTable)
-        {
-            // Where the shown list is empty no interrupt follows; both ways take as long.
-            var on = builder.CreateLabel("nes_schedule_first_on");
-            var counted = builder.CreateLabel("nes_schedule_first_counted");
-            builder.AddAbsolute(Table.ShownLatch);
-            EmitLatch(builder, on: false);
-            builder.LoadAAbsolute(Table.ShownLatch);
-            builder.BranchRelative(0xD0, on); // BNE
-            builder.Emit(0xEA); // NOP
-            builder.BranchRelative(0xF0, counted); // BEQ: always
-            builder.Label(on);
-            builder.StoreAAbsolute(0xE001);
-            builder.Label(counted);
-            EmitWait(builder, HideWait);
-        }
-        else if (CoveredRows is { } hideCoveredFlag)
+        if (CoveredRows is { } hideCoveredFlag)
         {
             // Keep the split's interrupt off only while the covered rows' flag is nonzero and the page or opened box is shown
             // (FirstNameTableShown bit 0 set, #4293). Each of the three paths takes 20 cycles (plus 1 if a taken

@@ -124,7 +124,7 @@ internal static class NesRuntimeMemoryLayout
 
     static NesRuntimeMemoryLayout() => Map.Validate();
 
-    // The scroll split's (#1226, NesScrollSplit), at the bottom of the stack page.
+    // The scroll split's (#1226, NesScrollSchedule), at the bottom of the stack page.
     internal static class ScrollSplit
     {
         // 0 from the NMI's arming until the split's interrupt points the picture at the split's rows; 1 after it, so the

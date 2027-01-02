@@ -132,6 +132,7 @@ public sealed class NesBandTests
     public void A_step_that_misses_its_frame_leaves_the_last_one_whole_from_its_first_line()
     {
         var layers = Landscape(Columns, 0.25);
+        layers[0] = layers[0] with { X = 0.5 };
         Map("room.tmx", layers);
         var screen = Play("""
             SceneAsset Stage = Scene.Load("room.tmx");
@@ -256,14 +257,16 @@ public sealed class NesBandTests
 
         foreach (var layers in scenes.Concat(scenes))
         {
-            screen.Follows([.. Enumerable.Range(0, 30).Select(i => i * 4)], layers, late: 0, cameraY: ScreenfulY);
+            screen.RunToFirstPicture();
+            Assert.Null(screen.Different(Shown(Size, Columns, 0, ScreenfulY, false, layers)));
+            screen.Follows([.. Enumerable.Range(1, 29).Select(i => i * 4)], layers, late: 0, cameraY: ScreenfulY);
         }
 
         // The vertical blanks that turn a scene on, of as many cycles as the build allows them.
         Assert.InRange(
             screen.LongestSceneCommit,
             1,
-            Portable2DNesWorldActivationCommitBudget.Calculate(scenes.Length, packsWorlds: true, NesFramePlan.OamDmaCycles, new NesScrollSchedule(null, Bands: 4).VideoSafeCycles));
+            Portable2DNesWorldActivationCommitBudget.Calculate(scenes.Length, packsWorlds: true, NesFramePlan.OamDmaCycles));
     }
 
     [Theory]
@@ -310,6 +313,34 @@ public sealed class NesBandTests
     }
 
     [Fact]
+    public void An_animated_cell_of_a_band_changes_wherever_the_camera_is()
+    {
+        // So few cells that the console writes them again instead of switching pages of patterns.
+        MapLayer[] layers = [new("sky", 0.2, 1, new int[Columns * 40]), new("scene", 1, 1, [.. new int[Columns * 10], .. Enumerable.Repeat(Red, Columns * 30)])];
+        layers[0].Gids[(4 * Columns) + 12] = Blinking;
+        Map("room.tmx", layers);
+        var screen = Play("""
+            SceneAsset Stage = Scene.Load("room.tmx");
+            void Main()
+            {
+                Video.Init();
+                for (i16 i in 0..50) { Camera.SetPosition(i * 4, 0); Camera.Apply(); Video.WaitVBlank(); }
+                while (true) { Video.WaitVBlank(); }
+            }
+            """);
+        screen.Follows([.. Enumerable.Range(0, 50).Select(i => i * 4)], layers, late: 0, animated: true);
+
+        var drawings = new HashSet<bool>();
+        for (var frame = 0; frame < 8; frame++)
+        {
+            screen.Frame();
+            drawings.Add(screen.Shows(Shown(Size, Columns, 49 * 4, 0, true, layers)));
+        }
+
+        Assert.Equal(2, drawings.Count);
+    }
+
+    [Fact]
     public void A_tile_the_program_changes_shows_in_the_band_it_lies_in()
     {
         var layers = Landscape(Columns, 0.25);
@@ -346,7 +377,7 @@ public sealed class NesBandTests
 
     [Theory]
     [InlineData(false)]
-    // The lines above the scene would show the HUD's rows, so an interrupt of their own ends them.
+    // The HUD's rows show under it, and the lines above it stay blank.
     [InlineData(true)]
     public void A_scene_smaller_than_the_screen_starts_with_its_bands_where_the_centered_camera_shows_them(bool hud)
     {
@@ -512,31 +543,37 @@ public sealed class NesBandTests
     }
 
     [Theory]
-    // The factors that take longest to place and least, and bands that move both ways.
-    [InlineData(1, 6, 0.99998)]
-    [InlineData(1, 6, 0)]
-    [InlineData(2, 4, 0.999)]
-    [InlineData(8, 2, 0.999)]
-    public void The_build_report_gives_the_bytes_and_the_worst_frame_of_the_bands(int bands, int rows, double factor)
+    // The factors that take longest to place and least, bands that move both ways, and rows of the scene between bands,
+    // alone and over a HUD.
+    [InlineData(1, 6, 0, 0.99998, false)]
+    [InlineData(1, 6, 0, 0, false)]
+    [InlineData(2, 4, 0, 0.999, false)]
+    [InlineData(8, 2, 0, 0.999, false)]
+    [InlineData(2, 4, 3, 0.999, false)]
+    [InlineData(2, 4, 3, 0.999, true)]
+    public void The_build_report_gives_the_bytes_and_the_worst_frame_of_the_bands(int bands, int rows, int gap, double factor, bool hud)
     {
+        TestPng.Write(PathOf("font.png"), 8, 8, (_, _) => (255, 0, 0));
         Built Build(Func<int, double> speed)
         {
             MapLayer[] layers =
             [
-                .. Enumerable.Range(0, bands).Select(band => new MapLayer("band" + band, speed(band), 1, Strip(Columns, band, band * rows, rows))),
-                new("scene", 1, 1, Strip(Columns, 9, bands * rows, 40 - (bands * rows))),
+                .. Enumerable.Range(0, bands).Select(band => new MapLayer("band" + band, speed(band), 1, Strip(Columns, band, band * (rows + gap), rows))),
+                new("scene", 1, 1, Strip(Columns, 9, bands * (rows + gap), 40 - (bands * (rows + gap)))),
             ];
             Map("room.tmx", layers);
-            var build = Compile("""
+            var build = Compile($$"""
                 SceneAsset Stage = Scene.Load("room.tmx");
+                FontAsset Ui = Font.Asset("font.png", "A");
                 void Main()
                 {
                     Video.Init();
+                    {{(hud ? "Hud.Print(Ui, 0, 0, \"A\");" : "")}}
                     for (i16 i in 0..76) { Camera.SetPosition(255 - i * 5, 0); Camera.Apply(); Video.WaitVBlank(); }
                     while (true) { Video.WaitVBlank(); }
                 }
                 """);
-            Assert.Empty(build.Limits);
+            Assert.True(build.Limits.Length == 0, string.Join("\n", build.Limits));
             return build;
         }
 
@@ -619,6 +656,19 @@ public sealed class NesBandTests
         internal long LongestSceneCommit => cpu.PpuWrites
             .Where(write => write.Register == 0x2001 && (write.Value & 0x18) != 0 && !write.RenderingEnabled)
             .Max(shown => cpu.NmiObservations.Where(nmi => shown.Cycle >= nmi.StartCycle && shown.Cycle <= nmi.Cycle).Select(nmi => nmi.DurationCycles).FirstOrDefault());
+
+        /// <summary>Runs until the screen shows a picture again after a dark frame.</summary>
+        internal void RunToFirstPicture()
+        {
+            foreach (var dark in new[] { true, false })
+            {
+                for (var frame = 0; picture.Distinct().Count() > 1 == dark; frame++)
+                {
+                    Assert.True(frame < 90, "The screen shows no first picture.");
+                    Frame();
+                }
+            }
+        }
 
         internal void Frame()
         {

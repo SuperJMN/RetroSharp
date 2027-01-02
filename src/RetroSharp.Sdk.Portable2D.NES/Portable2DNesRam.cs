@@ -76,10 +76,10 @@ internal sealed class Portable2DNesRam(Portable2DNesRam.WorldPackRam worldPack)
     }
 
     /// <summary>The events of a picture with bands, and the bands' positions.</summary>
-    internal void ReserveBands(INesRamAllocator ram, NesScrollSchedule schedule)
+    internal void ReserveBands(INesRamAllocator ram, NesScrollSchedule schedule, int bands)
     {
         ScrollTable = ram.Reserve(fields => new NesScrollTable(fields, schedule));
-        Bands = ram.Reserve(fields => new BandsBlock(fields, schedule.Bands));
+        Bands = ram.Reserve(fields => new BandsBlock(fields, bands));
     }
 
     /// <summary>The packed camera's slots, staging and shown position, for a camera that streams through it.</summary>

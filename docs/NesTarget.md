@@ -1605,7 +1605,7 @@ The camera's step and the bands must fit in the frame's 29,780 cycles together:
 | The step without bands | 1,800 |
 | The first band: the list, and its start in the vertical blank | 330 |
 | Each band that moves | 1,430 at the most, by its factor |
-| Each line where the speed changes | 210 |
+| Each line where the speed changes | 202 |
 
 The bands take 34 bytes of RAM, 49 beside a HUD's split, 10 more for each line where the speed changes
 and 2 for each band, and a program with them takes the MMC3, as one with a split does.

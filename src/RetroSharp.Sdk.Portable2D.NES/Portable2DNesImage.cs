@@ -22,6 +22,13 @@ internal sealed record Portable2DNesImage : NesBackgroundImage
 
     internal required NesRuntimeBackground Runtime { get; set; }
     internal NesScrollSchedule? Schedule { get; private set; }
+
+    /// <summary>The bands of the scene with the most.</summary>
+    internal int Bands => Maps.Max(map => (int?)map.Strips.Max(strip => strip.Mover)) ?? 0;
+
+    private IEnumerable<NesRuntimeMap> Maps =>
+        Runtime.ActivatedMaps?.Worlds.Select(world => world.PackedWorld) ?? (Runtime.PackedMap is { } map ? [map] : []);
+
     internal bool HoldsBootDisplay { get; init; }
 
     public override void PlaceWindows(IReadOnlyDictionary<string, int> pages) =>
@@ -30,8 +37,7 @@ internal sealed record Portable2DNesImage : NesBackgroundImage
     public override NesScrollSchedule? PrepareSchedule()
     {
         // A strip after a scene's first takes an event at most: one may lie past the screen's last line.
-        var maps = Runtime.ActivatedMaps?.Worlds.Select(world => world.PackedWorld) ?? (Runtime.PackedMap is { } map ? [map] : []);
-        var bands = maps.Max(map => (int?)map.Strips.Count - 1) ?? 0;
+        var bands = Maps.Max(map => (int?)map.Strips.Count - 1) ?? 0;
         var split = Split is { } hud ? HudSplit(hud, this) : null;
         if (split is not null)
         {

@@ -66,14 +66,14 @@ internal sealed class NesLayers : LayerConsole
             return LayerAnswer.Refuses($"it goes past the {view.Buffer.Width} columns of the name tables somewhere in the camera's range, where its other end would show");
         }
 
-        var before = Work(shown);
-        var after = Work([.. shown, group]);
+        var before = Work(shown, view);
+        var after = Work([.. shown, group], view);
         return after.FrameCycles > FrameCycles - StepCycles
             ? LayerAnswer.Refuses("this console's frame has no time left to move another band")
             : LayerAnswer.Takes(new(after.RamBytes - before.RamBytes, after.FrameCycles - before.FrameCycles));
     }
 
-    private static LayerCost Work(IReadOnlyList<LayerGroup> bands)
+    private static LayerCost Work(IReadOnlyList<LayerGroup> bands, LayerView view)
     {
         if (bands.Count == 0)
         {
@@ -81,13 +81,14 @@ internal sealed class NesLayers : LayerConsole
         }
 
         var events = LayerStrip.Of(bands).Count - 1;
+        var split = view.PlayfieldHeight < view.Screen.Height ? new NesScrollSplit(view.PlayfieldHeight, 0, 0) : null;
         var moving = bands.Count(band => band.X.Step != 0);
         var table = new RamBlockFields(NesScrollTable.Name);
-        _ = new NesScrollTable(table, new NesScrollSchedule(null, events));
+        _ = new NesScrollTable(table, new NesScrollSchedule(split, events));
         var state = new RamBlockFields(Portable2DNesRam.BandsBlock.Name);
         _ = new Portable2DNesRam.BandsBlock(state, bands.Count);
         return new(
             table.Bytes + state.Bytes,
-            ScheduleCycles + (moving * PlaceCycles) + (events * (EntryCycles + NesScrollSchedule.BandEventCycles)));
+            ScheduleCycles + (moving * PlaceCycles) + (events * (EntryCycles + NesScrollSchedule.BandEventCycles)) + (split is null ? 0 : EntryCycles));
     }
 }
