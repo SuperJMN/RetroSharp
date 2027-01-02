@@ -137,13 +137,29 @@ public sealed class LogicalTiledMap
 
     // The gid, without flip flags, a layer puts at a source cell of the map, which its offset moves by whole tiles;
     // 0 where it has none.
-    public uint GidAt(LogicalTileLayer layer, int sourceX, int sourceY)
-    {
-        var x = sourceX - (int)layer.OffsetX / (Geometry.TileScaleX * 8);
-        var y = sourceY - (int)layer.OffsetY / (Geometry.TileScaleY * 8);
-        return x >= 0 && x < Geometry.SourceWidth && y >= 0 && y < Geometry.SourceHeight
+    public uint GidAt(LogicalTileLayer layer, int sourceX, int sourceY) => OwnGidAt(
+        layer,
+        sourceX - (int)layer.OffsetX / (Geometry.TileScaleX * 8),
+        sourceY - (int)layer.OffsetY / (Geometry.TileScaleY * 8));
+
+    // The gid, without flip flags, of a source cell of the layer itself, wherever the layer lies; 0 past its edges, as
+    // its art neither repeats nor ends in its last tile.
+    public uint OwnGidAt(LogicalTileLayer layer, int x, int y) =>
+        x >= 0 && x < Geometry.SourceWidth && y >= 0 && y < Geometry.SourceHeight
             ? LogicalTileset.CleanTiledGid(layer.Gids[y * Geometry.SourceWidth + x])
             : 0;
+
+    // How a layer moves across and down with the camera on a screen of view pixels. The camera is in pixels of the scene
+    // as targets hold it, and each position in pixels of the layer (OwnGidAt), which the offset moves too.
+    public (LayerMotion X, LayerMotion Y) Motion(LogicalTileLayer layer, (int Width, int Height) view)
+    {
+        var x = LayerMotion.Create(layer.ParallaxX, layer.OffsetX, ParallaxOrigin.X, view.Width, 0, Geometry.Width * 8);
+        var y = LayerMotion.Create(
+            layer.ParallaxY, layer.OffsetY, ParallaxOrigin.Y, view.Height, Geometry.FirstShownRow * 8, Geometry.Height * 8);
+        return x is { } across && y is { } down
+            ? (across, down)
+            : throw Diagnostics.Error(layer.At, DiagnosticCodes.ResourceContentInvalid, FormattableString.Invariant(
+                $"Tiled layer '{layer.Name}' has parallax factor ({layer.ParallaxX}, {layer.ParallaxY}) and offset ({layer.OffsetX}, {layer.OffsetY}), its groups' included, with the map's parallax origin at ({ParallaxOrigin.X}, {ParallaxOrigin.Y}), which take it more than {short.MaxValue} pixels away over the scene; bring them closer to 1, 0 and the map."));
     }
 
     // The layers the map draws, from the back to the front.

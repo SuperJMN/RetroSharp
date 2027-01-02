@@ -4,6 +4,7 @@ using RetroSharp.Cli;
 using RetroSharp.FrameBudget;
 using RetroSharp.FrameBudget.Tests;
 using RetroSharp.Sdk.CompilerModel;
+using RetroSharp.Sdk.Portable2D.Tiled;
 using RetroSharp.TestSupport;
 using Xunit;
 
@@ -63,6 +64,62 @@ public sealed class ParallaxLandscapeCrossTargetTests
 
         Assert.Contains("landscape.tmx", Source("landscape.tmx"));
         Assert.Equal(Rom("landscape.tmj"), Rom("landscape.tmx"));
+    }
+
+    // The layers' positions come from Camera.X, the camera a target has reached, which is the one on screen.
+    [Theory]
+    [MemberData(nameof(Targets))]
+    public void Layers_follow_the_camera_on_screen_while_it_walks_to_the_one_requested(string target)
+    {
+        const int start = 48, end = 148, rest = 40;
+        var build = FrameBudgetBuilds.Program("landscape-jump", $$"""
+            import RetroSharp.Portable2D;
+            SceneAsset Landscape = Scene.Load("assets/maps/landscape.tmj");
+            struct Jumps : IGame
+            {
+                u8 frames;
+                u8 requested;
+                u8 reached;
+                void Start() { requested = {{start}}; }
+                void Update()
+                {
+                    reached = (u8)Camera.X();
+                    frames++;
+                    if (frames == {{rest}}) { frames = 0; requested = requested == {{start}} ? {{end}} : {{start}}; }
+                    Camera.SetPosition(requested, 0);
+                }
+                void Draw() { }
+            }
+            void Main() { Jumps game; Game.Run(ref game); }
+            """, target,
+            "samples/parallax/assets/maps/landscape.tmj", "samples/parallax/assets/tilesets/parallax.tsj", "samples/parallax/assets/tilesets/parallax.png");
+        var picture = new ParallaxPicture(ParallaxSamples.Map("landscape"));
+        using var screen = ConsoleScreen.PowerOn(target, build.Rom);
+        var map = LogicalTiledMapImporter.Load(ParallaxSamples.Map("landscape"));
+        var layers = map.Layers.Select(layer => map.Motion(layer, (screen.Width, screen.Height)).X).ToArray();
+        long[] Positions(int camera) => [.. layers.Select(layer => layer.At(camera))];
+        var (shown, reached, behind) = (new List<int>(), new List<int>(), 0);
+        for (var frame = 0; !shown.Contains(end) || shown[^1] != start; frame++)
+        {
+            Assert.True(frame < 300, $"The screen showed cameras {string.Join(' ', shown)} and not the whole trip.");
+            screen.RunFrame();
+            var camera = Enumerable.Range(start, end - start + 1).Cast<int?>().FirstOrDefault(x => picture.Shows(screen, (x!.Value, 0), (_, _) => true));
+            if (camera is not { } displayed)
+            {
+                // Before the first picture, and while the Mega Drive draws a far view again with its display off.
+                Assert.True(shown.Count == 0 || screen.Picture().Distinct().Count() == 1, $"Frame {frame} shows no camera of the walk.");
+                continue;
+            }
+
+            behind += Positions(displayed).SequenceEqual(Positions(screen.ByteAt(build.Field("requested")))) ? 0 : 1;
+            if (shown.LastOrDefault() != displayed) shown.Add(displayed);
+            var read = screen.ByteAt(build.Field("reached"));
+            if (reached.LastOrDefault() != read) reached.Add(read);
+        }
+
+        Assert.True(behind > 0, "No frame showed another camera than the one requested.");
+        Assert.Equal(shown.SkipLast(1), reached.Take(shown.Count - 1));
+        Assert.Equal(new long[] { 0, 15, 30, 60, 100, 140 }, Positions(end).Zip(Positions(shown[0]), (far, near) => far - near));
     }
 }
 
