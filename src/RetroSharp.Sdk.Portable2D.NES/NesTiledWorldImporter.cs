@@ -201,11 +201,9 @@ internal sealed record NesTiledWorldPack(
 // NES lowering of an imported Tiled map. It consumes the target-neutral
 // RetroSharp.Sdk.Portable2D.Tiled.LogicalTiledMap (shared with the Game Boy path) and
 // owns the NES specifics: decoding tileset images, generating and deduplicating
-// 2bpp planar CHR tiles, and resolving per-tile NES palette slots. The shared
-// source-to-hardware expansion walk and background-overlay lookup live in
-// RetroSharp.Sdk.Portable2D.Tiled.TiledCellExpansion and
-// LogicalTiledMapGeometry.BackgroundOverlayIndex; this stage supplies the
-// per-cell resolver and writes its own 2-byte (tile, palette) cells. The current
+// 2bpp planar CHR tiles, and resolving per-tile NES palette slots. The logical
+// map says which layer's tile each cell shows (LogicalTiledMap.Shown); this stage
+// supplies each tile's numbers and writes its own 2-byte (tile, palette) cells. The current
 // NES runtime streams horizontal worlds through a two-nametable 64-column
 // buffer, and vertical camera programs
 // use the shared four-screen background buffer plus row streaming when needed.
@@ -314,42 +312,37 @@ internal static class NesTiledWorldImporter
         var tileScaleX = geometry.TileScaleX;
         var tileScaleY = geometry.TileScaleY;
 
-        var backgroundTiles = logical.BackgroundGids is null
-            ? null
-            : GenerateBackgroundTiles(logical, animationPlan, geometry, displayName, resolver);
-
-        var worldTileIds = new int[expandedWidth * geometry.Height];
-        var worldPaletteSlots = new byte[expandedWidth * geometry.Height];
-        var worldSourceTiles = new byte[expandedWidth * geometry.Height];
-        for (var y = 0; y < geometry.WorldHeight; y++)
+        // Tiles take their numbers as the map draws them, an animated one those of its first frame; tile 0 is blank,
+        // and shows the layer behind.
+        var tiles = new Dictionary<uint, ResolvedTiles>();
+        foreach (var (layer, x, y, gid) in logical.DrawnTiles())
         {
-            var sourceY = geometry.WorldY + y;
-            for (var x = 0; x < geometry.SourceWidth; x++)
+            if (!tiles.ContainsKey(gid))
             {
-                var sourceIndex = sourceY * geometry.SourceWidth + x;
-                var context = $"{displayName} scene layer tile ({x}, {sourceY})";
-                var cleanGid = LogicalTileset.CleanTiledGid(logical.WorldGids[sourceIndex]);
-                var initialGid = animationPlan.InitialVisualGid(logical, logical.WorldGids[sourceIndex]);
-                var sourceTiles = resolver.TilesFromTiledGid(initialGid, tileScaleX, tileScaleY, context);
-
-                TiledCellExpansion.ForEachSubcell(x, y, tileScaleX, tileScaleY, expandedWidth, (subcellIndex, targetX, targetY, targetIndex) =>
-                {
-                    var tileId = sourceTiles.TileIds[subcellIndex];
-                    var paletteSlot = sourceTiles.PaletteSlots[subcellIndex];
-                    var fromWorldLayer = cleanGid != 0 && tileId != 0;
-                    var backgroundIndex = logical.Underlay(tileId == 0, targetX, targetY);
-                    if (backgroundIndex >= 0)
-                    {
-                        tileId = backgroundTiles!.TileIds[backgroundIndex];
-                        paletteSlot = backgroundTiles.PaletteSlots[backgroundIndex];
-                    }
-
-                    worldTileIds[targetIndex] = tileId;
-                    worldPaletteSlots[targetIndex] = paletteSlot;
-                    worldSourceTiles[targetIndex] = fromWorldLayer ? (byte)1 : (byte)0;
-                });
+                tiles[gid] = resolver.TilesFromTiledGid(animationPlan.InitialVisualGid(logical, gid), tileScaleX, tileScaleY, $"{displayName} {layer.Name} layer tile ({x}, {y})");
             }
         }
+
+        // A cell that shows no tile draws the backdrop; it keeps the palette of the tile the back layer has there.
+        (int[] TileIds, byte[] PaletteSlots, byte[] OfScene) Picture(bool around)
+        {
+            var shown = logical.Shown((gid, part) => tiles[gid].TileIds[part] == 0, around);
+            var back = logical.VisibleLayers.First(layer => !around || !ReferenceEquals(layer, logical.Scene));
+            var firstRow = around ? 0 : geometry.ExpandedWorldY;
+            byte PaletteSlot(LogicalShownTile? cell, int index) =>
+                cell is { } tile
+                    ? tiles[tile.Gid].PaletteSlots[tile.Part]
+                    : logical.GidAt(back, index % expandedWidth / tileScaleX, (firstRow + index / expandedWidth) / tileScaleY) is not 0 and var gid
+                        ? tiles[gid].PaletteSlots[0]
+                        : (byte)0;
+            return (
+                [.. shown.Select(cell => cell is { } tile ? tiles[tile.Gid].TileIds[tile.Part] : 0)],
+                [.. shown.Select(PaletteSlot)],
+                [.. shown.Select(cell => cell is { } tile && ReferenceEquals(tile.Layer, logical.Scene) ? (byte)1 : (byte)0)]);
+        }
+
+        var (worldTileIds, worldPaletteSlots, worldSourceTiles) = Picture(around: false);
+        (int[] TileIds, byte[] PaletteSlots, byte[] OfScene)? backgroundTiles = logical.HasOtherLayers ? Picture(around: true) : null;
 
         // The tiles tilemap_set and tilemap_fill may place, then those SetTile draws, take tiles after the map's own.
         var room = $"the {256 - firstGeneratedTile} background tiles of the NES";
@@ -387,9 +380,9 @@ internal static class NesTiledWorldImporter
             geometry.Width,
             geometry.Height,
             geometry.StreamY,
-            geometry.BackgroundWidth,
-            geometry.BackgroundHeight,
-            geometry.BackgroundOffsetY,
+            geometry.Width,
+            geometry.MapHeight,
+            geometry.FirstShownRow,
             backgroundTiles?.TileIds,
             backgroundTiles?.PaletteSlots,
             worldTileIds,
@@ -439,39 +432,6 @@ internal static class NesTiledWorldImporter
         return conflicts == 0
             ? null
             : $"NES image-backed scene '{displayName}' has {conflicts} 2x2 attribute quadrants with mixed derived palette slots (first at tile {firstX},{firstY}); hardware displays one palette per quadrant, so author a .nes.png variant for exact colors.";
-    }
-
-    private static ResolvedTiles GenerateBackgroundTiles(
-        LogicalTiledMap logical,
-        TiledBackgroundAnimationPlan animationPlan,
-        LogicalTiledMapGeometry geometry,
-        string displayName,
-        NesTileResolver resolver)
-    {
-        var width = geometry.SourceWidth;
-        var height = geometry.SourceHeight;
-        var tileScaleX = geometry.TileScaleX;
-        var tileScaleY = geometry.TileScaleY;
-        var expandedWidth = geometry.BackgroundWidth;
-        var tiles = new int[expandedWidth * geometry.BackgroundHeight];
-        var paletteSlots = new byte[expandedWidth * geometry.BackgroundHeight];
-        for (var y = 0; y < height; y++)
-        {
-            for (var x = 0; x < width; x++)
-            {
-                var sourceIndex = y * width + x;
-                var context = $"{displayName} background layer tile ({x}, {y})";
-                var initialGid = animationPlan.InitialVisualGid(logical, logical.BackgroundGids![sourceIndex]);
-                var sourceTiles = resolver.TilesFromTiledGid(initialGid, tileScaleX, tileScaleY, context);
-                TiledCellExpansion.ForEachSubcell(x, y, tileScaleX, tileScaleY, expandedWidth, (subcellIndex, _, _, targetIndex) =>
-                {
-                    tiles[targetIndex] = sourceTiles.TileIds[subcellIndex];
-                    paletteSlots[targetIndex] = sourceTiles.PaletteSlots[subcellIndex];
-                });
-            }
-        }
-
-        return new ResolvedTiles(tiles, paletteSlots);
     }
 
     private static NesTiledAnimationPlan CompileAnimations(
@@ -527,9 +487,9 @@ internal static class NesTiledWorldImporter
             return new NesTiledAnimationDefinition(definition.Id, visualIds, paletteSlots[0], frames);
         }).ToArray();
         // A scene that does not declare Scene.RepeatHorizontally shows once, so a cell of its own shows once too; a
-        // cell of its background layer repeats across the screen with that layer (#3522, #3902).
+        // cell of another layer repeats across the screen with that layer (#3522, #3902).
         bool Repeats(TiledAnimationPlacement placement) =>
-            repeatsHorizontally || placement.OfBackgroundLayer;
+            repeatsHorizontally || placement.OfOtherLayer;
         var presentedWidth = Math.Max(geometry.Width, minimumPresentedWidth);
         var repeatsInRing = repeatsHorizontally
                             && minimumPresentedWidth == NesHardwareGeometry.RingColumns

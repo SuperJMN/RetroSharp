@@ -13,9 +13,6 @@ internal sealed class ParallaxPicture
 {
     private const int Cell = 8;
 
-    // The layers the import draws, in the map's order. It ignores every other tile layer.
-    private static readonly string[] DrawnLayers = ["background", "scene"];
-
     private readonly PngImage tiles;
     private readonly int columns;
     private readonly int width;
@@ -34,13 +31,15 @@ internal sealed class ParallaxPicture
         width = root.GetProperty("width").GetInt32();
         height = root.GetProperty("height").GetInt32();
         backdrop = Convert.ToUInt32(root.GetProperty("backgroundcolor").GetString()![1..], 16);
-        int[] Cells(string name) =>
-        [
-            .. root.GetProperty("layers").EnumerateArray().Single(layer => layer.GetProperty("name").GetString() == name)
-                .GetProperty("data").EnumerateArray().Select(gid => gid.GetInt32()),
-        ];
-        layers = [.. DrawnLayers.Select(Cells)];
-        scene = Cells("scene");
+
+        // Every tile layer is drawn, from the back to the front in the map's order, and they all move with the scene.
+        var tileLayers = root.GetProperty("layers").EnumerateArray()
+            .Where(layer => layer.GetProperty("type").GetString() == "tilelayer")
+            .ToDictionary(
+                layer => layer.GetProperty("name").GetString()!,
+                layer => layer.GetProperty("data").EnumerateArray().Select(gid => gid.GetInt32()).ToArray());
+        layers = [.. tileLayers.Values];
+        scene = tileLayers["scene"];
 
         var tilesetPath = Path.Combine(Path.GetDirectoryName(mapPath)!, root.GetProperty("tilesets")[0].GetProperty("source").GetString()!);
         using var tileset = JsonDocument.Parse(File.ReadAllText(tilesetPath));

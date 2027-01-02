@@ -366,8 +366,8 @@ shown and drawn tiles together. Its colors keep their lightness order and take
 the four grays (0 for the lightest) that lose least: each color's distance to
 its gray, plus the contrast of each two colors that touch and show one gray.
 Colors touch inside a tile, across two cells side by side as the map shows
-them in the scene slice (a scene cell's tile, or the background layer's tile
-under an empty one, each frame of an animated tile included), and against the
+them in the scene slice (each cell's front tile that is not blank, each frame
+of an animated tile included), and against the
 backdrop where a tile is transparent or a cell shows nothing (white for a map
 without `backgroundcolor`). So two tones of one tile that are both nearest one
 gray, such as runner-lift's hill greens, take two grays even when
@@ -500,8 +500,9 @@ target variants. Source tiles whose dimensions are positive multiples of 8 are
 expanded into 8x8 hardware cells; visual composition and collision remain
 independent.
 
-The current Tiled contract uses a required `scene` layer, optional
-`background` and `collision` layers, and `retrosharpStreamY`; optional
+The current Tiled contract uses a required `scene` layer, an optional
+`collision` layer, other tile layers drawn behind and in front of the scene
+([Tiled layers](Portable2DScenes.md#tiled-layers)), and `retrosharpStreamY`; optional
 `retrosharpSceneY` and `retrosharpSceneHeight` select the streamed slice. Tile
 object rectangles or `retrosharpCollision`/`retrosharpFlags` properties may
 declare `Solid`, `Hazard`, and `Platform`.

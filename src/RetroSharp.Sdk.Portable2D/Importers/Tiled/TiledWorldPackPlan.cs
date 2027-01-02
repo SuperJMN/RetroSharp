@@ -10,9 +10,21 @@ public readonly record struct TiledVisualTileReference(int TilesetIndex, int Loc
     public bool IsEmpty => CleanGid == 0;
 }
 
-public sealed record TiledVisualMetatile(
-    TiledVisualTileReference Background,
-    TiledVisualTileReference World);
+// What a source cell of the world slice shows: the tile of each layer the map draws, from the back to the front. Two
+// cells with the same tiles are one metatile.
+public sealed class TiledVisualMetatile(IReadOnlyList<TiledVisualTileReference> tiles) : IEquatable<TiledVisualMetatile>
+{
+    public IReadOnlyList<TiledVisualTileReference> Tiles { get; } = tiles;
+
+    // The tile of the front layer that has one, or Empty.
+    public TiledVisualTileReference Front => Tiles.LastOrDefault(tile => !tile.IsEmpty, TiledVisualTileReference.Empty);
+
+    public bool Equals(TiledVisualMetatile? other) => other is not null && Tiles.SequenceEqual(other.Tiles);
+
+    public override bool Equals(object? obj) => Equals(obj as TiledVisualMetatile);
+
+    public override int GetHashCode() => Tiles.Aggregate(0, HashCode.Combine);
+}
 
 public sealed class TiledWorldPackPlan
 {
@@ -85,11 +97,9 @@ public sealed class TiledWorldPackPlan
             var sourceY = checked(geometry.WorldY + localY);
             for (var sourceX = 0; sourceX < sourceWidth; sourceX++)
             {
-                var sourceIndex = checked(sourceY * sourceWidth + sourceX);
                 var packIndex = checked(localY * sourceWidth + sourceX);
                 visualCells[packIndex] = new TiledVisualMetatile(
-                    ResolveReference(logical, logical.BackgroundGids?[sourceIndex] ?? 0),
-                    ResolveReference(logical, logical.WorldGids[sourceIndex]));
+                    [.. logical.VisibleLayers.Select(layer => ResolveReference(logical, logical.GidAt(layer, sourceX, sourceY)))]);
 
                 var flags = new WorldTileFlags[checked(geometry.TileScaleX * geometry.TileScaleY)];
                 for (var subcellY = 0; subcellY < geometry.TileScaleY; subcellY++)
@@ -183,9 +193,8 @@ public sealed class TiledWorldPackPlan
         return representatives;
     }
 
-    private static TiledVisualTileReference ResolveReference(LogicalTiledMap logical, uint gid)
+    private static TiledVisualTileReference ResolveReference(LogicalTiledMap logical, uint cleanGid)
     {
-        var cleanGid = LogicalTileset.CleanTiledGid(gid);
         if (cleanGid == 0)
         {
             return TiledVisualTileReference.Empty;
@@ -237,8 +246,8 @@ public sealed class TiledWorldPackPlan
                 return 1;
             }
 
-            var background = CompareReference(left.Background, right.Background);
-            return background != 0 ? background : CompareReference(left.World, right.World);
+            // Layer by layer from the back, as every cell of a map has the same layers.
+            return left.Tiles.Zip(right.Tiles, CompareReference).FirstOrDefault(order => order != 0);
         }
 
         private static int CompareReference(TiledVisualTileReference left, TiledVisualTileReference right)

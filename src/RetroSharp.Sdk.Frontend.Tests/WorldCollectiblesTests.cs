@@ -38,8 +38,8 @@ public sealed class WorldCollectiblesTests
     {
         var scale = size / 8;
         var rows = gids.Length / 4;
-        var geometry = new LogicalTiledMapGeometry(4, rows, scale, scale, 0, rows, 0, 4 * scale, rows * scale, 0, 4 * scale, rows * scale, 0);
-        return new LogicalTiledMap([Tileset(size, remembered)], null, gids, new WorldTileFlags[4 * scale * rows * scale], geometry);
+        var geometry = new LogicalTiledMapGeometry(4, rows, scale, scale, 0, rows, 0, 4 * scale, rows * scale, 0);
+        return new LogicalTiledMap([Tileset(size, remembered)], [new LogicalTileLayer(1, "scene", gids)], scene: 0, new WorldTileFlags[4 * scale * rows * scale], geometry);
     }
 
     // Row 0: sky, Coin, sky, Gem; row 1: Coin, sky, sky, Coin; row 2: dust.

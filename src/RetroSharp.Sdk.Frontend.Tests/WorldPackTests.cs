@@ -20,10 +20,7 @@ public sealed class WorldPackTests
             streamY: 0,
             width: 6,
             height: 4,
-            expandedWorldY: 2,
-            backgroundWidth: 6,
-            backgroundHeight: 6,
-            backgroundOffsetY: 2);
+            expandedWorldY: 2);
         var tilesets = new[]
         {
             new LogicalTileset(1, "first", 16, 16, 2, 2, null, new Dictionary<int, WorldTileFlags>()),
@@ -48,7 +45,7 @@ public sealed class WorldPackTests
             WorldTileFlags.Platform, WorldTileFlags.Platform, WorldTileFlags.Empty, WorldTileFlags.Empty, WorldTileFlags.Hazard, WorldTileFlags.Hazard,
             WorldTileFlags.Platform, WorldTileFlags.Platform, WorldTileFlags.Empty, WorldTileFlags.Empty, WorldTileFlags.Hazard, WorldTileFlags.Hazard,
         };
-        var logical = new LogicalTiledMap(tilesets, background, world, flags, geometry);
+        var logical = new LogicalTiledMap(tilesets, [new LogicalTileLayer(1, "background", background), new LogicalTileLayer(2, "scene", world)], scene: 1, flags, geometry);
 
         var plan = TiledWorldPackPlan.Create(logical);
 
@@ -56,11 +53,11 @@ public sealed class WorldPackTests
         Assert.Equal(2, plan.SourceHeight);
         Assert.Collection(
             plan.VisualMetatiles,
-            visual => Assert.Equal((-1, -1, 0, 1), (visual.Background.TilesetIndex, visual.Background.LocalTileId, visual.World.TilesetIndex, visual.World.LocalTileId)),
-            visual => Assert.Equal((0, 0, -1, -1), (visual.Background.TilesetIndex, visual.Background.LocalTileId, visual.World.TilesetIndex, visual.World.LocalTileId)),
-            visual => Assert.Equal((0, 1, 0, 0), (visual.Background.TilesetIndex, visual.Background.LocalTileId, visual.World.TilesetIndex, visual.World.LocalTileId)),
-            visual => Assert.Equal((0, 1, 1, 1), (visual.Background.TilesetIndex, visual.Background.LocalTileId, visual.World.TilesetIndex, visual.World.LocalTileId)),
-            visual => Assert.Equal((1, 0, -1, -1), (visual.Background.TilesetIndex, visual.Background.LocalTileId, visual.World.TilesetIndex, visual.World.LocalTileId)));
+            visual => Assert.Equal((-1, -1, 0, 1), (visual.Tiles[0].TilesetIndex, visual.Tiles[0].LocalTileId, visual.Tiles[1].TilesetIndex, visual.Tiles[1].LocalTileId)),
+            visual => Assert.Equal((0, 0, -1, -1), (visual.Tiles[0].TilesetIndex, visual.Tiles[0].LocalTileId, visual.Tiles[1].TilesetIndex, visual.Tiles[1].LocalTileId)),
+            visual => Assert.Equal((0, 1, 0, 0), (visual.Tiles[0].TilesetIndex, visual.Tiles[0].LocalTileId, visual.Tiles[1].TilesetIndex, visual.Tiles[1].LocalTileId)),
+            visual => Assert.Equal((0, 1, 1, 1), (visual.Tiles[0].TilesetIndex, visual.Tiles[0].LocalTileId, visual.Tiles[1].TilesetIndex, visual.Tiles[1].LocalTileId)),
+            visual => Assert.Equal((1, 0, -1, -1), (visual.Tiles[0].TilesetIndex, visual.Tiles[0].LocalTileId, visual.Tiles[1].TilesetIndex, visual.Tiles[1].LocalTileId)));
         Assert.Equal(new ushort[] { 4, 3, 1, 0, 4, 2 }, plan.VisualIds);
         Assert.Equal(
             new[]
@@ -89,10 +86,7 @@ public sealed class WorldPackTests
             streamY: 0,
             width: sourceWidth,
             height: sourceHeight,
-            expandedWorldY: 0,
-            backgroundWidth: sourceWidth,
-            backgroundHeight: sourceHeight,
-            backgroundOffsetY: 0);
+            expandedWorldY: 0);
         var tilesets = new[]
         {
             new LogicalTileset(1, "tiles", 8, 8, 2, 2, null, new Dictionary<int, WorldTileFlags>()),
@@ -103,7 +97,7 @@ public sealed class WorldPackTests
             1, 1, 1, 1, 1, 1, 1, 1, 2, 1,
         };
         var flags = Enumerable.Repeat(WorldTileFlags.Solid, sourceWidth * sourceHeight).ToArray();
-        var logical = new LogicalTiledMap(tilesets, null, world, flags, geometry);
+        var logical = new LogicalTiledMap(tilesets, [new LogicalTileLayer(1, "scene", world)], scene: 0, flags, geometry);
         var plan = TiledWorldPackPlan.Create(logical);
         var targetExpansions = new byte[] { 9, 10 };
 
@@ -173,10 +167,7 @@ public sealed class WorldPackTests
             streamY: 0,
             width: sourceWidth,
             height: 1,
-            expandedWorldY: 0,
-            backgroundWidth: sourceWidth,
-            backgroundHeight: 1,
-            backgroundOffsetY: 0);
+            expandedWorldY: 0);
         var tileset = new LogicalTileset(
             1,
             "wide",
@@ -192,8 +183,8 @@ public sealed class WorldPackTests
             .ToArray();
         var logical = new LogicalTiledMap(
             [tileset],
-            null,
-            gids,
+            [new LogicalTileLayer(1, "scene", gids)],
+            scene: 0,
             new WorldTileFlags[sourceWidth],
             geometry);
         var plan = TiledWorldPackPlan.Create(logical);

@@ -86,11 +86,9 @@ public static partial class LogicalTiledMapImporter
         var height = CustomIntProperty(source, "retrosharpSceneHeight") ?? source.Height - worldY;
 
         var expandedWidth = checked(source.Width * tileScaleX);
-        var expandedMapHeight = checked(source.Height * tileScaleY);
         var expandedWorldY = checked(worldY * tileScaleY);
         var expandedStreamY = streamY;
         var expandedHeight = checked(height * tileScaleY);
-        var backgroundOffsetY = expandedWorldY - expandedStreamY;
 
         if (worldY < 0 || height <= 0 || worldY + height > source.Height)
         {
@@ -99,23 +97,33 @@ public static partial class LogicalTiledMapImporter
 
         var worldLayer = FindTileLayer(source.TileLayers, "scene")
             ?? throw file.Error(source.At, $"Tiled map '{displayName}' requires a tile layer named 'scene'.");
-        ValidateTileLayer(worldLayer, source.Width, source.Height, file);
+        foreach (var layer in source.TileLayers)
+        {
+            ValidateTileLayer(layer, source.Width, source.Height, file);
+        }
 
+        // The world is the scene's: it stays where the map puts it, and the collision layer lies on it.
         var collisionLayer = FindTileLayer(source.TileLayers, "collision");
+        RequireWorldPlace(worldLayer, file);
+        if (!worldLayer.Place.Visible)
+        {
+            throw file.Error(worldLayer.At, $"Tiled map '{displayName}' layer '{worldLayer.Name}' is hidden, and it is the scene the world is drawn from; show it and its groups.");
+        }
+
         if (collisionLayer is not null)
         {
-            ValidateTileLayer(collisionLayer, source.Width, source.Height, file);
+            RequireWorldPlace(collisionLayer, file);
         }
 
-        var backgroundLayer = FindTileLayer(source.TileLayers, "background");
-        if (backgroundLayer is not null)
+        // Every other tile layer is drawn, from the back to the front as Tiled orders them, unless Tiled hides it.
+        var visualLayers = source.TileLayers.Where(layer => layer != collisionLayer).ToArray();
+        foreach (var layer in visualLayers.Where(layer => layer != worldLayer && layer.Place.Visible))
         {
-            ValidateTileLayer(backgroundLayer, source.Width, source.Height, file);
-        }
-
-        for (var index = 0; backgroundLayer is not null && index < backgroundLayer.Gids.Length; index++)
-        {
-            FlagsFromTiledGid(source.Tilesets, backgroundLayer, index, $"{displayName} background layer tile ({index % source.Width}, {index / source.Width})");
+            RequireWholeTileOffset(layer, source, file);
+            for (var index = 0; index < layer.Gids.Length; index++)
+            {
+                FlagsFromTiledGid(source.Tilesets, layer, index, $"{displayName} {layer.Name} layer tile ({index % source.Width}, {index / source.Width})");
+            }
         }
 
         var worldFlags = new WorldTileFlags[expandedWidth * expandedHeight];
@@ -159,15 +167,12 @@ public static partial class LogicalTiledMapImporter
             streamY: expandedStreamY,
             width: expandedWidth,
             height: expandedHeight,
-            expandedWorldY: expandedWorldY,
-            backgroundWidth: expandedWidth,
-            backgroundHeight: expandedMapHeight,
-            backgroundOffsetY: backgroundOffsetY);
+            expandedWorldY: expandedWorldY);
 
         return new LogicalTiledMap(
             source.Tilesets,
-            backgroundLayer?.Gids,
-            worldLayer.Gids,
+            [.. visualLayers.Select(LogicalLayer)],
+            Array.IndexOf(visualLayers, worldLayer),
             worldFlags,
             geometry,
             BuildActorSpawnLayers(source.ObjectLayers, file),
@@ -176,8 +181,47 @@ public static partial class LogicalTiledMapImporter
             WorldLayerAt = worldLayer.At,
             WorldLayerName = worldLayer.Name,
             MapAt = source.At,
+            ParallaxOrigin = source.ParallaxOrigin,
         };
     }
+
+    // A layer the world reads moves with the camera and lies where the map does, whatever its groups say.
+    private static void RequireWorldPlace(TiledTileLayer layer, TiledFile file)
+    {
+        var place = layer.Place;
+        if (place.ParallaxX != 1 || place.ParallaxY != 1)
+        {
+            throw file.Error(layer.At, $"Tiled map '{file.DisplayName}' layer '{layer.Name}' has parallax factor ({Number(place.ParallaxX)}, {Number(place.ParallaxY)}), its groups' included, and the world's collisions, spawns and triggers lie on it; leave its factor at 1 and move the layers around it.");
+        }
+
+        if (place.OffsetX != 0 || place.OffsetY != 0)
+        {
+            throw file.Error(layer.At, $"Tiled map '{file.DisplayName}' layer '{layer.Name}' has offset ({Number(place.OffsetX)}, {Number(place.OffsetY)}), its groups' included, and the world's collisions, spawns and triggers lie on it; leave its offset at 0 and move its tiles.");
+        }
+    }
+
+    // A drawn layer shares the scene's tile grid with the layers that move with it, so its offset is whole tiles.
+    private static void RequireWholeTileOffset(TiledTileLayer layer, TiledMapSource source, TiledFile file)
+    {
+        var place = layer.Place;
+        if (place.OffsetX % source.TileWidth != 0 || place.OffsetY % source.TileHeight != 0)
+        {
+            throw file.Error(layer.At, $"Tiled map '{file.DisplayName}' layer '{layer.Name}' has offset ({Number(place.OffsetX)}, {Number(place.OffsetY)}), its groups' included; a layer is drawn on the map's grid of {source.TileWidth}x{source.TileHeight}-pixel tiles, so give it an offset of whole tiles.");
+        }
+    }
+
+    private static LogicalTileLayer LogicalLayer(TiledTileLayer layer) =>
+        new(layer.Id, layer.Name, layer.Gids)
+        {
+            Visible = layer.Place.Visible,
+            OffsetX = layer.Place.OffsetX,
+            OffsetY = layer.Place.OffsetY,
+            ParallaxX = layer.Place.ParallaxX,
+            ParallaxY = layer.Place.ParallaxY,
+            At = layer.At,
+        };
+
+    private static string Number(double value) => value.ToString(CultureInfo.InvariantCulture);
 
     // The tile kind a world-layer tile names, with the tileset and local id that name it, or null. A tile no
     // tileset holds names none: the import reports it where it reads the tile, not here.
@@ -273,6 +317,11 @@ public static partial class LogicalTiledMapImporter
                 throw file.Error(layer.At, $"Tiled map '{displayName}' has two object layers named '{layer.Name}'; give each a name of its own.");
             }
 
+            if (layer.Place.ParallaxX != 1 || layer.Place.ParallaxY != 1)
+            {
+                throw file.Error(layer.At, $"Tiled map '{displayName}' object layer '{layer.Name}' has parallax factor ({Number(layer.Place.ParallaxX)}, {Number(layer.Place.ParallaxY)}), its groups' included, and its objects are places of the world; leave its factor at 1.");
+            }
+
             var spawns = new List<LogicalActorSpawn>();
             foreach (var obj in layer.Objects)
             {
@@ -283,8 +332,8 @@ public static partial class LogicalTiledMapImporter
                     throw file.Error(obj.At, $"Tiled map '{displayName}' object layer '{layer.Name}' object {obj.Id} requires a kind, the game type it stands for, via a 'kind' property, type/class, or name.");
                 }
 
-                var x = CheckedUInt16(RoundedCoordinate(obj.X, file, obj, layer.Name, "x"), file, obj, $"Tiled map '{displayName}' object layer '{layer.Name}' object {obj.Id} x");
-                var y = CheckedUInt16(RoundedCoordinate(obj.Y, file, obj, layer.Name, "y"), file, obj, $"Tiled map '{displayName}' object layer '{layer.Name}' object {obj.Id} y");
+                var x = CheckedUInt16(RoundedCoordinate(obj.X + layer.Place.OffsetX, file, obj, layer.Name, "x"), file, obj, $"Tiled map '{displayName}' object layer '{layer.Name}' object {obj.Id} x");
+                var y = CheckedUInt16(RoundedCoordinate(obj.Y + layer.Place.OffsetY, file, obj, layer.Name, "y"), file, obj, $"Tiled map '{displayName}' object layer '{layer.Name}' object {obj.Id} y");
                 var width = CheckedUInt16(RoundedCoordinate(obj.Width, file, obj, layer.Name, "width"), file, obj, $"Tiled map '{displayName}' object layer '{layer.Name}' object {obj.Id} width");
                 var height = CheckedUInt16(RoundedCoordinate(obj.Height, file, obj, layer.Name, "height"), file, obj, $"Tiled map '{displayName}' object layer '{layer.Name}' object {obj.Id} height");
                 spawns.Add(new LogicalActorSpawn(kind, x, y)
@@ -635,11 +684,27 @@ public static partial class LogicalTiledMapImporter
         IReadOnlyDictionary<string, string> Properties,
         IReadOnlyList<LogicalTileset> Tilesets,
         IReadOnlyList<TiledTileLayer> TileLayers,
-        IReadOnlyList<TiledObjectLayer> ObjectLayers);
+        IReadOnlyList<TiledObjectLayer> ObjectLayers,
+        (double X, double Y) ParallaxOrigin);
 
-    private sealed record TiledTileLayer(string Name, int Width, int Height, uint[] Gids, SourceSpan At);
+    // What a layer has of its own and from the groups around it: a group hides its layers, adds its offset to
+    // theirs and multiplies its parallax factor into theirs.
+    private readonly record struct TiledLayerPlace(bool Visible, double OffsetX, double OffsetY, double ParallaxX, double ParallaxY)
+    {
+        public static TiledLayerPlace OfMap { get; } = new(true, 0, 0, 1, 1);
 
-    private sealed record TiledObjectLayer(string Name, IReadOnlyList<TiledObject> Objects, SourceSpan At);
+        public TiledLayerPlace Within(TiledLayerPlace group) => new(
+            group.Visible && Visible,
+            group.OffsetX + OffsetX,
+            group.OffsetY + OffsetY,
+            group.ParallaxX * ParallaxX,
+            group.ParallaxY * ParallaxY);
+    }
+
+    // Id is Tiled's layer id, or the layer's position among the map's tile layers, from 1, in a file without ids.
+    private sealed record TiledTileLayer(int Id, string Name, int Width, int Height, uint[] Gids, SourceSpan At, TiledLayerPlace Place);
+
+    private sealed record TiledObjectLayer(string Name, IReadOnlyList<TiledObject> Objects, SourceSpan At, TiledLayerPlace Place);
 
     private sealed record TiledObject(
         int Id,

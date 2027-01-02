@@ -82,10 +82,8 @@ internal sealed record GameBoyTiledAnimationPlan(
 // RetroSharp.Sdk.Portable2D.Tiled.LogicalTiledMapImporter. This stage owns only the
 // Game Boy specifics: decoding tileset images, generating and deduplicating 2bpp
 // tile patterns, and resolving each source tile to a single visual tile id. The
-// shared source-to-hardware expansion walk and background-overlay lookup live in
-// RetroSharp.Sdk.Portable2D.Tiled.TiledCellExpansion and
-// LogicalTiledMapGeometry.BackgroundOverlayIndex; this stage supplies the
-// per-cell resolver and writes its own single-byte cells.
+// logical map says which layer's tile each cell shows (LogicalTiledMap.Compose);
+// this stage supplies each tile's numbers and writes its own single-byte cells.
 internal static class GameBoyTiledMapImporter
 {
     // tileKinds are the program's tile kinds (LogicalTiledMapImporter.Load), or null to leave kinds out of the flags;
@@ -218,29 +216,18 @@ internal static class GameBoyTiledMapImporter
                 $"{displayName} animation {definition.Id} initial frame");
         }
 
-        var backgroundTiles = logical.BackgroundGids is null
-            ? null
-            : GenerateBackgroundTiles(logical, geometry, displayName, resolver);
-
-        var worldTileIds = new int[expandedWidth * geometry.Height];
-        for (var y = 0; y < geometry.WorldHeight; y++)
+        // Tiles take their numbers as the map draws them; tile 0 is blank, and shows the layer behind.
+        var tileIds = new Dictionary<uint, int[]>();
+        foreach (var (layer, x, y, gid) in logical.DrawnTiles())
         {
-            var sourceY = geometry.WorldY + y;
-            for (var x = 0; x < geometry.SourceWidth; x++)
+            if (!tileIds.ContainsKey(gid))
             {
-                var sourceIndex = sourceY * geometry.SourceWidth + x;
-                var context = $"{displayName} scene layer tile ({x}, {sourceY})";
-                var tileIds = resolver.TileIdsFromTiledGid(logical.WorldGids[sourceIndex], tileScaleX, tileScaleY, context);
-
-                TiledCellExpansion.ForEachSubcell(x, y, tileScaleX, tileScaleY, expandedWidth, (subcellIndex, targetX, targetY, targetIndex) =>
-                {
-                    var tileId = tileIds[subcellIndex];
-                    var backgroundIndex = logical.Underlay(tileId == 0, targetX, targetY);
-                    if (backgroundIndex >= 0) tileId = backgroundTiles![backgroundIndex];
-                    worldTileIds[targetIndex] = tileId;
-                });
+                tileIds[gid] = resolver.TileIdsFromTiledGid(gid, tileScaleX, tileScaleY, $"{displayName} {layer.Name} layer tile ({x}, {y})");
             }
         }
+
+        var worldTileIds = logical.Compose(tileIds);
+        byte[]? backgroundTiles = logical.HasOtherLayers ? [.. logical.Compose(tileIds, around: true).Select(tileId => (byte)tileId)] : null;
 
         // The tiles tilemap_set and tilemap_fill may place, then those SetTile draws, take tiles after the map's own.
         room ??= "the 255 background tiles of the Game Boy";
@@ -252,9 +239,9 @@ internal static class GameBoyTiledMapImporter
             geometry.Width,
             geometry.Height,
             geometry.StreamY,
-            geometry.BackgroundWidth,
-            geometry.BackgroundHeight,
-            geometry.BackgroundOffsetY,
+            geometry.Width,
+            geometry.MapHeight,
+            geometry.FirstShownRow,
             backgroundTiles,
             worldTileIds,
             logical.WorldFlags,
@@ -265,35 +252,6 @@ internal static class GameBoyTiledMapImporter
             SetTilePictures = setTilePictures,
         };
         return new LoweredResult(map, animations);
-    }
-
-    private static byte[] GenerateBackgroundTiles(
-        LogicalTiledMap logical,
-        LogicalTiledMapGeometry geometry,
-        string displayName,
-        GameBoyTileResolver resolver)
-    {
-        var width = geometry.SourceWidth;
-        var height = geometry.SourceHeight;
-        var tileScaleX = geometry.TileScaleX;
-        var tileScaleY = geometry.TileScaleY;
-        var expandedWidth = geometry.BackgroundWidth;
-        var tiles = new byte[expandedWidth * geometry.BackgroundHeight];
-        for (var y = 0; y < height; y++)
-        {
-            for (var x = 0; x < width; x++)
-            {
-                var sourceIndex = y * width + x;
-                var context = $"{displayName} background layer tile ({x}, {y})";
-                var tileIds = resolver.TileIdsFromTiledGid(logical.BackgroundGids![sourceIndex], tileScaleX, tileScaleY, context);
-                TiledCellExpansion.ForEachSubcell(x, y, tileScaleX, tileScaleY, expandedWidth, (subcellIndex, _, _, targetIndex) =>
-                {
-                    tiles[targetIndex] = (byte)tileIds[subcellIndex];
-                });
-            }
-        }
-
-        return tiles;
     }
 
     private static GameBoyTiledAnimationPlan CompileAnimations(
