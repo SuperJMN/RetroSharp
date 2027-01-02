@@ -493,7 +493,7 @@ public sealed class GameBoyBandTests
         const int columns = 40, streamY = 16;
         MapLayer[] layers = [new("scene", 1, 1, Strip(columns, 2, streamY, 24)[..(columns * 40)])];
         Write(PathOf("low.tmx"), columns, Size, layers, streamY: streamY);
-        var screen = Play("""
+        var build = Compile("""
             SceneAsset Low = Scene.Load("low.tmx");
             void Main()
             {
@@ -505,7 +505,9 @@ public sealed class GameBoyBandTests
             }
             """);
 
-        screen.Follows([.. Enumerable.Range(0, 70).Select(i => (i * 2, 0))], columns, layers, late: 0);
+        Assert.True(Limits(build).Length == 0, string.Join("\n", Limits(build)));
+        Assert.False(build.Report.CodeSymbols.Any(symbol => symbol.Name == "packed_camera_commit"), "The map is packed, so its camera is not the one this covers.");
+        new Screen(build).Follows([.. Enumerable.Range(0, 70).Select(i => (i * 2, 0))], columns, layers, late: 0);
     }
 
     [Theory]

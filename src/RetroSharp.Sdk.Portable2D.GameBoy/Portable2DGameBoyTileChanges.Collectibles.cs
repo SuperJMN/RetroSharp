@@ -264,7 +264,7 @@ internal sealed partial class Portable2DGameBoyTileChanges
 
             if (owner.CollectStreamsRows || owner.camera.BlanksRowsPastScene)
             {
-                builder.LoadA(owner.camera.ColumnFirstSourceRowAddress);
+                builder.LoadA(owner.camera.ColumnFirstSourceRow);
                 builder.LoadBFromA();
                 builder.LoadAFromE();
                 builder.SubtractB();
@@ -289,7 +289,7 @@ internal sealed partial class Portable2DGameBoyTileChanges
                 builder.JumpAbsolute(0xCD, CollectCursorLabel); // CALL
                 builder.Emit(0xD8); // RET C: the background does not hold its column
                 builder.StoreA(Col.TargetColumn);
-                builder.LoadA(owner.camera.ColumnFirstTilemapRowAddress);
+                builder.LoadA(owner.camera.ColumnFirstTilemapRow);
                 builder.Emit(0x83); // ADD A,E
                 builder.AndImmediate(BackgroundTileMapWidth - 1);
                 builder.LoadEFromA();
@@ -303,7 +303,7 @@ internal sealed partial class Portable2DGameBoyTileChanges
         {
             var builder = owner.Builder;
             var copy = builder.CreateLabel("collect_enqueue_copy");
-            builder.LoadA(owner.camera.ColumnFirstTilemapRowAddress);
+            builder.LoadA(owner.camera.ColumnFirstTilemapRow);
             builder.Emit(0x83); // ADD A,E
             builder.AndImmediate(BackgroundTileMapWidth - 1);
             builder.LoadEFromA();

@@ -18,12 +18,11 @@ using RetroSharp.Core;
 internal sealed partial class Portable2DGameBoyCamera
 {
     private const string BlankRowLabel = "camera_blank_row";
-    private const string MapColumnCopyCountLabel = "copy_map_column_rows_a";
 
     // A queued row's tilemap row with this bit set lies outside the scene: tilemap rows are 0 to 31.
     private const int OutsideSceneRow = 0x80;
 
-    // The bytes copy_map_column_rows spends on each row before its last, which copy_map_column_rows_a counts back by.
+    // The bytes copy_map_column_rows spends on each row before its last, which the entry for a column's rows counts back by.
     private const int MapColumnCopyRowBytes = 12;
 
     // The blank row's cells written in each pass of its loop.
@@ -96,16 +95,15 @@ internal sealed partial class Portable2DGameBoyCamera
             builder.StoreA(RowWords.BottomSourceRowHigh);
         }
 
-        // The column's rows (ColumnRows.cs): worked out, or a constant, stored for the packed preparation and the
-        // placement, which read it in RAM.
+        // The column's rows (ColumnRows.cs): worked out, or a constant, stored for the placement, which reads it in RAM.
         if (WorksOutColumnSpan)
         {
             EmitColumnSpanUpdate();
         }
-        else if (HasCameraSetup && ConstantColumnRows is { } rows && (usesPackedCameraRuntime || ChangesTiles))
+        else if (HasCameraSetup && ChangesTiles)
         {
-            target.LoadAConstant(rows);
-            builder.StoreA(Cam.ColumnRows);
+            target.LoadAConstant(ConstantColumnRows!.Value);
+            builder.StoreA(ColumnRows.Rows);
         }
 
         void EmitHighToA(ushort low, int? row)
@@ -124,7 +122,7 @@ internal sealed partial class Portable2DGameBoyCamera
 
     /// <summary>
     /// The routines of a column's rows and of the rows outside the scene: the column span, and the unpacked commit's blank
-    /// row and counted column copy; the packed camera's preparation stages the rows outside the scene blank instead.
+    /// row; the packed camera's preparation stages the rows outside the scene blank instead.
     /// </summary>
     internal void EmitRowsPastSceneRoutines()
     {
@@ -140,10 +138,6 @@ internal sealed partial class Portable2DGameBoyCamera
         }
 
         EmitColumnSpanRoutine(config);
-        if (UsesMapColumnCopyRoutine && ConstantColumnRows is null)
-        {
-            EmitMapColumnCopyCountRoutine(config);
-        }
     }
 
     // camera_blank_row: A = a queued row's tilemap row, bit 7 set: the blank tile in every cell of it. Changes A, B, DE
@@ -175,42 +169,13 @@ internal sealed partial class Portable2DGameBoyCamera
         builder.Emit(0xC9); // RET
     }
 
-    // copy_map_column_rows_a: copy_map_column_rows entered for A rows (1 to the most it holds), from the source tile in HL
-    // to the tilemap address in DE. Each row before the last takes MapColumnCopyRowBytes of it, so the entry for A rows
-    // lies that many bytes, A - 1 times, before the last row's.
-    private void EmitMapColumnCopyCountRoutine(GameBoyCameraConfig config)
-    {
-        _ = MapColumnCopyLabel(MostColumnRows(config));
-        builder.Label(MapColumnCopyCountLabel);
-        builder.DecrementA();
-        builder.LoadCFromA();
-        builder.AddAFromA();
-        builder.AddAFromC();
-        builder.AddAFromA();
-        builder.AddAFromA();
-        builder.LoadCFromA(); // C = 12 (A - 1)
-        builder.PushHl();
-        builder.LoadHl(MapColumnCopyLabel(1));
-        builder.LoadAFromL();
-        builder.SubtractAFromC();
-        builder.LoadLFromA();
-        builder.Emit(0x30, 0x01); // JR NC,+1
-        builder.Emit(0x25); // DEC H
-        builder.PopBc(); // BC = the source tile
-        builder.PushHl(); // the entry, which the RET below jumps to and whose RET returns to the caller
-        builder.Emit(0x60); // LD H,B
-        builder.Emit(0x69); // LD L,C
-        builder.LoadBc(checked((ushort)config.MapWidth));
-        builder.Emit(0xC9); // RET
-    }
-
-    // The unrolled copy's rows each take MapColumnCopyRowBytes, which copy_map_column_rows_a counts on.
+    // The unrolled copy's rows each take MapColumnCopyRowBytes, which the entry for a column's rows counts on.
     private void RequireMapColumnCopyRowBytes(int start)
     {
         if (builder.CurrentOffset - start != MapColumnCopyRowBytes)
         {
             throw new InternalCompilerError(
-                $"A row of copy_map_column_rows takes {builder.CurrentOffset - start} bytes, not the {MapColumnCopyRowBytes} copy_map_column_rows_a counts.");
+                $"A row of copy_map_column_rows takes {builder.CurrentOffset - start} bytes, not the {MapColumnCopyRowBytes} its entries count.");
         }
     }
 }

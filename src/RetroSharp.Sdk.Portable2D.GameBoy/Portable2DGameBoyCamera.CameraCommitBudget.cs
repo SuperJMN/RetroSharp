@@ -113,11 +113,12 @@ internal sealed partial class Portable2DGameBoyCamera
         var firstRows = counted ? WramAccessTCycles + 4 + 12 : 0;
         if (!banked && !config.Plan.RepeatsVertically)
         {
-            return firstRows
+            return (BlanksRowsPastScene ? firstRows : 0)
+                   + (counted ? MapColumnCopyEntryTCycles : 0)
                    + MapRowPointerTCycles
                    + AddSourceColumnToHlTCycles(config)
                    + TilemapColumnAddressTCycles
-                   + (counted ? WramAccessTCycles + MapColumnCopyCountTCycles : 12) // LD BC,stride
+                   + 12 // LD BC,stride
                    + MapColumnCopyTCycles(rows);
         }
 
@@ -220,10 +221,9 @@ internal sealed partial class Portable2DGameBoyCamera
     // A column writes the camera's rows from its top row (#1800): every vertical step writes the row it brings into
     // view, down to the screen's bottom (SdkCameraStreamPlan.BottomRowOffset), so the columns follow the camera even
     // in a world the tilemap holds whole.
-    // copy_map_column_rows_a before it enters the copy: the CALL, DEC A, LD C,A, four additions and LD C,A, PUSH HL,
-    // LD HL,nn, LD A,L, SUB C, LD L,A, the JR NC taken (or DEC H after it), POP BC, PUSH HL, LD H,B, LD L,C, LD BC,nn and
-    // the RET into the copy, whose CALL MapColumnCopyTCycles counts as well.
-    private const int MapColumnCopyCountTCycles = 24 + 4 + 4 + 4 * 4 + 4 + 16 + 12 + 4 + 4 + 4 + 12 + 12 + 16 + 4 + 4 + 12 + 16;
+    // The copy's entry for rows in RAM: LD HL,nn and PUSH HL of the return, LD HL,nn, LD A,(HL+), LD H,(HL), LD L,A and
+    // PUSH HL of the entry, less the 8 cycles its RET takes below the CALL MapColumnCopyTCycles counts.
+    private const int MapColumnCopyEntryTCycles = 12 + 16 + 12 + 8 + 8 + 4 + 16 - 8;
 
     // The most rows a column writes: its rows, or where they are worked out as the program runs, the screen's and the one
     // under it, or the map's.

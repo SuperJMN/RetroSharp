@@ -8,19 +8,6 @@ using RetroSharp.Sdk.Portable2D;
 
 internal static class GameBoyWorldPackVisualLookupEmitter
 {
-    // A = the cells of a packed column: `cells`, or where the camera works its rows out as the program runs, those.
-    private static void EmitColumnCellsToA(IZ80FamilyCodeBuilder builder, Portable2DGameBoyRam ram, byte? cells)
-    {
-        if (cells is { } constant)
-        {
-            builder.LoadAImmediate(constant);
-        }
-        else
-        {
-            builder.LoadA(ram.Camera.Required().ColumnRows);
-        }
-    }
-
     private const string VisualLookupBankedGroup = "world-pack visual lookup";
     private const string EdgePreparationBankedGroup = "world-pack edge preparation";
 
@@ -1174,7 +1161,7 @@ internal static class GameBoyWorldPackVisualLookupEmitter
         var columnWindowed = rowPadding > 0 && !blanksRowsPastScene;
         // A column's cells: under a camera that streams rows, the screen's rows, the one its fine scroll shows and its slack
         // rows above and below them, which its request agrees on; under one that streams none, the camera's rows
-        // (Portable2DGameBoyCamera.ConstantColumnRows), null where Cam.ColumnRows alone says them.
+        // (Portable2DGameBoyCamera.ConstantColumnRows), null where ColumnRows.Rows alone says them.
         var columnLength = blanksRowsPastScene ? (byte)GameBoyWorldPackRuntimeEmitter.MaximumColumnPayloadTiles : (byte?)constantColumnRows;
         var paddedRowDone = rowPadding > 0 ? builder.CreateLabel("worldpack_edge_padded_row_done") : success;
         if (shownOnce is not null)
@@ -1215,16 +1202,15 @@ internal static class GameBoyWorldPackVisualLookupEmitter
         var rowLength = builder.CreateLabel("worldpack_edge_row_length");
         var lengthReady = builder.CreateLabel("worldpack_edge_length_ready");
         builder.JumpAbsolute(0xCA, rowLength);
+        Portable2DGameBoyCamera.EmitColumnRowsToA(builder, ram, columnLength);
         if (columnWindowed)
         {
             // The window left the cells to prepare in PayloadRemaining.
-            EmitColumnCellsToA(builder, ram, columnLength);
             StoreSelectedSlotPayloadLength();
             builder.JumpAbsolute(loop);
         }
         else
         {
-            EmitColumnCellsToA(builder, ram, columnLength);
             builder.JumpAbsolute(lengthReady);
         }
 
@@ -1611,7 +1597,7 @@ internal static class GameBoyWorldPackVisualLookupEmitter
             outside);
         builder.JumpAbsolute(inside);
         builder.Label(outside);
-        EmitColumnCellsToA(builder, ram, columnLength);
+        Portable2DGameBoyCamera.EmitColumnRowsToA(builder, ram, columnLength);
         builder.LoadCFromA();
         EmitZeroFillStagedPayload(builder, packed, "worldpack_edge_column_outside_scene_fill");
         builder.LoadAFromC();
@@ -1695,7 +1681,7 @@ internal static class GameBoyWorldPackVisualLookupEmitter
                 EmitJumpUnlessPlaneHoldsColumn(builder, packed, world, columnLength!.Value, genericPreparation);
             }
 
-            EmitColumnCellsToA(builder, ram, columnLength);
+            Portable2DGameBoyCamera.EmitColumnRowsToA(builder, ram, columnLength);
             if (!columnWindowed)
             {
                 builder.StoreA(packed.PayloadRemaining);

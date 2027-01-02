@@ -225,17 +225,7 @@ internal sealed partial class Portable2DGameBoyCamera
         builder.Emit(0x05); // DEC B
         builder.JumpRelative(0x20, loop); // JR NZ
 
-        void EmitRowsToA()
-        {
-            if (rows is { } constant)
-            {
-                builder.LoadAImmediate(constant);
-            }
-            else
-            {
-                builder.LoadA(Cam.ColumnRows);
-            }
-        }
+        void EmitRowsToA() => EmitColumnRowsToA(builder, ram, rows);
     }
 
     private void EmitWorldStreamColumn(
@@ -257,43 +247,51 @@ internal sealed partial class Portable2DGameBoyCamera
         var streamRows = ConstantColumnRows;
         var sourceRow = ColumnFirstSourceRow;
         var backgroundRow = ColumnFirstTilemapRow;
+        var unrolled = stage is null && !repeats && setup.MapDataPlacement is null;
         var noSceneRows = streamRows is null ? builder.CreateLabel("map_stream_column_no_scene_rows") : null;
-        if (noSceneRows is not null)
+        if (stage is { } edge)
         {
-            builder.LoadA(Cam.ColumnRows);
-            if (stage is { } spanEdge)
-            {
-                // A staged column with no row in the scene has no tile, which its length says.
-                EmitStagedEdgeSpan(spanEdge, backgroundRow);
-                builder.LoadA(Cam.ColumnRows);
-            }
+            // A staged column with no row in the scene has no tile, which its length says.
+            EmitColumnRowsToA(builder, ram, streamRows);
+            EmitStagedEdgeSpan(edge, backgroundRow);
+        }
 
+        // Only a camera that streams rows has a span with no row in the scene, where the unrolled copy has no entry.
+        if (noSceneRows is not null && (BlanksRowsPastScene || !unrolled))
+        {
+            builder.LoadA(ColumnRows.Rows);
             builder.OrAFromA();
             builder.JumpAbsolute(0xCA, noSceneRows); // JP Z
-        }
-        else if (stage is { } edge)
-        {
-            builder.LoadAImmediate(streamRows!.Value);
-            EmitStagedEdgeSpan(edge, backgroundRow);
         }
 
         // In the vertical blank, a column of an unbanked map that does not repeat takes the unrolled copy; a staged one
         // takes the loop below, whose target is its slot.
-        if (stage is null && !repeats && setup.MapDataPlacement is null)
+        if (unrolled)
         {
+            // Rows in RAM enter the copy where camera_column_span says, its address under the one the copy returns to.
+            if (noSceneRows is not null)
+            {
+                builder.LoadHlLabel(noSceneRows);
+                builder.PushHl();
+                builder.LoadHl(ColumnRows.CopyEntry);
+                builder.LoadAFromHlIncrement();
+                builder.Emit(0x66); // LD H,(HL)
+                builder.LoadLFromA();
+                builder.PushHl();
+            }
+
             EmitLoadMapRowPointerToHl(sourceRow);
             EmitAddSourceColumnToHl(sourceColumnAddress, sourceColumnHighAddress, config);
             EmitTilemapColumnAddressToDe(backgroundRow, targetColumnAddress);
-            if (noSceneRows is not null)
+            builder.LoadBc(checked((ushort)config.MapWidth));
+            if (streamRows is { } constant)
             {
-                builder.LoadA(Cam.ColumnRows);
-                builder.JumpAbsolute(0xCD, MapColumnCopyCountLabel); // CALL nn
-                builder.Label(noSceneRows);
+                builder.JumpAbsolute(0xCD, MapColumnCopyLabel(constant)); // CALL nn
                 return;
             }
 
-            builder.LoadBc(checked((ushort)config.MapWidth));
-            builder.JumpAbsolute(0xCD, MapColumnCopyLabel(streamRows!.Value)); // CALL nn
+            builder.Emit(0xC9); // RET, into the copy
+            builder.Label(noSceneRows!);
             return;
         }
 
@@ -344,9 +342,9 @@ internal sealed partial class Portable2DGameBoyCamera
             EmitBackgroundTileAddressToHl(backgroundRow);
         }
 
-        if (noSceneRows is not null)
+        if (streamRows is null)
         {
-            builder.LoadA(Cam.ColumnRows);
+            builder.LoadA(ColumnRows.Rows);
             builder.LoadCFromA();
         }
         else
