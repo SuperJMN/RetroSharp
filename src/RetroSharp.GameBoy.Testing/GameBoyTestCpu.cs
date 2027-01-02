@@ -816,7 +816,8 @@ public sealed class GameBoyTestCpu
                 shownOam = drawingWhole ? [.. oam] : null;
             }
 
-            if (ly == io[0x45] && (io[0x41] & 0x40) != 0)
+            // LY reads 0 from a few cycles into line 153 on, so LYC 0 matches there, and the match goes on through line 0.
+            if (ly != 0 && ly % 153 == io[0x45] && (io[0x41] & 0x40) != 0)
             {
                 io[0x0F] |= 0x02;
             }

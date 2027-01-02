@@ -411,8 +411,7 @@ internal static class GameBoyWorldPackRuntimeEmitter
                 hardware,
                 plan,
                 layout,
-                rowsWrapAtActiveWorld,
-                blanksRowsPastScene);
+                rowsWrapAtActiveWorld);
             GameBoyWorldPackVisualLookupEmitter.EmitEdgePreparationRuntime(
                 builder,
                 hardware,

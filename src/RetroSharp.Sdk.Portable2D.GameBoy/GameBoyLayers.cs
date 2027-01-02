@@ -22,9 +22,7 @@ internal sealed class GameBoyLayers : BandConsole
     protected override LayerAnswer Take(LayerGroup group, LayerShow how, IReadOnlyList<LayerGroup> shown, LayerView view)
     {
         var down = view.Moves.HasFlag(ScrollAxes.Vertical);
-        var tallest = view.Scenes.Max(scene => scene.Height);
-        var plane = GameBoyWorldPackRuntimePlan.PlaneHolds(view.Scenes) && tallest <= byte.MaxValue
-            && GameBoyWorldPackVisualLookupEmitter.ColumnPlaneHoldsColumnEdge(view.Scene.Height, tallest, blanksRowsPastScene: down);
+        var plane = GameBoyWorldPackRuntimePlan.PlaneHolds(view.Scenes) && view.Scenes.All(scene => scene.Height <= byte.MaxValue);
         var decoded = plane ? 0 : DecodedTileCycles * GameBoyWorldPackRuntimeEmitter.MaximumColumnPayloadTiles;
         var before = new GameBoyBandWork([.. shown], decoded);
         var after = new GameBoyBandWork([.. shown, group], decoded);

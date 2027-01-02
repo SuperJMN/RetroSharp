@@ -5,6 +5,8 @@ using RetroSharp.Sdk.CompilerModel;
 using RetroSharp.Sdk.Portable2D;
 using RetroSharp.Sdk.Portable2D.GameBoy;
 using RetroSharp.Sdk.Portable2D.Tiled;
+using RetroSharp.TestFixtures;
+using RetroSharp.TestSupport;
 using Xunit;
 
 /// <summary>
@@ -27,6 +29,22 @@ public sealed class GameBoyTileAnimationWarningTests
     public void Tiles_per_vertical_blank_follow_the_camera_the_program_has(CameraKind camera, bool packed, int expected)
     {
         Assert.Equal(expected, TilesPerVBlank(camera, packed));
+    }
+
+    // With bands the column of every row goes out as a list of cells, which takes less of the blank than its copy.
+    [Fact]
+    public void Tiles_per_vertical_blank_beside_bands_leave_room_for_a_column_of_every_row()
+    {
+        var path = Path.Combine(TestTemp.NewDirectory("animated-bands").FullName, "room.tmx");
+        LayeredMap.Write(path, 64, (160, 144), LayeredMap.Landscape(64, 1.4));
+        var view = new LayerView((160, 144), 144, new Size2D(32, 32)) { Scene = new(64, 40), Scenes = [new(64, 40)], Moves = ScrollAxes.Horizontal };
+        LayerGroup[] bands = [.. LayerPlan.Create(LogicalTiledMapImporter.Load(path), view, new GameBoyLayers()).Bands];
+        Assert.Equal(4, bands.Length);
+
+        var tiles = Portable2DGameBoyExtension.TilesPerVBlank(
+            FramePlan(CameraKind.Columns), Features(CameraKind.Columns), new([(new(0, 40, bands), new GameBoyBandWork(bands))]));
+
+        Assert.Equal(3, tiles);
     }
 
     // With no camera the job reads LY after the drains of both queues, a line later than without them: the figure is
@@ -74,12 +92,11 @@ public sealed class GameBoyTileAnimationWarningTests
             tilesPerVBlank,
             splitsRoots: true);
 
-    private static int TilesPerVBlank(CameraKind camera, bool packed = true)
-    {
-        var features = Features(camera);
-        var plan = new GameBoyFramePlan { WaitsForFrames = true, UsesSpriteTable = true, UploadsTiles = true, StreamsPackedMap = packed, SetsVBlankScroll = features.UsesCamera };
-        return Portable2DGameBoyExtension.TilesPerVBlank(plan, features);
-    }
+    private static int TilesPerVBlank(CameraKind camera, bool packed = true) =>
+        Portable2DGameBoyExtension.TilesPerVBlank(FramePlan(camera, packed), Features(camera));
+
+    private static GameBoyFramePlan FramePlan(CameraKind camera, bool packed = true) =>
+        new() { WaitsForFrames = true, UsesSpriteTable = true, UploadsTiles = true, StreamsPackedMap = packed, SetsVBlankScroll = Features(camera).UsesCamera };
 
     private static SdkCameraStreamingFeatures Features(CameraKind camera) => camera switch
     {

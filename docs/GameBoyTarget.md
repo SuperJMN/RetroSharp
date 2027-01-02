@@ -775,12 +775,11 @@ where bank 1 is always visible and the lookup's bank selects do nothing
 about one gameplay step in eight while it scrolled. The camera's column plane
 sits there too, below the collision plane, when both fit in that bank (#1714):
 without it, each column crossing decoded the pack and a camera at 8 px a frame
-stopped for a frame every 128 px. The camera copies a column from the plane
-only in a scene tall enough that the wrapped column stays inside its own column
-(at least 20 rows), or a shorter one whose rows past the scene are blank because the camera moves down, and a row, which goes on from the scene's first column
-past its right edge, as a camera left of the scene's origin or past its width
-shows it (#3597), only in a scene at least as wide as the row; any other edge is prepared cell by cell, so a short or narrow scene
-never shows tiles of another column or from past the scene (#1065).
+stopped for a frame every 128 px. The camera copies a column from the plane,
+and a row, which goes on from the scene's first column past its right edge, as a
+camera left of the scene's origin or past its width shows it (#3597), only in a
+scene at least as wide as the row; any other row is prepared cell by cell, so a
+narrow scene never shows tiles from past it (#1065).
 The camera's column plane holds each scene at its own height too (#2315), so a
 composite over 16K cells whose scenes' own cells fit in 16K, such as
 runner-lift's exterior and cave, gets one; before any scene is active the camera walks the composite, which

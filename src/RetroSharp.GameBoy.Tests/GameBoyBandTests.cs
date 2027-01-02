@@ -52,6 +52,7 @@ public sealed class GameBoyBandTests
     [Theory]
     // The camera stays at a row, so the boundaries lie on cells.
     [InlineData(4, 0)]
+    [InlineData(8, 0)]
     // They cross every scanline, upwards and downwards, and bands come into view and leave it.
     [InlineData(4, 3)]
     // The nearest band uncovers two columns in a frame, and a row comes in with them.
@@ -216,6 +217,7 @@ public sealed class GameBoyBandTests
         foreach (var layers in scenes.Concat(scenes))
         {
             screen.Follows([.. Enumerable.Range(0, 30).Select(i => (i * 4, i))], columns, layers, late: 0);
+            Assert.Equal(layers.Length > 1, screen.Cpu.InterruptEnable != 0);
         }
     }
 
@@ -238,7 +240,7 @@ public sealed class GameBoyBandTests
                 i16 step = 0;
                 while (true)
                 {
-                    Camera.SetPosition(step * 8, step * 3);
+                    Camera.SetPosition(step * 8, step * 3 + 2);
                     Camera.Apply();
                     for (u8 i in 0..10) { Sprite.Draw(Dot, i * 16, 48, 0); }
                     if ((step & 3) == 0) { Scene.SetTile(step * 8 + 40, 136, "hole"); }
@@ -277,7 +279,7 @@ public sealed class GameBoyBandTests
             }
 
             layers[3] = scene with { Gids = changed };
-            return screen.ShowsMap(Columns, (step * 8, step * 3), layers, second, rows: 17);
+            return screen.ShowsMap(Columns, (step * 8, (step * 3) + 2), layers, second, rows: 17);
         });
     }
 
@@ -323,6 +325,57 @@ public sealed class GameBoyBandTests
             """);
 
         screen.Follows([.. Enumerable.Range(0, 30).Select(i => (x + (i * 4), y + i))], columns, layers, late: 0);
+    }
+
+    [Fact]
+    public void A_scene_starts_with_its_bands_where_the_origin_of_the_map_puts_them()
+    {
+        // With the origin at the map's corner the camera starts half a screen past it, where the band lies 5 columns
+        // further right than the map draws it.
+        int[] sky = Strip(Columns, 1, 0, 6), moved = [.. Enumerable.Range(0, sky.Length).Select(i => i % Columns < 5 ? 0 : sky[i - 5])];
+        var scene = new MapLayer("scene", 1, 1, Strip(Columns, 2, 6, 34));
+        Map("room.tmx", new("sky", 0.5, 1, sky), scene);
+        File.WriteAllText(PathOf("room.tmx"), File.ReadAllText(PathOf("room.tmx")).Replace("parallaxoriginx=\"80\"", "parallaxoriginx=\"0\""));
+        var screen = Play("""
+            SceneAsset Stage = Scene.Load("room.tmx");
+            void Main()
+            {
+                Video.Init();
+                for (i16 i in 0..30) { Camera.SetPosition(i * 4, i); Camera.Apply(); Video.WaitVBlank(); }
+                while (true) { Video.WaitVBlank(); }
+            }
+            """);
+
+        screen.Follows([.. Enumerable.Range(0, 30).Select(i => (i * 4, i))], Columns, [new("sky", 0.5, 1, moved), scene], late: 0);
+    }
+
+    [Theory]
+    // The camera stays at a row, and the cells under the lower scene stay blank, with its layers apart and as one.
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_scene_lower_than_the_screen_beside_a_taller_one_shows_no_row_of_it(bool apart)
+    {
+        const int columns = 136, rows = 12;
+        MapLayer[] low = [new("sky", apart ? 0.5 : 1, 1, Strip(columns, 1, 0, 5)[..(columns * rows)]), new("scene", 1, 1, Strip(columns, 2, 5, 7)[..(columns * rows)])];
+        Write(PathOf("low.tmx"), columns, Size, low);
+        Write(PathOf("tall.tmx"), columns, Size, [new("scene", 1, 1, Strip(columns, 3, 0, 24))]);
+        var screen = Play("""
+            SceneAsset Tall = Scene.Load("tall.tmx");
+            SceneAsset Low = Scene.Load("low.tmx");
+            void Main()
+            {
+                Video.Init();
+                Scene.BeginActivate(Tall);
+                while (!Scene.AdvanceActivation()) { Video.WaitVBlank(); }
+                Scene.BeginActivate(Low);
+                while (!Scene.AdvanceActivation()) { Video.WaitVBlank(); }
+                for (u8 i in 0..10) { Camera.SetPosition(0, 0); Camera.Apply(); Video.WaitVBlank(); } // down from the centered scene
+                for (i16 i in 0..60) { Camera.SetPosition(i * 4, 0); Camera.Apply(); Video.WaitVBlank(); }
+                while (true) { Video.WaitVBlank(); }
+            }
+            """);
+
+        screen.Follows([.. Enumerable.Range(0, 60).Select(i => (i * 4, 0))], columns, low, late: 0);
     }
 
     [Theory]
@@ -661,12 +714,13 @@ public sealed class GameBoyBandTests
             void Main() { Walk game; Game.Run(ref game); }
             """);
 
-        var (pictures, arrived) = (0, 0);
+        var (pictures, arrived, dark) = (0, 0, 0);
         for (var frame = 0; frame < 160 && arrived < 10; frame++)
         {
             screen.Frame();
             if (!screen.Displays)
             {
+                dark++;
                 continue;
             }
 
@@ -681,6 +735,7 @@ public sealed class GameBoyBandTests
         }
 
         Assert.Equal(10, arrived);
+        Assert.InRange(dark, 1, 40); // both scenes' loads, and 11 more where a band streams each column of the jump
     }
 
     /// <summary>A console that runs a ROM, a picture a frame, and checks every write to what the display reads.</summary>
