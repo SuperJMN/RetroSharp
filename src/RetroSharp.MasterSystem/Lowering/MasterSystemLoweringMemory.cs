@@ -14,6 +14,9 @@ public static class MasterSystemLoweringMemory
         public static ushort Register9 => MasterSystemRuntimeMemoryLayout.VBlankScroll.Register9;
     }
 
+    /// <summary>The RAM the target takes to change register 8 at <paramref name="splits"/> lines of a frame.</summary>
+    public static int ScrollSplitBytes(int splits) => MasterSystemVBlankScroll.SplitBytes(splits);
+
     public static class Sprites
     {
         public static int HardwareSpriteCount => MasterSystemRuntimeMemoryLayout.Sprites.HardwareSpriteCount;

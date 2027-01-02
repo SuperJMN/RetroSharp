@@ -72,6 +72,9 @@ internal static class MasterSystemRomBuilder
     // column that wraps around.
     private const byte BlankLeftColumn = 0x20;
 
+    // Mode control 1's line interrupt enable: the VDP counts lines down from register 10 and interrupts past zero.
+    private const byte LineInterrupts = 0x10;
+
     // Display on with the frame interrupt enabled.
     internal const byte DisplayOnRegister1 = 0xE0;
     internal const byte DisplayOffRegister1 = DisplayOnRegister1 & 0xBF;
@@ -266,9 +269,19 @@ internal static class MasterSystemRomBuilder
 
         builder.PadTo(FrameInterruptVector);
         builder.Emit(0xF5);             // PUSH AF
-        builder.Emit(0xDB, VdpControl); // IN A,($BF): acknowledges the frame interrupt
-        builder.LoadAImmediate(1);
-        builder.StoreA(Layout.Interrupts.FramePending);
+        if (runtime.VBlankScroll.HasSplits)
+        {
+            builder.Emit(0xE5);         // PUSH HL
+            runtime.VBlankScroll.EmitInterrupt();
+            builder.Emit(0xE1);         // POP HL
+        }
+        else
+        {
+            builder.Emit(0xDB, VdpControl); // IN A,($BF): acknowledges the frame interrupt
+            builder.LoadAImmediate(1);
+            builder.StoreA(Layout.Interrupts.FramePending);
+        }
+
         builder.Emit(0xF1);             // POP AF
         builder.Emit(0xFB);             // EI
         builder.Emit(0xED, 0x4D);       // RETI
@@ -283,7 +296,7 @@ internal static class MasterSystemRomBuilder
 
         builder.Label(BootLabel);
         builder.SegaMapper?.EmitInitialization();
-        EmitBoot(builder, profile, background, objectPatterns, runtime.BlanksLeftColumn, UploadsVideoImage(background, runtime), runtime.WritesSpriteEntries, data);
+        EmitBoot(builder, profile, background, objectPatterns, runtime.BlanksLeftColumn, runtime.VBlankScroll.HasSplits, UploadsVideoImage(background, runtime), runtime.WritesSpriteEntries, data);
         runtime.PaletteWrites.EmitBootInitialization(UploadsVideoImage(background, runtime) ? CramLabel : null, background.Cram.Length);
         runtime.VBlankScroll.EmitBootInitialization();
         runtime.EmitExtensionBootCellInitialization();
@@ -456,6 +469,7 @@ internal static class MasterSystemRomBuilder
         runtime.EmitCellWriteRoutines();
         runtime.EmitExtensionVideoRoutines();
         runtime.PaletteWrites.EmitRoutines();
+        runtime.VBlankScroll.EmitRoutines();
         runtime.BatteryRam.EmitRoutines();
         MasterSystemBankRead.EmitRoutines(builder, bankReadWork, data);
         runtime.EmitExtensionFixedRoutinesAndData();
@@ -543,7 +557,7 @@ internal static class MasterSystemRomBuilder
         }
     }
 
-    private static void EmitBoot(SmsBuilder builder, MasterSystemProfile profile, MasterSystemBackgroundImage background, IMasterSystemObjectPatterns objectPatterns, bool blankLeftColumn, bool uploadsVideoImage, bool uploadsBuiltinSpriteTiles, MasterSystemDataPlacement data)
+    private static void EmitBoot(SmsBuilder builder, MasterSystemProfile profile, MasterSystemBackgroundImage background, IMasterSystemObjectPatterns objectPatterns, bool blankLeftColumn, bool lineInterrupts, bool uploadsVideoImage, bool uploadsBuiltinSpriteTiles, MasterSystemDataPlacement data)
     {
         // Reading the status resets the control port's two-byte latch, which may hold half a word
         // after a reset.
@@ -560,7 +574,7 @@ internal static class MasterSystemRomBuilder
         {
             var value = index switch
             {
-                0 when blankLeftColumn => (byte)(BootRegisters[0] | BlankLeftColumn),
+                0 => (byte)(BootRegisters[0] | (blankLeftColumn ? BlankLeftColumn : 0) | (lineInterrupts ? LineInterrupts : 0)),
                 8 => (byte)profile.WindowX,
                 9 => WindowScrollY(profile),
                 _ => BootRegisters[index],

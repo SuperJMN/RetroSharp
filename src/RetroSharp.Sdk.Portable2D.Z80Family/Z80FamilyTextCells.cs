@@ -70,6 +70,12 @@ public sealed class Z80FamilyTextCellsBlock(RamBlockFields ram, int cells) : Ram
 public sealed record Z80FamilyTextPage(ushort State, ushort Offset)
 {
     /// <summary>
+    /// On a target whose camera may write a column over some of its rows only: with A = a row, emits the jump to the label
+    /// when the column leaves it as it was, and keeps BC. Null where a column takes every row.
+    /// </summary>
+    public Action<string>? EmitJumpIfRowStays { get; init; }
+
+    /// <summary>
     /// On a target whose page is a map of its own, which takes its writes unseen and is blanked through the queue: two
     /// bytes, where in the table of the kept cells' places the blanking of the page has got to, with 0 in the high
     /// byte when none is under way. Null on a target that blanks its page itself.
@@ -663,6 +669,12 @@ public sealed class Z80FamilyTextCells(
         Builder.Emit(0x06, checked((byte)count)); // LD B,rows
         Builder.Label(loop);
         Builder.Emit(0xF5); // PUSH AF
+        if (layout.Page.EmitJumpIfRowStays is { } emitJumpIfRowStays)
+        {
+            emitJumpIfRowStays(next);
+            Builder.Emit(0xF1, 0xF5); // POP AF; PUSH AF
+        }
+
         Builder.JumpAbsolute(0xCD, CellLabel); // CALL: keeps BC
         Builder.JumpRelative(0x30, next); // JR NC: not kept
         Builder.Emit(0x23, 0x36, 0x00); // INC HL; LD (HL),0

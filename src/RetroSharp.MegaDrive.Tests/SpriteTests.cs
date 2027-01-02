@@ -920,7 +920,7 @@ public sealed partial class SpriteTests : IDisposable
             _ => ((byte)255, (byte)255, (byte)0),
         });
         var gids = Enumerable.Range(0, 48 * 48).Select(i => (i % 48 + i / 48 * 2) % 5 < 2 ? 1 : 3).ToArray();
-        var far = Mixed(48 * 48, 1, 3, 4);
+        var far = LayeredMap.Mixed(48 * 48, 1, 3, 4);
         if (planes == 2)
             for (int i = 0; i < gids.Length; i += 3) gids[i] = 0;
         string behind = planes == 1 ? "" : $"""<layer name="far" parallaxx="0.5" parallaxy="0.5" width="48" height="48"><data encoding="csv">{string.Join(',', far)}</data></layer>""";

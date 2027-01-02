@@ -193,8 +193,12 @@ writes the HUD's rows blank too, #4282), where the camera stages the scene's
 rows; the staged row (`camera_staged_row`, 32-aligned: one tile for each
 name-table column, #2232), with a camera that streams rows or stages the
 scene's; and the staged column (`camera_staged_column`, at the start of a page:
-one tile for each of the name table's 28 rows, #4715), with `Scene.Collect` or
-`Scene.SetTile` under a camera that streams columns. The extension passes the RAM flags of
+one tile for each of the name table's 28 rows, #4715), under a camera that
+streams columns with `Scene.Collect`, `Scene.SetTile` or layers at another
+speed, where who moves each row follows it. Such layers also take `camera_bands`
+(the position of each band and the cells their columns write) and the target's
+`scroll splits` (the values of register 8 down the screen, those staged and
+those shown). The extension passes the RAM flags of
 pending transfers to the VDP budget through `EmitOpenVBlankBudget`. `Scene.Cover` keeps there (`scene_page`,
 #4874) the state its last call set, what the name table shows (the scene, the
 page, a page to blank for its next use, or a box's rows being written) and,
@@ -350,7 +354,9 @@ The layout:
 
 - `$0000`: `DI`, `IM 1`, the stack pointer from the layout, and a jump to boot.
 - `$0038`: the frame interrupt handler reads the VDP status, which acknowledges
-  the interrupt, and sets the frame-pending flag.
+  the interrupt, and sets the frame-pending flag. In a program whose layers
+  [move at other speeds](#layers-at-another-speed) it also takes the line
+  interrupts, which it tells by bit 7 of that status.
 - `$0066`: the Pause NMI handler increments the Pause press count and returns;
   it touches no other state, so it cannot corrupt the frame in progress.
 - Boot (banked ROMs first map banks 0, 1, and 2 into the three slots) reads the
@@ -946,6 +952,11 @@ edge, the row of the scene a dialogue box writes blank or again
 (`Scene.Cover(rows)`), the drain of the `Scene.Collect` and `Scene.SetTile`
 queue, and the animated tiles' upload. An edge's collected and changed cells
 cost the blank nothing: they are in the staged column or row it copies (#4715).
+The columns of [layers at another speed](#layers-at-another-speed) that come in
+with the scene's are one edge, and two when they are more cells than one column
+has: 56 cells at most, 82 T-states each, 20 lines. With one of them on most rows,
+a row, 64 sprites, a full queue and 32 animated tiles, the last write falls two lines before the
+blank ends.
 Portable2D opens the budget with the edges the commit is about to write,
 about 80 T-states, and, in a program with paged sprite assets, counts a job
 when `paged_sprite_upload` actually uploaded tiles in that blank (`Uploaded` in `paged_sprites`); the
@@ -1196,6 +1207,59 @@ screen of the shared `TileAnimationScenario` (`MasterSystemTileAnimationTests`);
 `tiled-animation`'s Select toggle reads as never held
 (ADR 0008). The `tiled-gb-*` samples stay Game Boy samples: their camera
 limits are the Game Boy's.
+
+### Layers at another speed
+
+A map's [layers](Portable2DScenes.md#tiled-layers) on rows of their own move
+across at their own parallax factor, as bands of the one background: a line
+interrupt gives register 8 another value from the first line of each band.
+`samples/parallax/landscape.rcs` shows six speeds on both machines. The bands
+follow the camera on both axes, so a boundary may lie on any line of a cell, and
+each one streams its own columns through the camera's staged column. The screen
+keeps its width: 248 pixels on the Master System and 160 on the Game Gear.
+
+These layers are drawn with the scene, and the build warns of them:
+
+- one that shares rows with another: there is no plane behind the background;
+- one with a vertical factor other than 1: register 9 scrolls the whole screen, once a frame;
+- one more than twice as fast as the scene, in either direction;
+- every one in a scene that repeats vertically, whose camera never moves across,
+  or that `Scene.Cover(rows: n)` covers in part;
+- one that the frame has no time left for.
+
+The last limit takes the worst frame, where the camera moves 8 pixels on each of
+its axes and every band comes into all the columns it can. The camera's step and
+the bands must fit in the frame's 59,736 cycles together:
+
+| Work | Cycles |
+| --- | ---: |
+| The step without bands, across only | 16,300 |
+| The step without bands, on both axes | 23,100 |
+| The first band: the background's columns written cell by cell, and the walk down the screen | 11,300 |
+| Each band | 1,100 |
+| Each line where the speed changes | 500 |
+| The column of a band that moves | 3,000 |
+| The second column of a band faster than the scene | 3,000, and 300 for each row |
+
+So five moving bands of four rows fit with a camera on both axes. A game's own
+work shares the frame, but a camera that moves a pixel or two a frame brings a
+column in only every few frames. A step that misses its frame leaves the last
+picture on screen whole.
+
+`MasterSystemVBlankScroll` owns register 8. The camera stages a schedule, the
+value of each strip and the line it starts on, and the frame wait shows it in
+the vertical blank with register 9. Each interrupt writes register 8 for the next
+line and register 10 for the interrupt after the next one, because the VDP
+loads its line counter as it raises an interrupt. Registers 8 and 10 go out from
+the handler within one line: under the full load of
+`samples/parallax/stress.rcs` register 8 is written 107 to 150 cycles into its
+line of 228, and register 10 before cycle 193. The handler takes 216 cycles, so a line
+is the least distance between two interrupts. Only those of the screen's first
+two lines, which every frame has, are that close: the boundaries lie 8 lines apart.
+
+A program without such a layer has no line interrupt and takes none of this RAM:
+223 bytes for the first band, 8 for each further one and up to 112 more for the
+second columns of the fast ones.
 
 ## Scene Activation
 
@@ -1613,7 +1677,8 @@ of the places it writes (#3389; a held camera's place finds the queue drained
 by the frame before it): which place shows a
 cell is answered once, from the camera's position, when a write is queued, and
 the drain writes every write it finds. Under a camera that streams
-columns, in a program that collects or changes tiles, the column a camera step
+columns, in a program that collects or changes tiles or shows
+[layers at another speed](#layers-at-another-speed), the column a camera step
 brings into view is staged (#4715): the step
 (`camera_apply`, outside the VBlank) reads its tiles into the 28-byte staged
 column in RAM (`camera_staged_column`, at the start of a page), one byte for each name-table row
@@ -1622,12 +1687,14 @@ column in RAM (`camera_staged_column`, at the start of a page), one byte for eac
 collected cells and the tiles of its changed ones into the staged column; a
 write to that column goes there too instead of the queue, until the frame wait.
 The camera's commit only copies the staged column to the name table
-(`camera_write_column`), whatever cells it holds. The list keeps its header
+(`camera_write_column`), whatever cells it holds; with layers at another speed
+the step lists the cells of every mover's columns, each on the rows that it
+moves, and the commit writes that list instead. The list of changes keeps its header
 alone, the column it names: 11 bytes of RAM in Portable2D's `column_list`
 block with the scratch of its routines. A column past a scene narrower than the screen is staged as blank
 tiles. Staging costs a step that crosses a column about 90 T-states a row
 outside the VBlank, about 2,500 for a full column, so a program that neither
-collects nor changes tiles stages none: its commit writes the column from the
+collects nor changes tiles nor shows such layers stages none: its commit writes the column from the
 scene, as before. A scene with collectibles that repeats
 vertically fails with a diagnostic. The capacity report shows the bits as its
 `collectibles` resource.

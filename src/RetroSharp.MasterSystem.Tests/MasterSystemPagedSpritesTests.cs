@@ -934,7 +934,7 @@ public sealed class MasterSystemPagedSpritesTests
     // - asymmetric orientation anchor at (0, 0) = HeroLight (moves to (15, 0) when flipped horizontally!);
     // - 7-bit binary frame code in pixels (2 + b, 2) for b = 0..6 (HeroLight = 1, HeroMid = 0), and unique per-tile
     //   pixels in the other 3 quadrants so no two tiles deduplicate across frames or orientations.
-    private static void WriteCodedHeroFrames(string path, int frameCount, bool emptyFrameZero = false)
+    internal static void WriteCodedHeroFrames(string path, int frameCount, bool emptyFrameZero = false)
     {
         TestSprite.Write(path, 16, 16, frameCount, (x, y) =>
         {

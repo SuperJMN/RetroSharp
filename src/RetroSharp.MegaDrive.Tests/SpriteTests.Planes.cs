@@ -10,63 +10,16 @@ using RetroSharp.Sdk.Portable2D.Tiled;
 using RetroSharp.TestSupport;
 using Xunit;
 using Zafiro.MegaDrive.Debug.Emulator;
+using static RetroSharp.TestSupport.LayeredMap;
 
 // A map's layers on the two planes of the Mega Drive.
 public sealed partial class SpriteTests
 {
-    // The tiles of Layered: three that do not change, one that turns from white to magenta, its second drawing and one
-    // without a pixel.
-    private const int Red = 1, Green = 2, Blue = 3, Blinking = 4, Hole = 6;
+    private void Layered(string file, int columns, MapLayer[] layers, string coin = "", string slice = "") =>
+        LayeredMap.Write(PathOf(file), columns, (256, 224), layers, coin, slice);
 
-    private static readonly byte[][] Tones = [[0, 0, 0], [255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 255], [255, 0, 255], [0, 0, 0]];
-
-    // Tiles without a pattern, so a cell that stays from another place shows.
-    private static int[] Mixed(int count, int seed, params int[] gids)
-    {
-        var random = new Random(seed);
-        return [.. Enumerable.Range(0, count).Select(_ => gids[random.Next(gids.Length)])];
-    }
-
-    private sealed record MapLayer(string Name, double X, double Y, int[] Gids);
-
-    // A map of 8x8 tiles whose layers meet where the camera starts: a layer of factor f lies f times the camera further.
-    private void Layered(string file, int columns, MapLayer[] layers, string coin = "", string slice = "")
-    {
-        int rows = layers[0].Gids.Length / columns;
-        File.WriteAllText(PathOf(file), FormattableString.Invariant($$"""
-            <map backgroundcolor="#000000" orientation="orthogonal" width="{{columns}}" height="{{rows}}" tilewidth="8" tileheight="8" parallaxoriginx="128" parallaxoriginy="112">
-             <properties><property name="retrosharpStreamY" type="int" value="0"/>{{slice}}</properties>
-             <tileset firstgid="1" name="tones" tilewidth="8" tileheight="8" tilecount="6" columns="6">
-              <image source="tones.png" width="48" height="8"/>
-              <tile id="0"><properties>{{coin}}</properties></tile>
-              <tile id="3"><animation><frame tileid="3" duration="17"/><frame tileid="4" duration="17"/></animation></tile>
-              <tile id="5"><properties><property name="name" value="hole"/></properties></tile>
-             </tileset>
-             {{string.Join('\n', layers.Select(layer => FormattableString.Invariant($"""
-             <layer name="{layer.Name}" parallaxx="{layer.X}" parallaxy="{layer.Y}" width="{columns}" height="{rows}"><data encoding="csv">{string.Join(',', layer.Gids)}</data></layer>
-             """)))}}
-            </map>
-            """));
-        TestPng.Write(PathOf("tones.png"), 48, 8, (x, _) => x / 8 + 1 is var tile && tile == Hole ? null : (Tones[tile][0], Tones[tile][1], Tones[tile][2]));
-    }
-
-    // What the screen shows of a map with the camera at a place, from Tiled's rule alone: the front layer with a tile.
-    private static byte[] Shown(int columns, int cameraX, int cameraY, bool second, params MapLayer[] layers)
-    {
-        var picture = new byte[256 * 224 * 3];
-        for (int y = 0; y < 224; y++)
-        for (int x = 0; x < 256; x++)
-        {
-            int tile = layers.Reverse().Select(layer =>
-            {
-                int column = ((int)Math.Floor(layer.X * cameraX + 0.5) + x) >> 3, row = ((int)Math.Floor(layer.Y * cameraY + 0.5) + y) >> 3;
-                int gid = column >= 0 && column < columns && row >= 0 && row < layer.Gids.Length / columns ? layer.Gids[row * columns + column] : 0;
-                return gid == Hole ? 0 : gid;
-            }).FirstOrDefault(gid => gid != 0);
-            Tones[tile == Blinking && second ? Blinking + 1 : tile].CopyTo(picture, (y * 256 + x) * 3);
-        }
-        return picture;
-    }
+    private static byte[] Shown(int columns, int cameraX, int cameraY, bool second, params MapLayer[] layers) =>
+        LayeredMap.Shown((256, 224), columns, cameraX, cameraY, second, layers);
 
     // The screen shows each place in turn, a frame each, and only before one the program draws the planes again for may
     // the display be off (Screen.Dark).
@@ -340,19 +293,6 @@ public sealed partial class SpriteTests
 
         Plays(screen, Enumerable.Range(0, 64).Select(i => (Shown(64, i * 4, i / 2, false, layers), i == 0)));
     }
-
-    // Four layers on rows of their own above and below the scene, the last one at a given speed.
-    private static MapLayer[] Landscape(int columns, double near) =>
-    [
-        new("sky", 0, 1, Strip(columns, 1, 0, 3)),
-        new("ridge", -0.5, 1, Strip(columns, 2, 3, 4)),
-        new("trees", 0.6, 1, Strip(columns, 3, 7, 5)),
-        new("scene", 1, 1, Strip(columns, 4, 12, 9)),
-        new("near", near, 1, Strip(columns, 5, 21, 19)),
-    ];
-
-    private static int[] Strip(int columns, int seed, int first, int rows) =>
-        [.. new int[columns * first], .. Mixed(columns * rows, seed, Red, Green, Blue), .. new int[columns * (40 - first - rows)]];
 
     [Theory]
     // The camera stays at a row, so the boundaries lie on cells.

@@ -70,10 +70,13 @@ public sealed class ParallaxLandscapeCrossTargetTests
     [MemberData(nameof(Targets))]
     public void The_landscape_pans_100_pixels_and_returns_without_drift(string target) => ParallaxSamples.AssertPans("landscape", target);
 
-    [Fact]
-    public void The_Mega_Drive_moves_the_six_strips_at_their_own_speeds() => Assert.Equal(
+    [Theory]
+    [InlineData("sms")]
+    [InlineData("gg")]
+    [InlineData("md")]
+    public void The_Sega_consoles_move_the_six_strips_at_their_own_speeds(string target) => Assert.Equal(
         new[] { ("background", 0), ("ridge", 0.15), ("hills", 0.3), ("trees", 0.6), ("scene", 1), ("foreground", 1.4) },
-        ParallaxSamples.Build("landscape", "md").Shown().Select(layer => (layer.Layer, layer.X)));
+        ParallaxSamples.Build("landscape", target).Shown().Select(layer => (layer.Layer, layer.X)));
 
     [Theory]
     [MemberData(nameof(Targets))]

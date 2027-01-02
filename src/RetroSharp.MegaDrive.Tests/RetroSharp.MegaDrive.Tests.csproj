@@ -24,6 +24,7 @@
   <ItemGroup>
     <Compile Include="../RetroSharp.TestSupport/ByteSequences.cs" Link="ByteSequences.cs" />
     <Compile Include="../RetroSharp.TestSupport/TestPng.cs" Link="TestPng.cs" />
+    <Compile Include="../RetroSharp.TestSupport/LayeredMap.cs" Link="LayeredMap.cs" />
     <Compile Include="../RetroSharp.TestSupport/TestSprite.cs" Link="TestSprite.cs" />
     <Compile Include="../RetroSharp.TestSupport/TestAseprite.cs" Link="TestAseprite.cs" />
     <Compile Include="../RetroSharp.TestSupport/DiagnosticAssert.cs" Link="DiagnosticAssert.cs" />

@@ -100,7 +100,8 @@ internal sealed class MasterSystemRuntimeCompiler : IZ80FamilyTargetLowering
             extensions.Any(extension => extension.SharesTileUploadBudget), uploadsTiles, hardwareRam);
         PaletteWrites = new MasterSystemPaletteWrites(builder, profile, writesPalette, waitsForFrames, hardwareRam);
         VBlankScroll = new MasterSystemVBlankScroll(builder, profile, waitsForFrames, setsVBlankScroll,
-            extensions.Any(extension => extension.UsesScrollShadow), EmitExtensionFrameScrollOverride);
+            extensions.Any(extension => extension.UsesScrollShadow), extensions.Select(extension => extension.ScrollSplits).DefaultIfEmpty().Max(),
+            hardwareRam, EmitExtensionFrameScrollOverride);
         foreach (var extension in extensions)
         {
             extension.PrepareCellWrites(new MasterSystemCellWriteSetup(
@@ -126,7 +127,8 @@ internal sealed class MasterSystemRuntimeCompiler : IZ80FamilyTargetLowering
                 program.Declarations,
                 new MasterSystemVideoTransfers(
                     PaletteWrites.EmitLoadPaletteShadow, PaletteWrites.EmitFrameWork, VBlankScroll.EmitFrameWork,
-                    TileUploads.EmitDiscard, TileUploads.EmitFrameWork, () => EmitWaitForBlank(uploadPalette: false)));
+                    TileUploads.EmitDiscard, TileUploads.EmitFrameWork, () => EmitWaitForBlank(uploadPalette: false),
+                    VBlankScroll.EmitStartSplits, VBlankScroll.EmitSplit, VBlankScroll.EmitShowSplits, VBlankScroll.EmitShowUnsplit));
             foreach (var extension in this.machineExtensions.Extensions)
             {
                 extension.AttachLoweringContext(extensionContext);

@@ -121,6 +121,12 @@ public interface IMasterSystemHardwarePrimitives
     /// <summary>Writes the 16-bit VDP control/address command word in DE through port C (loaded by <see cref="EmitLoadVdpControlPortToC"/>); preserves A and DE.</summary>
     void EmitVdpControlWordFromDeViaC();
 
+    /// <summary>
+    /// Writes the B bytes (4..252) from HL, name table cells of four bytes each: a VDP write command and an entry, at 82
+    /// T-states a cell. Advances HL past them. Clobbers BC; preserves A and DE.
+    /// </summary>
+    void EmitVdpCellsFromHlB(string loopLabel);
+
     /// <summary>Writes register A to the VDP control port ($BF) as one byte of a command word.</summary>
     void EmitVdpControlByteFromA();
 
@@ -258,6 +264,11 @@ public sealed record MasterSystemCellWriteSetup(
 /// <summary>
 /// Video operations for a library. Load the CRAM shadow from HL or publish palette and scroll under DI.
 /// A scroll wait takes a fresh interrupt, writes scroll, releases the display and enables interrupts.
+/// In a program with <see cref="MasterSystemMachineExtension.ScrollSplits"/>, <paramref name="EmitStartScrollSplits"/> takes
+/// A = register 8 from the next frame's first line, and <paramref name="EmitScrollSplit"/> A = the register from scanline C
+/// on, downwards and two lines apart at least; the scroll upload shows them. With the display off,
+/// <paramref name="EmitShowScrollSplits"/> shows them at once, as <paramref name="EmitShowUnsplitScroll"/> does one value
+/// for the whole screen in the vertical blank too, and the staged ones stay.
 /// </summary>
 public sealed record MasterSystemVideoTransfers(
     Action EmitLoadPaletteShadow,
@@ -265,7 +276,11 @@ public sealed record MasterSystemVideoTransfers(
     Action EmitScrollUpload,
     Action EmitDiscardTileUploads,
     Action EmitTileUploads,
-    Action EmitScrollWait);
+    Action EmitScrollWait,
+    Action EmitStartScrollSplits,
+    Action EmitScrollSplit,
+    Action EmitShowScrollSplits,
+    Action<byte> EmitShowUnsplitScroll);
 
 /// <summary>Target machine services handed to a <see cref="MasterSystemMachineExtension"/> during compilation.</summary>
 public sealed class MasterSystemLoweringContext
@@ -341,6 +356,12 @@ public abstract class MasterSystemMachineExtension : Z80FamilyMachineExtension<M
 
     /// <summary>Whether the library also writes the shadow of registers 8 and 9.</summary>
     public virtual bool UsesScrollShadow => false;
+
+    /// <summary>
+    /// The most lines of the screen at which the library changes register 8 in a frame, with the split calls of
+    /// <see cref="MasterSystemVideoTransfers"/>; 0 in a program that scrolls the screen whole, which takes no line interrupt.
+    /// </summary>
+    public virtual int ScrollSplits => 0;
 
     /// <summary>Whether the VDP hides the first eight pixels of each line.</summary>
     public virtual bool BlanksLeftColumn => false;
@@ -536,6 +557,19 @@ internal sealed class MasterSystemHardwarePrimitives(
     {
         builder.Emit(0xED, 0x59); // OUT (C),E
         builder.Emit(0xED, 0x51); // OUT (C),D
+    }
+
+    public void EmitVdpCellsFromHlB(string loopLabel)
+    {
+        EmitLoadVdpDataPortToC();
+        builder.Label(loopLabel);
+        builder.Emit(0x0C);       // INC C: the control port
+        builder.Emit(0xED, 0xA3); // OUTI
+        builder.Emit(0xED, 0xA3); // OUTI
+        builder.Emit(0x0D);       // DEC C: the data port
+        builder.Emit(0xED, 0xA3); // OUTI
+        builder.Emit(0xED, 0xA3); // OUTI
+        builder.JumpAbsolute(0xC2, loopLabel); // JP NZ: B is not 0
     }
 
     public void EmitVdpControlByteFromA() =>

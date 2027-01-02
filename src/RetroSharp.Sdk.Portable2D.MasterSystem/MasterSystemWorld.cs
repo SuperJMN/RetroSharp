@@ -2,6 +2,7 @@ namespace RetroSharp.Sdk.Portable2D.MasterSystem;
 
 using RetroSharp.MasterSystem;
 using RetroSharp.Sdk.Portable2D;
+using RetroSharp.Sdk.Portable2D.Tiled;
 
 /// <summary>
 /// A world declared with Scene.Column and Scene.Map, or loaded from a Tiled map with Scene.Load:
@@ -15,6 +16,9 @@ public sealed record MasterSystemWorld(int Width, int StreamY, int Height, byte[
 
     /// <summary>Scene.RepeatHorizontally: the world repeats every <see cref="Width"/> columns, so the camera X runs past it (#4016).</summary>
     public bool RepeatsHorizontally { get; init; }
+
+    /// <summary>The layers that move across at a speed of their own, each on rows whose tiles here are its own art from its first column.</summary>
+    public IReadOnlyList<LayerGroup> Bands { get; init; } = [];
 
     /// <summary>The tiles of each tile SetTile draws in the world, by gid, whether the map places it or not (#3332).</summary>
     public IReadOnlyDictionary<uint, IReadOnlyList<int>> SetTilePictures { get; init; } = new Dictionary<uint, IReadOnlyList<int>>();

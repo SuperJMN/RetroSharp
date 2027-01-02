@@ -260,6 +260,7 @@ public sealed record SdkStaticSetupPlan(
                     Moves = camera.MovingAxes,
                     Free = Axes(camera.MovesFreely(ScrollAxes.Horizontal), camera.MovesFreely(ScrollAxes.Vertical)),
                     HasPages = CoversScene,
+                    HasBoxes = CoversRows,
                 },
                 console)),
         });
@@ -313,6 +314,9 @@ public sealed record SdkStaticSetupPlan(
     /// a run-time print made while it is covered writes the page, at its screen cells.
     /// </summary>
     public bool CoversScene { get; init; }
+
+    /// <summary>Whether such a page is a box over some rows of the scene, which shows above it (<see cref="SdkRuntimeTilemapSets.ShowsPageBand"/>).</summary>
+    public bool CoversRows { get; init; }
 
     // Whether a setup call declares colors: a raw or logical palette, whose later changes
     // are the screen effects' (#2395).
@@ -606,6 +610,7 @@ internal static class SdkStaticSetupPlanner
         {
             RuntimePrints = runtimePrints,
             CoversScene = runtimeSets.ShowsPage,
+            CoversRows = runtimeSets.ShowsPageBand,
             Hud = hud,
             Fonts = fonts,
             SceneGlyphs = scenes.Length != 0 ? new SdkSceneGlyphs(fonts, scenes) : SdkSceneGlyphs.None,

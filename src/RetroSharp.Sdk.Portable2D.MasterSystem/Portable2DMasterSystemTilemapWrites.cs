@@ -22,6 +22,7 @@ internal sealed class Portable2DMasterSystemTilemapWrites
     private readonly Portable2DMasterSystemBackgroundSetup background;
     private readonly Portable2DMasterSystemRam ram;
     private readonly Portable2DMasterSystemScenePage page;
+    private readonly Action<string>? emitJumpIfRowStays;
     private Z80FamilyTilemapSetEmitter? sets;
     private Z80FamilyTextCells? textCells;
 
@@ -29,9 +30,11 @@ internal sealed class Portable2DMasterSystemTilemapWrites
         MasterSystemCellWriteSetup setup,
         Portable2DMasterSystemBackgroundSetup background,
         Portable2DMasterSystemRam ram,
-        Portable2DMasterSystemScenePage page)
+        Portable2DMasterSystemScenePage page,
+        Action<string>? emitJumpIfRowStays)
     {
         this.setup = setup;
+        this.emitJumpIfRowStays = emitJumpIfRowStays;
         this.background = background;
         this.ram = ram;
         this.page = page;
@@ -83,6 +86,7 @@ internal sealed class Portable2DMasterSystemTilemapWrites
                 Place = page.ShowsBand ? Portable2DMasterSystemScenePage.PlaceLabel : null,
                 HudHeld = page.CoversHudRows ? pageRam.Hud : null,
                 ScenePrints = saved,
+                EmitJumpIfRowStays = emitJumpIfRowStays,
             }
             : null;
 

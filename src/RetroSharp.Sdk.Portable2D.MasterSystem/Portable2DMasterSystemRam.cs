@@ -27,6 +27,8 @@ internal sealed class Portable2DMasterSystemRam
 
     internal StagedColumnBlock? StagedColumn { get; private set; }
 
+    internal BandsBlock? Bands { get; private set; }
+
     internal WorldActivationBlock? WorldActivation { get; private set; }
 
     internal DisplayHoldBlock? DisplayHold { get; private set; }
@@ -143,11 +145,15 @@ internal sealed class Portable2DMasterSystemRam
 
     /// <summary>
     /// The column a camera that streams columns stages when its step queues one, in a program that collects or changes
-    /// tiles (#4715): at the start of a page, so its routines reach a row's byte by the row alone. Reserved after the
-    /// tile changes' blocks, whose smaller alignments then pad little.
+    /// tiles (#4715) or shows <paramref name="bands"/>: at the start of a page, so its routines reach a row's byte by the
+    /// row alone. Reserved after the tile changes' blocks, whose smaller alignments then pad little.
     /// </summary>
-    internal void ReserveStagedColumn(IZ80FamilyRamAllocator ram, int nameTableRows) =>
-        StagedColumn = ram.Reserve(fields => new StagedColumnBlock(fields, nameTableRows));
+    internal void ReserveStagedColumn(IZ80FamilyRamAllocator ram, int nameTableRows, bool bands) =>
+        StagedColumn = ram.Reserve(fields => new StagedColumnBlock(fields, nameTableRows, bands));
+
+    /// <summary>The state of the bands of a program's scenes, of which one scene has <paramref name="bands"/> at most.</summary>
+    internal void ReserveBands(IZ80FamilyRamAllocator ram, int bands, int cells) =>
+        Bands = ram.Reserve(fields => new BandsBlock(fields, bands, cells));
 
     /// <summary>
     /// The state of a program that activates scenes: what every one keeps, then the active scene's size where the scenes
@@ -341,15 +347,63 @@ internal sealed class Portable2DMasterSystemRam
     /// The column a camera that streams columns stages when its step queues one, in a program that collects or changes
     /// tiles (#4715): the tile of each of the 28 name-table rows, which the column's collected and changed cells are
     /// written into and the commit copies to the name table. At the start of a page, so its routines reach a row's byte
-    /// by the row alone.
+    /// by the row alone. In a program with bands, who moves each of those rows follows, 0 for the scene or a band from 1, at
+    /// <see cref="MoversOffset"/>, whose bits below it hold a row.
     /// </summary>
-    internal sealed class StagedColumnBlock(RamBlockFields ram, int nameTableRows) : RamBlock(ram), IRamBlock
+    internal sealed class StagedColumnBlock(RamBlockFields ram, int nameTableRows, bool movers) : RamBlock(ram), IRamBlock
     {
         public static string Name => "camera_staged_column";
 
         public static int Alignment => 256;
 
+        private const int MoversOffset = 32;
+
         internal RamField Tiles { get; } = ram.Field(nameTableRows, "camera staged column");
+
+        private RamField Gap { get; } = ram.Field(MoversOffset - nameTableRows, used: movers);
+
+        internal RamField Movers { get; } = ram.Field(nameTableRows, "camera staged column", used: movers);
+    }
+
+    /// <summary>
+    /// The bands of the scene that move across at a speed of their own: the camera's X their positions were worked out for,
+    /// and the scratch of that; the position the row being staged shows from, and the scene's column it starts at; the band
+    /// whose columns are being staged and the place of a column in a row of the name table, in bytes; for the scene and
+    /// each band, its position and the column the name table holds it from, both words; and the cells the commit
+    /// writes, how many, whether they are more than a column's and where the next goes, each a VDP write command and a name table entry.
+    /// </summary>
+    internal sealed class BandsBlock(RamBlockFields ram, int bands, int cells) : RamBlock(ram), IRamBlock
+    {
+        private const int MoverBytes = 4;
+
+        private const int CellBytes = 4;
+
+        public static string Name => "camera_bands";
+
+        internal RamField PlacedX { get; } = ram.Field(2, "camera bands");
+
+        internal RamField Placing { get; } = ram.Field(LayerMotion.ScratchBytes, "camera bands");
+
+        internal RamField RowX { get; } = ram.Field(2, "camera bands");
+
+        internal RamField RowLeft { get; } = ram.Field(2, "camera bands");
+
+        internal RamField Band { get; } = ram.Field(1, "camera bands");
+
+        internal RamField Place { get; } = ram.Field(1, "camera bands");
+
+        internal RamField Movers { get; } = ram.Field(MoverBytes * (bands + 1), "camera bands");
+
+        internal RamField Count { get; } = ram.Field(1, "camera bands");
+
+        internal RamField SecondColumn { get; } = ram.Field(1, "camera bands");
+
+        internal RamField NextCell { get; } = ram.Field(2, "camera bands");
+
+        internal RamField Cells { get; } = ram.Field(CellBytes * cells, "camera bands");
+
+        /// <summary>The place of the scene, 0, or of a band, from 1.</summary>
+        internal ushort Mover(int index) => (ushort)(Movers + (MoverBytes * index));
     }
 
     /// <summary>The state of the page that covers the scene (<see cref="Portable2DMasterSystemScenePage"/>, #3746).</summary>
