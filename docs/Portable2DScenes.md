@@ -114,12 +114,16 @@ same budgets as the scene's. A cell that `Scene.SetTile` or `Scene.Collect`
 redraws shows the scene's tile, also under a layer in front.
 
 The build decides once per scene how its layers are shown, before any target
-lowers it, and only for a map that draws a layer besides `scene`. Neighbouring
-layers that move alike are one group. A group that moves as the scene is part
+lowers it, and only for a map that draws a layer besides `scene`. A layer with
+no tile takes no part. Neighbouring layers that move alike are one group. A group that moves as the scene is part
 of its picture. Any other is asked of the target in two forms: a band of
 scanlines of its own, legal when it shares no scanline with another layer
 wherever the camera can be, and a plane of its own behind the scene's, legal
-when it covers no layer behind it. Over a scene that repeats, a layer at
+when it covers no layer behind it. Both go by the rows and columns where the
+map file holds tiles, a tile counting whole and the gap between two tiles of a
+row as covered, and take a layer that may be drawn with the scene where the
+scene's picture holds it. A tile the program sets at run time outside the rows
+the scene holds in the file is not counted. Over a scene that repeats, a layer at
 another speed would jump where the camera wraps, so it takes neither. A group
 that gets no form is drawn with the scene, and the build warns at the layer:
 
@@ -131,9 +135,9 @@ No target takes a band or a plane yet, so every such layer has this warning
 today. The build report (`--build-report-out`) lists each scene's groups under
 `layers`: the layers of each from the back, the `factor` the map gives them,
 how they are `shown` (`merged`, `band` or `plane`), the `effectiveFactor` they
-show at, the rows of their art in 8x8 cells (`firstRow`, `rows`), whether the
-art the camera can show fits the target's tile map (`resident`) or is streamed,
-what the form costs (`ramBytes`, `frameCycles`) and the `limits` that kept
+show at, the rows of their art in 8x8 cells (`firstRow`, `rows`), for a group
+with a form of its own whether the art the camera can show fits the target's
+tile map (`resident`) or is streamed, what the form costs (`ramBytes`, `frameCycles`) and the `limits` that kept
 another form from it.
 
 A target that moves a layer places it from the camera alone, axis by axis, so the

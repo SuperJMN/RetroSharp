@@ -54,7 +54,9 @@ public abstract class LayerConsole
 /// <param name="Rows">How many rows there are from that one to the last that holds a tile.</param>
 /// <param name="Resident">
 /// Whether the art the camera's range can show of the group fits the console's tile map on both axes, so it is drawn once;
-/// any other group takes its columns and rows from the target's streamer, by these rows and its position.
+/// any other group takes its columns and rows from the target's streamer, by these rows and its position. It is a fact of
+/// a group shown in a form of its own: a merged one is part of the scene's picture, which the scene's camera streams or
+/// not.
 /// </param>
 public sealed record LayerGroup(IReadOnlyList<LogicalTileLayer> Layers, LayerMotion X, LayerMotion Y, int FirstRow, int Rows, bool Resident)
 {
@@ -102,6 +104,12 @@ public sealed class LayerPlan
         var facts = new List<(LayerGroup Group, Cover Cover)>();
         foreach (var layer in map.VisibleLayers)
         {
+            // A layer with no tile shows nothing: it takes no form, no warning and no place between its neighbours.
+            if (!ReferenceEquals(layer, map.Scene) && Cover.Of(map, [layer]).Rows.Count == 0)
+            {
+                continue;
+            }
+
             var (x, y) = map.Motion(layer, view);
             if (facts.Count > 0 && facts[^1].Group is var last && last.X == x && last.Y == y)
             {
@@ -169,13 +177,18 @@ public sealed class LayerPlan
         }
 
         // The name of a layer of the other group that the group meets in the form: for a band on a scanline, for a plane
-        // on a pixel. The other group lies at its own motion, or at the scene's when it is merged; both are tried.
+        // on a pixel. The other group lies at its own motion, or, when it is merged, in the scene's picture, which moves
+        // as the scene and holds each layer by its offset in whole tiles (LogicalTiledMap.GidAt); both are tried.
         string? Meets(LayerGroup group, Cover cover, (LayerGroup Group, Cover Cover) other, LayerShow how)
         {
-            foreach (var (x, y) in new[] { (other.Group.X, other.Group.Y), (scene.Group.X, scene.Group.Y) })
+            var (tileWidth, tileHeight) = (geometry.TileScaleX * 8, geometry.TileScaleY * 8);
+            var (layer, sceneLayer) = (other.Group.Layers[0], map.Scene);
+            var shiftX = ((int)layer.OffsetX / tileWidth - (int)sceneLayer.OffsetX / tileWidth) * tileWidth;
+            var shiftY = ((int)layer.OffsetY / tileHeight - (int)sceneLayer.OffsetY / tileHeight) * tileHeight;
+            foreach (var (x, y, right, below) in new[] { (other.Group.X, other.Group.Y, 0, 0), (scene.Group.X, scene.Group.Y, shiftX, shiftY) })
             {
-                var down = Apart(group.Y, y, downRange);
-                var across = Apart(group.X, x, acrossRange);
+                var down = Apart(group.Y, y, downRange, below);
+                var across = Apart(group.X, x, acrossRange, right);
                 var meets = how == LayerShow.Band
                     ? Overlap(cover.Lines, other.Cover.Lines, down)
                     : cover.Rows.Any(row => other.Cover.Rows.Any(behind =>
@@ -211,7 +224,7 @@ public sealed class LayerPlan
             Factor(group.Show == LayerShow.Merged ? map.Scene : group.Layers[0]),
             group.FirstRow,
             group.Rows,
-            group.Resident,
+            group.Show == LayerShow.Merged ? null : group.Resident,
             group.Cost.RamBytes,
             group.Cost.FrameCycles,
             group.Limits)),
@@ -222,13 +235,14 @@ public sealed class LayerPlan
     // The camera's first and last position over a scene on a screen, both in pixels (LayerMotion.Create).
     private static (int First, int Last) Range(int scene, int view) => (Math.Min(0, scene - view), Math.Max(0, scene - view));
 
-    // The least and the most that a layer's position is ahead of another's over the camera's range.
-    private static (long Least, long Most) Apart(LayerMotion one, LayerMotion other, (int First, int Last) range)
+    // The least and the most that a layer's position is ahead of another's over the camera's range, when the other's art
+    // is drawn some pixels further on.
+    private static (long Least, long Most) Apart(LayerMotion one, LayerMotion other, (int First, int Last) range, int further)
     {
         var (least, most) = (long.MaxValue, long.MinValue);
         for (var camera = range.First; camera <= range.Last; camera++)
         {
-            var apart = one.At(camera) - other.At(camera);
+            var apart = one.At(camera) - other.At(camera) + further;
             (least, most) = (Math.Min(least, apart), Math.Max(most, apart));
         }
 
@@ -286,7 +300,8 @@ public sealed record BuildReportLayerScene(string Scene, IReadOnlyList<BuildRepo
 /// <summary>
 /// A group of layers in the build report: its layers from the back, the parallax factor the map gives them on each axis,
 /// the form they are shown in (<c>merged</c>, <c>plane</c> or <c>band</c>), the factor they show at, the rows of their
-/// art in 8x8 cells, whether the art is drawn once or streamed, what the form costs and why another was not taken.
+/// art in 8x8 cells, whether a group with a form of its own is drawn once or streamed (nothing for a merged one, which
+/// is in the scene's picture), what the form costs and why another was not taken.
 /// </summary>
 public sealed record BuildReportLayerGroup(
     IReadOnlyList<string> Layers,
@@ -295,7 +310,7 @@ public sealed record BuildReportLayerGroup(
     IReadOnlyList<double> EffectiveFactor,
     int FirstRow,
     int Rows,
-    bool Resident,
+    bool? Resident,
     int RamBytes,
     int FrameCycles,
     IReadOnlyList<string> Limits);

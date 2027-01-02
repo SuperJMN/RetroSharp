@@ -143,11 +143,125 @@ public sealed class ParallaxPlanTests
     [Fact]
     public void A_group_is_resident_when_the_tile_map_holds_all_the_camera_can_show_of_it()
     {
-        var plan = Plan(Sample("landscape"), LayerConsole.None);
+        var plan = Plan(Sample("landscape"), new Takes(bands: 5));
 
         // Over the camera's 416 pixels the sky never moves and the ridge moves 62, which with the screen's 160 fit the tile
         // map's 256; the hills move 125, which do not.
-        Assert.Equal([true, true, false, false, false, false], plan.Groups.Select(group => group.Resident));
+        var report = plan.Report("Landscape").Groups;
+        Assert.Equal([true, true, false, false, null, false], report.Select(group => group.Resident));
+    }
+
+    [Theory]
+    // The layer moves 48 pixels under a camera that moves 96, so the screen shows 208 pixels of it: 26 cells.
+    [InlineData(26, true)]
+    [InlineData(25, false)]
+    public void A_group_is_resident_up_to_the_last_cell_of_the_tile_map(int cells, bool resident)
+    {
+        var map = Map(new LogicalTileLayer(1, "far", Rows(0, 6)) { ParallaxX = 0.5 }, new LogicalTileLayer(2, "scene", Rows(10, 30)));
+
+        var plan = LayerPlan.Create(map, View, View.Height, new Size2D(cells, 32), ScrollAxes.None, new Takes(bands: 1));
+
+        Assert.Equal(resident, plan.Groups[0].Resident);
+    }
+
+    [Fact]
+    public void Neighbours_that_move_alike_on_one_axis_only_are_two_groups()
+    {
+        var map = Map(
+            new LogicalTileLayer(1, "far", Rows(0, 3)) { ParallaxX = 0.5 },
+            new LogicalTileLayer(2, "near", Rows(3, 3)) { ParallaxX = 0.5, ParallaxY = 0.5 },
+            new LogicalTileLayer(3, "scene", Rows(10, 30)));
+
+        Assert.Equal(["far", "near", "scene"], Plan(map, LayerConsole.None).Groups.Select(Names));
+    }
+
+    [Fact]
+    public void A_layer_over_rows_of_one_behind_it_takes_a_plane_when_their_columns_stay_apart()
+    {
+        // Over the camera's 96 pixels the two move 24 apart, and 192 lie between them.
+        var map = Map(
+            new LogicalTileLayer(1, "left", Cells(0, 40, 0, 4)) { ParallaxX = 0.25 },
+            new LogicalTileLayer(2, "right", Cells(0, 40, 28, 4)) { ParallaxX = 0.5 },
+            new LogicalTileLayer(3, "scene", Rows(10, 30)));
+
+        var plan = Plan(map, new Takes(planes: 2));
+
+        Assert.Equal([LayerShow.Plane, LayerShow.Plane, LayerShow.Merged], plan.Groups.Select(group => group.Show));
+    }
+
+    [Fact]
+    public void A_layer_apart_from_another_where_that_one_moves_by_itself_takes_no_band_if_it_meets_it_drawn_with_the_scene()
+    {
+        // The clouds and the lamps keep their place on the screen, 32 scanlines apart, but the lamps may be drawn with
+        // the scene, which scrolls them up through the clouds.
+        var map = Map(
+            new LogicalTileLayer(1, "clouds", Rows(0, 6)) { ParallaxX = 0.5, ParallaxY = 0 },
+            new LogicalTileLayer(2, "lamps", Rows(10, 5)) { ParallaxX = 0.25, ParallaxY = 0 },
+            new LogicalTileLayer(3, "scene", Rows(30, 10)));
+
+        var plan = Plan(map, new Takes(bands: 1));
+
+        Assert.Equal(LayerShow.Merged, plan.Groups[0].Show);
+        Assert.Contains("a band cannot hold it, as it shares scanlines with layer 'lamps' somewhere in the camera's range", plan.Groups[0].Limits);
+    }
+
+    [Fact]
+    public void A_layer_drawn_with_the_scene_lies_where_its_offset_puts_it()
+    {
+        // As above, but the lamps' offset draws them 160 pixels lower, under the scene's rows, where no scroll of the
+        // scene takes them up to the clouds.
+        var map = Map(
+            new LogicalTileLayer(1, "clouds", Rows(0, 6)) { ParallaxX = 0.5, ParallaxY = 0 },
+            new LogicalTileLayer(2, "lamps", Rows(10, 5)) { ParallaxX = 0.25, ParallaxY = 0, OffsetY = 160 },
+            new LogicalTileLayer(3, "scene", Rows(30, 10)));
+
+        var plan = Plan(map, new Takes(bands: 1));
+
+        Assert.Equal(LayerShow.Band, plan.Groups[0].Show);
+    }
+
+    [Fact]
+    public void A_scene_that_repeats_down_keeps_the_bands_of_layers_that_move_down_as_it_does()
+    {
+        var map = Map(
+            new LogicalTileLayer(1, "across", Rows(0, 3)) { ParallaxX = 0.5 },
+            new LogicalTileLayer(2, "down", Rows(3, 3)) { ParallaxY = 0.5 },
+            new LogicalTileLayer(3, "scene", Rows(10, 30)));
+
+        var plan = LayerPlan.Create(map, View, View.Height, new Size2D(32, 32), ScrollAxes.Vertical, new Takes(bands: 2));
+
+        Assert.Equal([LayerShow.Band, LayerShow.Merged, LayerShow.Merged], plan.Groups.Select(group => group.Show));
+        Assert.Equal(["the scene repeats vertically, where a layer at another speed would jump"], plan.Groups[1].Limits);
+    }
+
+    [Fact]
+    public void A_playfield_shorter_than_the_screen_lets_the_camera_go_further_down()
+    {
+        // The sky keeps its place at the top and the scene's first row lies under it where the camera ends over a
+        // playfield of the screen's height; over one 16 scanlines shorter it scrolls 16 further, into the sky.
+        var map = Map(
+            new LogicalTileLayer(1, "sky", Rows(0, 6)) { ParallaxX = 0.5, ParallaxY = 0 },
+            new LogicalTileLayer(2, "scene", Rows(28, 12)));
+
+        LayerShow Shown(int playfield) =>
+            LayerPlan.Create(map, View, playfield, new Size2D(32, 32), ScrollAxes.None, new Takes(bands: 1)).Groups[0].Show;
+
+        Assert.Equal((LayerShow.Band, LayerShow.Merged), (Shown(144), Shown(128)));
+    }
+
+    [Fact]
+    public void A_layer_with_no_tile_takes_no_form_and_no_warning()
+    {
+        var console = new Takes(bands: 1);
+        var map = Map(
+            new LogicalTileLayer(1, "far", Rows(0, 3)) { ParallaxX = 0.5 },
+            new LogicalTileLayer(2, "empty", Rows(0, 0)) { ParallaxX = 0.25 },
+            new LogicalTileLayer(3, "more", Rows(3, 3)) { ParallaxX = 0.5 },
+            new LogicalTileLayer(4, "scene", Rows(10, 30)));
+
+        Assert.Equal(["far+more", "scene"], Plan(map, console).Groups.Select(Names));
+        Assert.Equal(1, console.Asked);
+        Assert.Empty(Plan(map, LayerConsole.None).Warnings.Where(warning => warning.Message.Contains("'empty'")));
     }
 
     public static TheoryData<string> Targets => ParallaxSamples.Targets;
@@ -203,8 +317,14 @@ public sealed class ParallaxPlanTests
     };
 
     // The cells of a layer of 32x40 tiles with a tile in each cell of some rows.
-    private static uint[] Rows(int first, int count) =>
-        [.. Enumerable.Range(0, 32 * 40).Select(cell => cell / 32 >= first && cell / 32 < first + count ? 1u : 0u)];
+    private static uint[] Rows(int first, int count) => Cells(first, count, 0, 32);
+
+    // The same with a tile in some columns of those rows only.
+    private static uint[] Cells(int firstRow, int rows, int firstColumn, int columns) =>
+    [
+        .. Enumerable.Range(0, 32 * 40).Select(cell =>
+            cell / 32 >= firstRow && cell / 32 < firstRow + rows && cell % 32 >= firstColumn && cell % 32 < firstColumn + columns ? 1u : 0u),
+    ];
 
     // A map of 32x40 tiles of 8 pixels, all of it the scene's slice, whose parallax origin is the centre of the screen
     // where the camera starts: every layer lies there where the map draws it.
