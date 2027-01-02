@@ -1212,15 +1212,19 @@ internal static class GameBoyWorldPackVisualLookupEmitter
         var rowLength = builder.CreateLabel("worldpack_edge_row_length");
         var lengthReady = builder.CreateLabel("worldpack_edge_length_ready");
         builder.JumpAbsolute(0xCA, rowLength);
-        builder.LoadAImmediate(columnLength);
         if (columnWindowed)
         {
             // The window left the cells to prepare in PayloadRemaining.
+            builder.LoadAImmediate(columnLength);
             StoreSelectedSlotPayloadLength();
             builder.JumpAbsolute(loop);
         }
+        else
+        {
+            EmitColumnLengthToA(builder, packed, columnLength, blanksRowsPastScene);
+            builder.JumpAbsolute(lengthReady);
+        }
 
-        builder.JumpAbsolute(lengthReady);
         builder.Label(rowLength);
         builder.LoadAImmediate((byte)GameBoyWorldPackRuntimeEmitter.RowPayloadTiles);
         builder.Label(lengthReady);
@@ -1686,10 +1690,14 @@ internal static class GameBoyWorldPackVisualLookupEmitter
                 EmitJumpUnlessPlaneHoldsColumn(builder, packed, world, columnLength, genericPreparation);
             }
 
-            // A camera that streams no rows copies from the world's first row, no further than its last.
-            builder.LoadAImmediate(blanksRowsPastScene || columnWindowed ? columnLength : (byte)Math.Min(columnLength, world.Height));
-            if (!columnWindowed)
+            if (columnWindowed)
             {
+                builder.LoadAImmediate(columnLength);
+            }
+            else
+            {
+                // A camera that streams no rows copies from the world's first row, no further than its last.
+                EmitColumnLengthToA(builder, packed, blanksRowsPastScene ? columnLength : (byte)Math.Min(columnLength, world.Height), blanksRowsPastScene);
                 builder.StoreA(packed.PayloadRemaining);
             }
 
@@ -1853,6 +1861,32 @@ internal static class GameBoyWorldPackVisualLookupEmitter
         builder.LoadAFromH();
         builder.StoreA(packed.DestinationHigh);
         builder.Label(inWorld);
+    }
+
+    // A = the cells of a column of `cells`. Under a camera that streams no rows its first cell lies as far down the screen
+    // as in the tile map, and none that would pass the tile map's last row, back onto the screen's first, goes in.
+    private static void EmitColumnLengthToA(IZ80FamilyCodeBuilder builder, Portable2DGameBoyRam.PackedCameraBlock packed, byte cells, bool streamsRows)
+    {
+        if (streamsRows)
+        {
+            builder.LoadAImmediate(cells);
+            return;
+        }
+
+        const int lastRow = 18; // the one under the screen's
+        var onScreen = builder.CreateLabel("worldpack_edge_column_on_screen");
+        var counted = builder.CreateLabel("worldpack_edge_column_counted");
+        builder.LoadA(packed.CommitTargetStart);
+        builder.CompareImmediate(lastRow);
+        builder.JumpRelative(0x38, onScreen); // JR C
+        builder.LoadAImmediate(lastRow); // a cell that no row of the screen shows
+        builder.Label(onScreen);
+        builder.Emit(0x2F); // CPL
+        builder.AddAImmediate(lastRow + 2); // A = the rows from the first cell's to that one
+        builder.CompareImmediate(cells);
+        builder.JumpRelative(0x38, counted); // JR C
+        builder.LoadAImmediate(cells);
+        builder.Label(counted);
     }
 
     // HL = the plane address of the region's column named by the two bytes at columnLow and columnHigh (a map column,

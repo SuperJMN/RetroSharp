@@ -432,13 +432,27 @@ internal sealed partial class Portable2DGameBoyCamera
             Builder.AndImmediate((byte)(RingRows - 1));
         }
 
-        // Without row streaming, those of a screen from the scene's first, or the scene's where it is lower, as the program's
-        // own tiles may lie under it.
+        // Without row streaming, those from the scene's first to the screen's last, or the scene's where it is lower, as the
+        // program's own tiles may lie under it.
         public void EmitStagedRowsToB()
         {
-            var rows = camera.Streaming.StreamsRows ? GameBoyWorldPackRuntimeEmitter.MaximumColumnPayloadTiles : VisibleScreenTileHeight;
-            Builder.Emit(0x06, (byte)rows); // LD B,n
-            if (camera.Streaming.StreamsRows || Scenes.Min(scene => scene.Height) >= rows)
+            if (camera.Streaming.StreamsRows)
+            {
+                Builder.Emit(0x06, (byte)GameBoyWorldPackRuntimeEmitter.MaximumColumnPayloadTiles); // LD B,n
+                return;
+            }
+
+            const int lastRow = VisibleScreenTileHeight - 1;
+            var onScreen = Builder.CreateLabel($"{Portable2DZ80FamilyBands.CellsLabel}_on_screen");
+            Builder.LoadAFromE();
+            Builder.CompareImmediate(lastRow);
+            Builder.JumpRelative(0x38, onScreen); // JR C
+            Builder.LoadAImmediate(lastRow);
+            Builder.Label(onScreen);
+            Builder.Emit(0x2F); // CPL
+            Builder.AddAImmediate(lastRow + 2);
+            Builder.LoadBFromA();
+            if (Scenes.Min(scene => scene.Height) >= VisibleScreenTileHeight)
             {
                 return;
             }

@@ -98,38 +98,37 @@ internal sealed partial class Portable2DGameBoyCamera
 
     /// <summary>
     /// Where the camera's start or an activation has set the row cursors' low bytes, the top one to row
-    /// <paramref name="top"/> of the scene, or, where <paramref name="top"/> is null, to the active world's start row,
-    /// read back from the top one's low byte, a signed byte (#3662), and the bottom one a screen below it: their high
-    /// bytes, and the column span worked out. The top row lies above the scene by less than a screen, where the camera
-    /// starts centred over a short one, so the bottom row is never above the scene. Changes A, BC, DE and HL.
+    /// <paramref name="top"/> of the scene, or, where <paramref name="top"/> is null, over the active world, to rows read
+    /// back from their low bytes, signed bytes (#3662), and the bottom one a screen below it: their high bytes, and the
+    /// column span worked out. The camera starts less than a screen above the program's one scene, where it shows a short
+    /// one centred; both rows lie above an active world that starts under the screen. Changes A, BC, DE and HL.
     /// </summary>
     internal void EmitRowWordsStarted(IZ80FamilyCodeBuilder target, int? top)
     {
         if (BlanksRowsPastScene)
         {
-            if (top is { } constant)
-            {
-                target.LoadAConstant(constant < 0 ? 0xFF : 0);
-            }
-            else
-            {
-                builder.LoadA(Cam.TopSourceRow);
-                builder.AddAFromA(); // the sign to carry
-                builder.SbcAFromA();
-            }
-
+            EmitHighToA(Cam.TopSourceRow, top);
             builder.StoreA(RowWords.TopSourceRowHigh);
-            if (top is null or < 0)
-            {
-                builder.XorA();
-            }
-
+            EmitHighToA(Cam.BottomSourceRow, top is null ? null : 0);
             builder.StoreA(RowWords.BottomSourceRowHigh);
         }
 
         if (WorksOutColumnSpan)
         {
             builder.JumpAbsolute(0xCD, ColumnSpanLabel); // CALL
+        }
+
+        void EmitHighToA(ushort low, int? row)
+        {
+            if (row is { } constant)
+            {
+                target.LoadAConstant(constant < 0 ? 0xFF : 0);
+                return;
+            }
+
+            target.LoadA(low);
+            target.AddAFromA(); // the sign to carry
+            target.SbcAFromA();
         }
     }
 

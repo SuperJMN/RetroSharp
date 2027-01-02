@@ -73,7 +73,7 @@ public interface IPortable2DZ80FamilyBandPrimitives
     /// </summary>
     void EmitAfterColumn(string again, string next);
 
-    /// <summary>A = the tile map's first row a staged column holds, and then B = how many rows. Keeps D; E too in the second.</summary>
+    /// <summary>A = the tile map's first row a staged column holds, and then, with it in E, B = how many rows. Keeps D; E too in the second.</summary>
     void EmitStagedRowToA();
 
     void EmitStagedRowsToB();
