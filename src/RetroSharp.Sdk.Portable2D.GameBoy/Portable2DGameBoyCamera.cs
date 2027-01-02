@@ -55,7 +55,7 @@ internal sealed partial class Portable2DGameBoyCamera
         if (needsCamera)
         {
             var needsRowWords = BlanksRowsPastScene || (usesPackedCameraRuntime && Streaming.StreamsRows);
-            ram.ReserveCamera(setup.Ram, needsRowWords);
+            ram.ReserveCamera(setup.Ram, needsRowWords, needsColumnRows: ChangesTiles || WorksOutColumnSpan);
         }
 
         if (usesPackedCameraRuntime)
@@ -79,6 +79,8 @@ internal sealed partial class Portable2DGameBoyCamera
     private Portable2DGameBoyRam.CameraStreamingBlock Stream => ram.CameraStreaming.Required();
 
     private Portable2DGameBoyRam.CameraRowWordsBlock RowWords => ram.CameraRowWords.Required();
+
+    private Portable2DGameBoyRam.CameraColumnRowsBlock ColumnRows => ram.CameraColumnRows.Required();
 
     private Portable2DGameBoyRam.ExtendedCameraStreamingBlock Ext => ram.ExtendedCameraStreaming.Required();
 
@@ -109,11 +111,7 @@ internal sealed partial class Portable2DGameBoyCamera
 
     internal bool CameraStartImageHoldsStartRow => CameraStart.ImageHoldsStartRow;
 
-    internal ushort ColumnFirstSourceRowAddress => ColumnFirstSourceRow;
-
-    internal ushort ColumnFirstTilemapRowAddress => ColumnFirstTilemapRow;
-
-    internal ushort ColumnRowCountAddress => ColumnRowCount;
+    internal ushort ColumnRowCountAddress => ColumnRows.Rows;
 
     internal void EmitJumpIfActiveSceneShowsOnce(string showsOnce) =>
         GameBoySceneShownOnce.EmitJumpIfActiveSceneShowsOnce(builder, Activation, showsOnce);
@@ -256,10 +254,9 @@ internal sealed partial class Portable2DGameBoyCamera
         }
 
         var streams = config.Plan.CanStreamColumns || ShownOnceScene is not null;
-        var columnRows = streams
-            ? VisibleWorldStreamColumnRows(config)
-            : Math.Min(config.StreamHeight, BackgroundTileMapWidth - config.StreamY);
-        RequireTileChanges().EmitCollectibleCameraInit(streams, columnRows, config.MapWidth);
+        RequireTileChanges().EmitCollectibleCameraInit(
+            streams ? null : Math.Min(config.StreamHeight, BackgroundTileMapWidth - config.StreamY),
+            config.MapWidth);
     }
 
     private void EmitCollectibleEdgeList(ushort targetColumn, ushort sourceColumn, ushort? sourceHigh) =>

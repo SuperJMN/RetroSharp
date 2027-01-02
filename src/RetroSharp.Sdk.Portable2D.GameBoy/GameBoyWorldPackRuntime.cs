@@ -77,6 +77,7 @@ internal sealed record GameBoyWorldPackRuntimePlan(
         bool rowsWrapAtActiveWorld,
         GameBoySceneShownOnce? shownOnce,
         bool blanksRowsPastScene,
+        int? constantColumnRows,
         bool readsCollisionRows)
     {
         GameBoyWorldPackRuntimeEmitter.Emit(
@@ -89,6 +90,7 @@ internal sealed record GameBoyWorldPackRuntimePlan(
             rowsWrapAtActiveWorld,
             shownOnce,
             blanksRowsPastScene,
+            constantColumnRows,
             readsCollisionRows);
     }
 
@@ -341,6 +343,7 @@ internal static class GameBoyWorldPackRuntimeEmitter
         bool rowsWrapAtActiveWorld = false,
         GameBoySceneShownOnce? shownOnce = null,
         bool blanksRowsPastScene = false,
+        int? constantColumnRows = null,
         bool readsCollisionRows = false)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -420,7 +423,8 @@ internal static class GameBoyWorldPackRuntimeEmitter
                 enablePackedAudioService,
                 rowsWrapAtActiveWorld,
                 shownOnce,
-                blanksRowsPastScene);
+                blanksRowsPastScene,
+                constantColumnRows);
         }
 
         if (layout.PackBase is null)

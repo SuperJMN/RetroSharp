@@ -107,9 +107,10 @@ internal sealed partial class Portable2DGameBoyTileChanges
         (!HasMultiMap && setup.Maps.Count == 1 ? setup.Maps[0].StreamY : CameraSetup.MapRowPadding)
         - background.Start.ImageRow;
 
-    // Camera setup calls this once the camera's mode, streamed rows and width are settled.
-    internal void EmitCollectibleCameraInit(bool streams, int columnRows, int mapWidth) =>
-        Primitives.EmitCameraState(Builder, streams, columnRows, mapWidth);
+    // Camera setup calls this once the camera's mode and width are settled: `imageRows` are the rows of an image the
+    // background holds whole, null under a camera that streams columns, whose rows the camera says.
+    internal void EmitCollectibleCameraInit(int? imageRows, int mapWidth) =>
+        Primitives.EmitCameraState(Builder, imageRows, mapWidth);
 
     // An activated world resets its collectible camera state to the composite map's streaming geometry before
     // transfers publish its initial tilemap.
@@ -124,8 +125,7 @@ internal sealed partial class Portable2DGameBoyTileChanges
         var streams = plan.CanStreamColumns || camera.HasShownOnceScene;
         Primitives.EmitCameraState(
             Builder,
-            streams,
-            streams ? plan.CameraColumnRows : Math.Min(multiMap.CompositeHeight, BackgroundTileMapWidth),
+            streams ? null : Math.Min(multiMap.CompositeHeight, BackgroundTileMapWidth),
             multiMap.CompositeWidth);
     }
 
@@ -264,7 +264,7 @@ internal sealed partial class Portable2DGameBoyTileChanges
 
             if (owner.CollectStreamsRows || owner.camera.BlanksRowsPastScene)
             {
-                builder.LoadA(owner.camera.ColumnFirstSourceRowAddress);
+                builder.LoadA(owner.camera.ColumnFirstSourceRow);
                 builder.LoadBFromA();
                 builder.LoadAFromE();
                 builder.SubtractB();
@@ -289,7 +289,7 @@ internal sealed partial class Portable2DGameBoyTileChanges
                 builder.JumpAbsolute(0xCD, CollectCursorLabel); // CALL
                 builder.Emit(0xD8); // RET C: the background does not hold its column
                 builder.StoreA(Col.TargetColumn);
-                builder.LoadA(owner.camera.ColumnFirstTilemapRowAddress);
+                builder.LoadA(owner.camera.ColumnFirstTilemapRow);
                 builder.Emit(0x83); // ADD A,E
                 builder.AndImmediate(BackgroundTileMapWidth - 1);
                 builder.LoadEFromA();
@@ -303,7 +303,7 @@ internal sealed partial class Portable2DGameBoyTileChanges
         {
             var builder = owner.Builder;
             var copy = builder.CreateLabel("collect_enqueue_copy");
-            builder.LoadA(owner.camera.ColumnFirstTilemapRowAddress);
+            builder.LoadA(owner.camera.ColumnFirstTilemapRow);
             builder.Emit(0x83); // ADD A,E
             builder.AndImmediate(BackgroundTileMapWidth - 1);
             builder.LoadEFromA();
@@ -333,12 +333,16 @@ internal sealed partial class Portable2DGameBoyTileChanges
             builder.StoreA(Col.StreamRows);
         }
 
-        internal void EmitCameraState(IZ80FamilyCodeBuilder target, bool streamsColumns, int streamRows, int mapWidth)
+        internal void EmitCameraState(IZ80FamilyCodeBuilder target, int? imageRows, int mapWidth)
         {
-            target.LoadAImmediate(streamsColumns ? 1 : 0);
+            target.LoadAImmediate(imageRows is null ? 1 : 0);
             target.StoreA(Col.Mode);
-            target.LoadAImmediate(streamRows);
-            target.StoreA(Col.StreamRows);
+            if (imageRows is { } rows)
+            {
+                target.LoadAImmediate(rows);
+                target.StoreA(Col.StreamRows);
+            }
+
             target.LoadAImmediate(mapWidth & 0xFF);
             target.StoreA(Col.MapWidthLow);
             target.LoadAImmediate(mapWidth >> 8);

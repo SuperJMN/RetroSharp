@@ -19,6 +19,8 @@ internal sealed class Portable2DGameBoyRam
 
     internal CameraRowWordsBlock? CameraRowWords { get; private set; }
 
+    internal CameraColumnRowsBlock? CameraColumnRows { get; private set; }
+
     internal ExtendedCameraStreamingBlock? ExtendedCameraStreaming { get; private set; }
 
     internal UnpackedStagedEdgesBlock? UnpackedStagedEdges { get; private set; }
@@ -114,13 +116,18 @@ internal sealed class Portable2DGameBoyRam
     internal void ReserveWorldActivation(IZ80FamilyRamAllocator ram) =>
         WorldActivation = ram.Reserve(fields => new WorldActivationBlock(fields));
 
-    internal void ReserveCamera(IZ80FamilyRamAllocator ram, bool needsRowWords)
+    internal void ReserveCamera(IZ80FamilyRamAllocator ram, bool needsRowWords, bool needsColumnRows)
     {
         Camera = ram.Reserve(fields => new CameraBlock(fields), Z80FamilyRamClass.HighRam);
         CameraStreaming = ram.Reserve(fields => new CameraStreamingBlock(fields), Z80FamilyRamClass.HighRam);
         if (needsRowWords)
         {
             CameraRowWords = ram.Reserve(fields => new CameraRowWordsBlock(fields), Z80FamilyRamClass.HighRam);
+        }
+
+        if (needsColumnRows)
+        {
+            CameraColumnRows = ram.Reserve(fields => new CameraColumnRowsBlock(fields), Z80FamilyRamClass.HighRam);
         }
 
         ExtendedCameraStreaming = ram.Reserve(fields => new ExtendedCameraStreamingBlock(fields));
@@ -245,6 +252,15 @@ internal sealed class Portable2DGameBoyRam
         internal RamField BottomSourceRow { get; } = ram.Field(1, "camera");
     }
 
+    // A streamed column's rows, and the entry of the unrolled copy that writes them (Portable2DGameBoyCamera.ColumnRows).
+    internal sealed class CameraColumnRowsBlock(RamBlockFields ram) : RamBlock(ram), IRamBlock
+    {
+        public static string Name => "camera_column_rows";
+
+        internal RamField Rows { get; } = ram.Field(1, "camera");
+        internal RamField CopyEntry { get; } = ram.Field(2, "camera");
+    }
+
     internal sealed class CameraStreamingBlock(RamBlockFields ram) : RamBlock(ram), IRamBlock
     {
         public static string Name => "camera_streaming";
@@ -280,7 +296,6 @@ internal sealed class Portable2DGameBoyRam
         internal RamField BottomSourceRowHigh { get; } = ram.Field(1, "camera");
         internal RamField ColumnSpanSourceRow { get; } = ram.Field(1, "camera");
         internal RamField ColumnSpanTilemapRow { get; } = ram.Field(1, "camera");
-        internal RamField ColumnSpanRows { get; } = ram.Field(1, "camera");
     }
 
     internal sealed class ExtendedCameraStreamingBlock(RamBlockFields ram) : RamBlock(ram), IRamBlock

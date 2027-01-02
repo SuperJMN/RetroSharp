@@ -99,7 +99,7 @@ internal sealed partial class Portable2DGameBoyTileChanges
         {
             var relative = owner.ram.CollectibleRows?.Relative ?? Col.Scratch;
             var builder = owner.Builder;
-            builder.LoadA(owner.camera.ColumnFirstSourceRowAddress);
+            builder.LoadA(owner.camera.ColumnFirstSourceRow);
             builder.LoadBFromA();
             builder.LoadA(row);
             if (y != 0)
@@ -112,7 +112,7 @@ internal sealed partial class Portable2DGameBoyTileChanges
             EmitCollectRelativeInColumn(relative, skip);
             builder.LoadA(relative);
             builder.LoadEFromA();
-            builder.LoadA(owner.camera.ColumnFirstTilemapRowAddress);
+            builder.LoadA(owner.camera.ColumnFirstTilemapRow);
             builder.Emit(0x83); // ADD A,E
             builder.AndImmediate(BackgroundTileMapWidth - 1);
             builder.LoadEFromA();

@@ -486,6 +486,30 @@ public sealed class GameBoyBandTests
         }
     }
 
+    [Fact]
+    public void A_scene_of_one_layer_that_only_moves_across_shows_no_row_under_the_tile_map_at_the_top()
+    {
+        // The camera of a map that is not packed: its column ends where the packed camera's does (#491).
+        const int columns = 40, streamY = 16;
+        MapLayer[] layers = [new("scene", 1, 1, Strip(columns, 2, streamY, 24)[..(columns * 40)])];
+        Write(PathOf("low.tmx"), columns, Size, layers, streamY: streamY);
+        var build = Compile("""
+            SceneAsset Low = Scene.Load("low.tmx");
+            void Main()
+            {
+                Video.Init();
+                Scene.BeginActivate(Low);
+                while (!Scene.AdvanceActivation()) { Video.WaitVBlank(); }
+                for (i16 i in 0..70) { Camera.SetX(i * 2); Camera.Apply(); Video.WaitVBlank(); }
+                while (true) { Video.WaitVBlank(); }
+            }
+            """);
+
+        Assert.True(Limits(build).Length == 0, string.Join("\n", Limits(build)));
+        Assert.False(build.Report.CodeSymbols.Any(symbol => symbol.Name == "packed_camera_commit"), "The map is packed, so its camera is not the one this covers.");
+        new Screen(build).Follows([.. Enumerable.Range(0, 70).Select(i => (i * 2, 0))], columns, layers, late: 0);
+    }
+
     [Theory]
     // Past the tile map's height and back, where its first rows must show again over the scene's.
     [InlineData(true, 3, 65, "")]

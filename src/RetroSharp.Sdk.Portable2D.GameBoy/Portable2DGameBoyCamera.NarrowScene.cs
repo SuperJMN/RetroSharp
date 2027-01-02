@@ -392,12 +392,13 @@ internal sealed partial class Portable2DGameBoyCamera
     private const int ActiveSceneRepeatTestTCycles = WramAccessTCycles + 4 + 16 + 16;
 
     // A committed column over a scene the screen shows once: the outside test, then the world's column and the jump
-    // past the blank one, or the blank column (LD A,(nn), LD C,A, the tile address, LD B,n, then per row LD (HL),n 12,
+    // past the blank one, or the blank column (LD A,(nn), LD C,A, its count and LD B,A, the tile address, then per row LD (HL),n 12,
     // the step 24 and DEC B/JR NZ 16, and a page carry's 8 more once every eight rows).
     private int NarrowSceneColumnTCycleBound(GameBoyCameraConfig config, GameBoySceneShownOnce scene)
     {
-        var rows = BlanksRowsPastScene ? VisibleScreenTileHeight + 1 : VisibleWorldStreamColumnRows(config);
-        var blank = WramAccessTCycles + 4 + BackgroundTileAddressTCycles + 8 + rows * 52 + (rows / 8 + 1) * 8;
+        int? constant = BlanksRowsPastScene ? VisibleScreenTileHeight + 1 : ConstantColumnRows;
+        var rows = constant ?? VisibleScreenTileHeight + 1;
+        var blank = WramAccessTCycles + 4 + BackgroundTileAddressTCycles + (constant is null ? WramAccessTCycles : 8) + 4 + rows * 52 + (rows / 8 + 1) * 8;
         return (scene.Width is null ? ActiveOutsideTestTCycles : OutsideSceneTestTCycles)
                + Math.Max(VisibleWorldStreamColumnTCycleBound(config) + 16, blank);
     }
