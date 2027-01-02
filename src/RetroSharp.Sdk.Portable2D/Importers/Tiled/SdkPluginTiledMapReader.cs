@@ -20,14 +20,15 @@ using RetroSharp.Sdk.Portable2D.Tiled;
 /// (<c>Source</c>), its full path (<c>Path</c>) and the full path of the file the target's importer reads for it
 /// (<c>File</c>), its variant for the target when it has one (<c>Images</c>), and each animation of the plan the targets
 /// import (<see cref="TiledBackgroundAnimationPlan"/>), as its frames' durations in 60 Hz ticks, in the plan's order
-/// (<c>Animations</c>, #4945). That plan animates the tiles the program draws ([tile_name] arguments, collected tiles) beside those
-/// the map places, whose names the preparation decides after the analyses (<see cref="SdkStaticSetupPlan.WorldSetTileNames"/>):
-/// one reader reads with the names it is given (<c>drawn</c>) and keeps each map it read, so the preparation can
-/// ask whether the names it decides keep those readings (<see cref="Keeps"/>).
+/// (<c>Animations</c>, #4945). That plan animates, beside the tiles the map shows at rest,
+/// those the program draws ([tile_name] arguments, collected tiles; <see cref="SdkStaticSetupPlan.WorldSetTileNames"/>)
+/// and those of the layers a scene shows in a form of their own (<see cref="SdkStaticSetupPlan.GidsApart"/>), which the
+/// preparation decides after the analyses: one reader reads with the setup it is given (<c>setup</c>) and keeps each map
+/// it read, so the preparation can ask whether the setup it decides keeps those readings (<see cref="Keeps"/>).
 /// </summary>
 /// <param name="targetId">The target whose variants of a map's images the reading names.</param>
-/// <param name="drawn">The names the program draws, as the preparation that reads with them decided them.</param>
-internal sealed class SdkPluginTiledMapReader(string targetId, IReadOnlyList<WorldSetTileName> drawn)
+/// <param name="setup">The setup an earlier run of the preparation decided, or null for the first.</param>
+internal sealed class SdkPluginTiledMapReader(string targetId, SdkStaticSetupPlan? setup)
 {
     // A .tmx map may write a rotation JSON has no number for (NaN), which reaches the plugin as the importer read it.
     private static readonly JsonSerializerOptions Options = new() { NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals };
@@ -57,7 +58,7 @@ internal sealed class SdkPluginTiledMapReader(string targetId, IReadOnlyList<Wor
         if (resourceId != Portable2DIds.WorldAssetResourceId)
             throw new SdkPluginContractException($"Portable2D reads the file of a scene, font or sprite, not of a '{resourceId}' resource.");
         var map = LogicalTiledMapImporter.Load(resolvedPath);
-        var animations = map.Animations(Path.GetFileName(resolvedPath), drawn);
+        var animations = Animations(map, resolvedPath, setup);
         read[resolvedPath] = (map, animations);
         return JsonSerializer.SerializeToElement(new
         {
@@ -91,20 +92,23 @@ internal sealed class SdkPluginTiledMapReader(string targetId, IReadOnlyList<Wor
     }
 
     /// <summary>
-    /// Whether every map this reader read animates the same tiles with the names <paramref name="decided"/> as with those
-    /// it read with: a preparation that decides names a reading does not keep reads again with them. Names whose plan
-    /// cannot be built keep no reading, so that the reading again with them reports why, at the map's declaration.
+    /// Whether every map this reader read animates the same tiles with the setup <paramref name="decided"/> as with the
+    /// one it read with: a preparation that decides one a reading does not keep reads again with it. A setup whose
+    /// animations cannot be built keeps no reading, so that the reading again with it reports why, at the map's declaration.
     /// </summary>
-    public bool Keeps(IReadOnlyList<WorldSetTileName> decided) =>
+    public bool Keeps(SdkStaticSetupPlan decided) =>
         read.All(entry => Roots(entry.Value.Map, entry.Key, decided)?
             .SequenceEqual(entry.Value.Animations.Definitions.Select(animation => (animation.TilesetIndex, animation.RootLocalTileId))) ?? false);
 
-    // The roots of the animations the targets' imports build for the map with the names, none when they cannot build it.
-    private static IEnumerable<(int TilesetIndex, int RootLocalTileId)>? Roots(LogicalTiledMap map, string resolvedPath, IReadOnlyList<WorldSetTileName> names)
+    private static TiledBackgroundAnimationPlan Animations(LogicalTiledMap map, string resolvedPath, SdkStaticSetupPlan? setup) =>
+        map.Animations(Path.GetFileName(resolvedPath), setup?.WorldSetTileNames, setup?.GidsApart(resolvedPath));
+
+    // The roots of the animations the targets' imports build for the map with the setup, none when they cannot build it.
+    private static IEnumerable<(int TilesetIndex, int RootLocalTileId)>? Roots(LogicalTiledMap map, string resolvedPath, SdkStaticSetupPlan decided)
     {
         try
         {
-            return map.Animations(Path.GetFileName(resolvedPath), names).Definitions.Select(animation => (animation.TilesetIndex, animation.RootLocalTileId)).ToList();
+            return Animations(map, resolvedPath, decided).Definitions.Select(animation => (animation.TilesetIndex, animation.RootLocalTileId)).ToList();
         }
         catch (CompilerDiagnosticException)
         {

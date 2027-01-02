@@ -234,7 +234,7 @@ public sealed record SdkStaticSetupPlan(
                     scene.Declaration?.Handle.Name)
                 {
                     Location = map.WorldLayerAt,
-                    LayeredMap = map.HasOtherLayers ? (scene.Declaration?.Handle.Name ?? Path.GetFileName(scene.Path), map) : null,
+                    LayeredMap = map.HasOtherLayers ? (scene.Declaration?.Handle.Name ?? Path.GetFileName(scene.Path), scene.Path, map) : null,
                 };
             }));
     }
@@ -266,6 +266,13 @@ public sealed record SdkStaticSetupPlan(
 
     /// <summary>The layer plan of the declared scene of a handle symbol, or of the program's unnamed scene; null for one without other layers.</summary>
     public LayerPlan? LayersOf(string? symbol) => Scenes.FirstOrDefault(scene => scene.Symbol == symbol && scene.Layers is not null).Layers?.Plan;
+
+    /// <summary>
+    /// The tiles of the layers that some scene of the map file at a resolved <paramref name="path"/> shows in a form of
+    /// their own (<see cref="LayerPlan.GidsApart"/>).
+    /// </summary>
+    internal IEnumerable<uint> GidsApart(string path) =>
+        Scenes.Where(scene => scene.LayeredMap?.Path == path).SelectMany(scene => scene.Layers?.Plan.GidsApart ?? []).Distinct();
 
     // The Tiled files of the program's scenes: each declared scene, with its declaration, then each world_load. A world
     // strip composes its map from an image and a world map gives its numbers, so neither has one.

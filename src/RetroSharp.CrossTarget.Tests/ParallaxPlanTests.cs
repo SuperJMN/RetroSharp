@@ -73,6 +73,23 @@ public sealed class ParallaxPlanTests
         Assert.Empty(Plan(map, LayerConsole.None).Warnings.Where(warning => warning.Message.Contains("'trees'")));
     }
 
+    [Theory]
+    [InlineData(ScrollAxes.None)]
+    [InlineData(ScrollAxes.Horizontal | ScrollAxes.Vertical)]
+    public void A_layer_at_the_speed_of_the_scene_needs_no_form_wherever_its_offset_puts_it(ScrollAxes repeats)
+    {
+        var map = Map(
+            new LogicalTileLayer(1, "moved", Rows(0, 40)) { OffsetX = 16, OffsetY = 8 },
+            new LogicalTileLayer(2, "scene", Rows(10, 30)));
+        var console = new Takes(bands: 1, planes: 1);
+
+        var plan = LayerPlan.Create(map, View with { Repeats = repeats }, console);
+
+        Assert.All(plan.Groups, group => Assert.Equal(LayerShow.Merged, group.Show));
+        Assert.Equal(0, console.Asked);
+        Assert.Empty(plan.Warnings);
+    }
+
     [Fact]
     public void Equal_layers_with_another_between_them_stay_apart_so_the_order_they_are_painted_in_holds()
     {

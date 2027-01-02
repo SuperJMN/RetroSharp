@@ -2,6 +2,7 @@ namespace RetroSharp.MegaDrive.Tests;
 
 using RetroSharp.Core;
 using RetroSharp.Sdk;
+using RetroSharp.Sdk.CompilerModel;
 using RetroSharp.Sdk.Portable2D;
 using RetroSharp.Sdk.Portable2D.MegaDrive;
 using RetroSharp.TestSupport;
@@ -1861,12 +1862,12 @@ public sealed partial class SpriteTests : IDisposable
 
     private MegaDriveImage Build(string source) => MegaDriveRomCompiler.Compile(Prepare(source), new Portable2DMegaDriveLowering());
 
-    private IFrontendProgram Prepare(string source, string? directory = null, Portable2DFrontend? frontend = null) => (frontend ?? Portable2DMegaDriveLowering.Frontend).Prepare(
+    private IFrontendProgram Prepare(string source, string? directory = null, Portable2DFrontend? frontend = null, SdkPluginRegistry? plugins = null) => (frontend ?? Portable2DMegaDriveLowering.Frontend).Prepare(
         new("import RetroSharp.Portable2D;\n" + source, MegaDriveRomCompiler.Intrinsics, MegaDriveRomCompiler.Capabilities)
         {
             BaseDirectory = directory ?? folder.FullName,
             BaseLibraryRegistry = Portable2DTestLibrary.Registry,
-            PluginRegistry = Portable2DTestLibrary.WithPortable2D(null),
+            PluginRegistry = Portable2DTestLibrary.WithPortable2D(plugins),
         });
 
     private static (byte R, byte G, byte B)? Ink(int x, int y) =>

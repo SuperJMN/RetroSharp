@@ -144,7 +144,8 @@ public sealed class LayerPlan
         for (var index = 0; index < facts.Count; index++)
         {
             var (group, cover) = facts[index];
-            if (group.X == scene.Group.X && group.Y == scene.Group.Y)
+            var (across, down) = (group.X.Step != scene.Group.X.Step, group.Y.Step != scene.Group.Y.Step);
+            if (!across && !down)
             {
                 groups.Add(group);
                 continue;
@@ -152,8 +153,8 @@ public sealed class LayerPlan
 
             var limits = new List<string>();
             LayerGroup? taken = null;
-            var wraps = (view.Repeats.HasFlag(ScrollAxes.Horizontal) && group.X != scene.Group.X ? "horizontally" : null)
-                ?? (view.Repeats.HasFlag(ScrollAxes.Vertical) && group.Y != scene.Group.Y ? "vertically" : null);
+            var wraps = (view.Repeats.HasFlag(ScrollAxes.Horizontal) && across ? "horizontally" : null)
+                ?? (view.Repeats.HasFlag(ScrollAxes.Vertical) && down ? "vertically" : null);
             if (wraps is not null)
             {
                 limits.Add($"the scene repeats {wraps}, where a layer at another speed would jump");
@@ -206,8 +207,8 @@ public sealed class LayerPlan
             var shiftY = ((int)layer.OffsetY / tileHeight - (int)sceneLayer.OffsetY / tileHeight) * tileHeight;
             foreach (var (x, y, right, below) in new[] { (other.Group.X, other.Group.Y, 0, 0), (scene.Group.X, scene.Group.Y, shiftX, shiftY) })
             {
-                var down = Apart(group.Y, y, downRange, below);
-                var across = Apart(group.X, x, acrossRange, right);
+                var down = Distance(group.Y, y, downRange, below);
+                var across = Distance(group.X, x, acrossRange, right);
                 var meets = how == LayerShow.Band
                     ? Overlap(cover.Lines, other.Cover.Lines, down)
                     : cover.Rows.Any(row => other.Cover.Rows.Any(behind =>
@@ -234,15 +235,20 @@ public sealed class LayerPlan
             $"Tiled layer '{layer.Name}' is drawn with the scene and moves as it does: its parallax factor ({layer.ParallaxX}, {layer.ParallaxY}) shows as ({map.Scene.ParallaxX}, {map.Scene.ParallaxY}), because {string.Join(", and ", @group.Limits)}. The build report's 'layers' section lists how every layer is shown."));
 
     /// <summary>
+    /// The global id, without flip flags, of every tile of the layers shown in a form of their own, in ascending order:
+    /// what lies in front of one where the map is at rest may not once it moves.
+    /// </summary>
+    public IReadOnlyList<uint> GidsApart =>
+        [.. Apart.SelectMany(layer => layer.Gids).Select(LogicalTileset.CleanTiledGid).Where(gid => gid != 0).Distinct().Order()];
+
+    private IEnumerable<LogicalTileLayer> Apart => Groups.Where(group => group.Show != LayerShow.Merged).SelectMany(group => group.Layers);
+
+    /// <summary>
     /// What each 8x8 cell of the world slice shows of the layers drawn with the scene, looked up in tiles as
     /// <see cref="LogicalTiledMap.Compose"/> does.
     /// </summary>
-    public T[] ScenePicture<T>(IReadOnlyDictionary<uint, T[]> tiles) where T : struct
-    {
-        var apart = Groups.Where(group => group.Show != LayerShow.Merged).SelectMany(group => group.Layers)
-            .ToHashSet<LogicalTileLayer>(ReferenceEqualityComparer.Instance);
-        return map.Compose(tiles, without: apart);
-    }
+    public T[] ScenePicture<T>(IReadOnlyDictionary<uint, T[]> tiles) where T : struct =>
+        map.Compose(tiles, without: Apart.ToHashSet<LogicalTileLayer>(ReferenceEqualityComparer.Instance));
 
     /// <summary>
     /// What each 8x8 cell of a group's own art shows, over the whole map and wherever the group lies, looked up in tiles
@@ -286,7 +292,7 @@ public sealed class LayerPlan
 
     // The least and the most that a layer's position is ahead of another's over the camera's range, when the other's art
     // is drawn some pixels further on.
-    private static (long Least, long Most) Apart(LayerMotion one, LayerMotion other, (int First, int Last) range, int further)
+    private static (long Least, long Most) Distance(LayerMotion one, LayerMotion other, (int First, int Last) range, int further)
     {
         var (least, most) = (long.MaxValue, long.MinValue);
         for (var camera = range.First; camera <= range.Last; camera++)

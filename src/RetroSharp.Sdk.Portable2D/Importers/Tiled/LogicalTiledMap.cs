@@ -94,16 +94,11 @@ public sealed class LogicalTiledMap
     // Whether the map draws a layer besides its scene, which shows around the world slice too.
     public bool HasOtherLayers => VisibleLayers.Any(layer => !ReferenceEquals(layer, Scene));
 
-    // The animations of the tiles the map shows or the program draws. A layer at another speed than the scene counts with
-    // all its art, as what lies in front of it here may not once it moves.
-    public TiledBackgroundAnimationPlan Animations(string name, IReadOnlyList<WorldSetTileName>? setTileNames = null) =>
-        TiledBackgroundAnimationPlan.Create(this, WorldTileChanges.Gids(this, name, setTileNames).Concat(VisibleLayers
-            .Where(layer => layer.ParallaxX != Scene.ParallaxX || layer.ParallaxY != Scene.ParallaxY)
-            .SelectMany(OwnGids)));
-
-    // Every tile gid, without flip flags, that a layer holds, in ascending order.
-    public static uint[] OwnGids(LogicalTileLayer layer) =>
-        [.. layer.Gids.Select(LogicalTileset.CleanTiledGid).Where(gid => gid != 0).Distinct().Order()];
+    // The animations of the tiles the map shows at rest or the program draws, and of those of the layers a target shows
+    // in a form of their own (LayerPlan.GidsApart).
+    public TiledBackgroundAnimationPlan Animations(
+        string name, IReadOnlyList<WorldSetTileName>? setTileNames = null, IEnumerable<uint>? apart = null) =>
+        TiledBackgroundAnimationPlan.Create(this, WorldTileChanges.Gids(this, name, setTileNames).Concat(apart ?? []));
 
     // Resolved collision flags for the expanded world slice (Width * Height).
     public WorldTileFlags[] WorldFlags { get; }

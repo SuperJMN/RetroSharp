@@ -64,7 +64,7 @@ internal sealed class MegaDriveRoom
         if (g.StreamY != 0)
             throw Diagnostics.Error(scene.Span, DiagnosticCodes.SdkOperationTarget,
                 $"Mega Drive streams from row zero. Set retrosharpStreamY to 0 in '{name}'.");
-        var animation = map.Animations(name, names);
+        var animation = map.Animations(name, names, BackGids);
         animations = animation.Definitions;
         int parts = g.TileScaleX * g.TileScaleY;
         if (animations.Count != 0 && parts > Vdp.AnimatedPatterns)
@@ -104,7 +104,7 @@ internal sealed class MegaDriveRoom
     }
 
     // Plane B can show rows of its layers that the scene's slice leaves out.
-    private IEnumerable<uint> BackGids => (BackLayers?.Layers ?? []).SelectMany(LogicalTiledMap.OwnGids).Distinct();
+    private IReadOnlyList<uint> BackGids => layers?.GidsApart ?? [];
 
     public Exception PaletteOverflow(PalettePlanDiagnostic diagnostic)
     {

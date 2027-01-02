@@ -209,33 +209,33 @@ internal static class TargetFrontendPreparation
     /// <see cref="SdkHud.UsesSprites"/>), follows from its camera, known once it is lowered: the first run takes the
     /// value a camera that scrolls the map gives on the target. The tiles the program draws ([tile_name] arguments, collected
     /// tiles, <c>SdkStaticSetupPlan.WorldSetTileNames</c>) follow the code the analyses' constants select, and the
-    /// analyses read each scene's animated tiles, those of drawn tiles included (#4945): the first run reads with none.
-    /// When the first run decides another HUD value the program reads, or drawn tiles that animate other tiles of a map
-    /// its analyses read, the preparation runs once more with the inputs it decided, which must then settle. A program
-    /// whose camera scrolls the map only where Hud.UsesSprites is false never settles, an error at that camera. The layers
-    /// of a Tiled scene are shown as <paramref name="layers"/> says the console can.
+    /// analyses read each scene's animated tiles, those of drawn tiles and of layers with a form of their own included
+    /// (#4945): the first run reads with none. When the first run decides another HUD value the program reads, or drawn
+    /// tiles or layers that animate other tiles of a map its analyses read, the preparation runs once more with the inputs
+    /// it decided, which must then settle. A program whose camera scrolls the map only where Hud.UsesSprites is false
+    /// never settles, an error at that camera. The layers of a Tiled scene are shown as <paramref name="layers"/> says the
+    /// console can.
     /// </summary>
     internal static PreparedTargetProgram Prepare(FrontendRequest options, LayerConsole? layers = null)
     {
         layers ??= LayerConsole.None;
         var targetId = options.BaseTargetIntrinsics.TargetId;
         var scrolling = options.Capabilities.ScrollsBackgroundWhole;
-        var maps = new SdkPluginTiledMapReader(targetId, []);
+        var maps = new SdkPluginTiledMapReader(targetId, null);
         var (prepared, reads) = PrepareOnce(options, layers, scrolling, maps);
         var hudSprites = reads ? prepared.StaticSetupPlan.Hud.UsesSprites : scrolling;
-        var drawn = prepared.StaticSetupPlan.WorldSetTileNames;
-        if (hudSprites != scrolling || !maps.Keeps(drawn))
+        if (hudSprites != scrolling || !maps.Keeps(prepared.StaticSetupPlan))
         {
-            maps = new SdkPluginTiledMapReader(targetId, drawn);
+            maps = new SdkPluginTiledMapReader(targetId, prepared.StaticSetupPlan);
             (prepared, reads) = PrepareOnce(options, layers, hudSprites, maps);
             if (reads && prepared.StaticSetupPlan.Hud.UsesSprites != hudSprites)
             {
                 throw prepared.StaticSetupPlan.Hud.SpritesNeverSettle();
             }
 
-            if (!maps.Keeps(prepared.StaticSetupPlan.WorldSetTileNames))
+            if (!maps.Keeps(prepared.StaticSetupPlan))
             {
-                throw new InternalCompilerError("The tiles the program draws changed with the animated tiles its analyses read.");
+                throw new InternalCompilerError("The tiles the program animates changed with the animated tiles its analyses read.");
             }
         }
 

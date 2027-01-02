@@ -1,7 +1,9 @@
 namespace RetroSharp.MegaDrive.Tests;
 
 using RetroSharp.Core;
+using RetroSharp.Sdk;
 using RetroSharp.Sdk.CompilerModel;
+using RetroSharp.Sdk.Plugin;
 using RetroSharp.Sdk.Portable2D;
 using RetroSharp.Sdk.Portable2D.MegaDrive;
 using RetroSharp.Sdk.Portable2D.Tiled;
@@ -259,6 +261,37 @@ public sealed partial class SpriteTests
         Assert.Contains(0, turns);
         Assert.Contains(1, turns);
         Assert.DoesNotContain(-1, turns);
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    // Plane B takes no layer faster than the scene: it is drawn with it, which hides its animated tiles wherever the camera goes.
+    [InlineData(2, 0)]
+    public void An_analysis_reads_the_animated_tiles_the_map_at_rest_hides_only_of_a_layer_at_its_own_speed(double factor, int animations)
+    {
+        Layered("room.tmx", 64,
+        [
+            new("sky", factor, 1, [.. Enumerable.Repeat(Blinking, 64 * 28)]),
+            new("scene", 1, 1, [.. Enumerable.Repeat(Green, 64 * 28)]),
+        ]);
+        int read = -1;
+        var plugins = SdkPluginRegistry.Empty.Register(new SdkPluginDescriptor(
+            "Tests.Reader", "1", SdkPluginDescriptor.StaticCompilerAbi, new("Tests.Reader", ""),
+            [], [], [], [], [], SdkPluginCompatibilityDescriptor.Unspecified,
+            ProgramAnalyzers: [new SdkPluginProgramAnalyzer("Tests.Reader.Animations", analysis => read = analysis
+                .ReadResource(analysis.View.Declarations.Single(symbol => symbol.Name == "Stage")).GetProperty("Animations").GetArrayLength())]));
+
+        Prepare("""
+            SceneAsset Stage = Scene.Load("room.tmx");
+            void Main()
+            {
+                Video.Init();
+                for (i16 i in 0..100) { Camera.SetPosition(i, 0); Camera.Apply(); Video.WaitVBlank(); }
+                while (true) { Video.WaitVBlank(); }
+            }
+            """, plugins: plugins);
+
+        Assert.Equal(animations, read);
     }
 
     [Fact]
