@@ -17,8 +17,8 @@ public sealed partial class Portable2DMegaDriveLowering
     private Cartridge rom => video.Rom;
     private VdpArt art = null!;
     private bool applies;
-    private sealed class ScrollRam(RamBlockFields fields, bool strip, int planes, int changes, int taken, bool activates)
-        : PlaneRam(fields, RunBytes(changes, changes), !strip, activates)
+    private sealed class ScrollRam(RamBlockFields fields, bool strip, int planes, int runs, int cells, int taken, bool activates, int changes)
+        : PlaneRam(fields, RunBytes(runs, cells), !strip, activates)
     {
         public RamField Phase { get; } = fields.Field(2, used: strip);
         public RamField TargetY { get; } = fields.Field(2);
@@ -67,7 +67,8 @@ public sealed partial class Portable2DMegaDriveLowering
         if (art.Strip != null || room != null)
         {
             var fields = new RamBlockFields(room == null ? "strip" : "room");
-            scroll = new(fields, art.Strip != null, Planes, ChangeSlots, TakenBytes, Activates);
+            PlanBands();
+            scroll = new(fields, art.Strip != null, Planes, FrontRuns - EdgeRuns, FrontCells - EdgeCells, TakenBytes, Activates, ChangeSlots);
             video.Reserve(fields);
             if (HasBack)
             {
@@ -75,10 +76,11 @@ public sealed partial class Portable2DMegaDriveLowering
                 back = new(behind, Activates);
                 video.Reserve(behind);
             }
+            if (work != null) ReserveBands(work);
             if (SetsTiles) ReserveChanges();
-            video.ExtraClocks += room == null ? 1300 : 150 + 50 * Planes;
-            if (room != null && QueuesFront) video.ExtraClocks += EdgeClocks(ChangeSlots);
-            if (BackStreams) video.ExtraClocks += EdgeClocks(0);
+            video.ExtraClocks += room == null ? 1300 : PlaneScrollClocks(Planes);
+            if (room != null && QueuesFront) video.ExtraClocks += Vdp.RunClocks(FrontRuns, FrontCells);
+            if (BackStreams) video.ExtraClocks += Vdp.RunClocks(EdgeRuns, EdgeCells);
             var animated = rooms.Where(scene => scene.Frames.Count != 0).ToArray();
             if (animated.Length != 0 && SdkAnimationTimers.HasTimers(index)) animations = new(animated, video);
             video.WidePlane = room != null;
@@ -93,6 +95,8 @@ public sealed partial class Portable2DMegaDriveLowering
             video.Reserve(fields);
             video.ExtraClocks += 180 + 24 * effectCount;
         }
+        // The HUD takes more frames over a change where the rest of the picture leaves it less of the blank.
+        textCapacity = Math.Clamp(video.SpareCells, 1, Capabilities.TilemapQueueCapacity - ChangeSlots);
         if (Covers)
         {
             var fields = new RamBlockFields("page");
@@ -149,6 +153,7 @@ public sealed partial class Portable2DMegaDriveLowering
                     rom.Instruction(0x4278, back!.X);
                     rom.Instruction(0x4278, back.Y);
                 }
+                if (HasBands) BootBands();
                 if (SetsTiles) rom.Instruction(0x4238, change.Count);
                 if (ChangeSlots != 0) rom.Instruction(0x4278, scroll.Queued);
             }
@@ -357,6 +362,7 @@ public sealed partial class Portable2DMegaDriveLowering
                 rom.Label(picture.Label);
                 rom.Data(picture.Cells);
             }
+            if (HasBands) BandData(scene);
             animations?.Data(scene);
             if (readsFlags || Activates && rooms.Length == 1)
             {

@@ -257,6 +257,7 @@ public sealed record SdkStaticSetupPlan(
                 new LayerView((screen.Width, screen.Height), playfieldRows * capabilities.TileSize.Height, capabilities.BackgroundBufferTiles)
                 {
                     Repeats = Axes(scene.RepeatsHorizontally, scene.RepeatsVertically),
+                    Moves = camera.MovingAxes,
                     Free = Axes(camera.MovesFreely(ScrollAxes.Horizontal), camera.MovesFreely(ScrollAxes.Vertical)),
                     HasPages = CoversScene,
                 },

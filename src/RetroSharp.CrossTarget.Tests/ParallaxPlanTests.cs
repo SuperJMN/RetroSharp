@@ -114,6 +114,21 @@ public sealed class ParallaxPlanTests
         Assert.Empty(plane.Warnings);
     }
 
+    [Fact]
+    public void A_band_lies_over_a_layer_that_has_a_plane_of_its_own()
+    {
+        var map = Map(
+            new LogicalTileLayer(1, "far", Rows(0, 40)) { ParallaxX = 0.25 },
+            new LogicalTileLayer(2, "near", Rows(0, 6)) { ParallaxX = 0.5 },
+            new LogicalTileLayer(3, "scene", Rows(10, 30)));
+
+        var plan = Plan(map, new Takes(bands: 1, planes: 1));
+
+        Assert.Equal([LayerShow.Plane, LayerShow.Band, LayerShow.Merged], plan.Groups.Select(group => group.Show));
+        // Without the plane the layer behind is in the scene's picture, where the two would share scanlines.
+        Assert.Equal(LayerShow.Merged, Plan(map, new Takes(bands: 1)).Groups[1].Show);
+    }
+
     [Theory]
     // The clouds stay at the top of the screen and the scene scrolls up under them.
     [InlineData(0, LayerShow.Merged)]
@@ -329,19 +344,23 @@ public sealed class ParallaxPlanTests
 
     [Theory]
     [MemberData(nameof(Targets))]
-    public void Every_console_gives_its_planes_to_the_layers_from_the_back_warns_of_the_others_and_reports_the_speed_it_shows(string target)
+    public void Every_console_shows_the_bands_it_can_warns_of_the_other_layers_and_reports_the_speed_it_shows(string target)
     {
         var build = ManifestBuilds.Build(ManifestBuilds.Samples().Single(sample => sample.Id == "parallax-landscape"), target);
 
-        var planes = target == "md" ? 1 : 0;
-        string[] layers = ["background", "ridge", "hills", "trees", "foreground", "scene"];
+        string[] layers = ["background", "ridge", "hills", "trees", "foreground"];
+        string[] merged = target == "md" ? [] : layers;
 
-        Assert.Equal(layers[planes..^1], layers.Where(layer => (build.Output + build.Errors).Contains($"warning RS2006: Tiled layer '{layer}' is drawn with the scene")));
+        Assert.Equal(merged, layers.Where(layer => (build.Output + build.Errors).Contains($"warning RS2006: Tiled layer '{layer}' is drawn with the scene")));
         using var report = JsonDocument.Parse(File.ReadAllText(build.BuildReport));
         var groups = Assert.Single(report.RootElement.GetProperty("layers").EnumerateArray().ToArray()).GetProperty("groups").EnumerateArray().ToArray();
         Assert.Equal(6, groups.Length);
-        Assert.All(groups[..planes], group => Assert.Equal(("plane", 0), (group.GetProperty("shown").GetString(), EffectiveX(group))));
-        Assert.All(groups[planes..], group => Assert.Equal(("merged", 1), (group.GetProperty("shown").GetString(), EffectiveX(group))));
+        Assert.All(groups, group =>
+        {
+            var name = group.GetProperty("layers")[0].GetString();
+            var apart = name != "scene" && !merged.Contains(name);
+            Assert.Equal((apart ? "band" : "merged", apart ? group.GetProperty("factor")[0].GetDouble() : 1), (group.GetProperty("shown").GetString(), EffectiveX(group)));
+        });
         Assert.Equal(0.15, groups[1].GetProperty("factor")[0].GetDouble());
 
         static double EffectiveX(JsonElement group) => group.GetProperty("effectiveFactor")[0].GetDouble();

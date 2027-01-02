@@ -153,6 +153,7 @@ public sealed partial class Portable2DMegaDriveLowering
         Set(scroll.Left, scene.X / 8);
         Set(scroll.Top, scene.Y / 8);
         rom.Instruction(0x11FC, video.HoldDisplay ? 0 : 1); rom.Word(scroll.Visible);
+        if (HasBands) LoadBands(scene);
         if (Streams) SeedView(Front);
         else Seed(Front, scene.Front.Width - scene.X / 8, scene.Front.Height - scene.Y / 8);
         if (HasBack) LoadBack(scene);

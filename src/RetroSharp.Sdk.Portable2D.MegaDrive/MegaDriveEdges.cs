@@ -18,7 +18,7 @@ public sealed partial class Portable2DMegaDriveLowering
         public RamField Y { get; } = fields.Field(2); // last, next to the strip's phase
 
         private static int SeedBytes => RunBytes(2, Capabilities.BackgroundBufferTiles.Width) + 2;
-        private static int QueueBytes => RunBytes(EdgeRuns, Capabilities.MaxBackgroundTileWritesPerFrame) + 2;
+        private static int QueueBytes => RunBytes(EdgeRuns, EdgeCells) + 2;
     }
 
     private sealed class BackRam(RamBlockFields fields, bool activates) : PlaneRam(fields, 0, true, activates)
@@ -41,8 +41,10 @@ public sealed partial class Portable2DMegaDriveLowering
     private Plane Back => new(".back", Vdp.PlaneB, back!, scene => scene.Back!);
 
     private const int EdgeRuns = 4; // a column and a row, each across the plane's end
+    private static int EdgeCells => Capabilities.MaxBackgroundTileWritesPerFrame;
+    private int FrontRuns => (work?.Runs ?? EdgeRuns) + ChangeSlots;
+    private int FrontCells => (work?.Cells ?? EdgeCells) + ChangeSlots;
     private static int RunBytes(int runs, int cells) => Vdp.RunHeaderBytes * runs + 2 * cells;
-    private static int EdgeClocks(int changes) => Vdp.RunClocks(EdgeRuns + changes, Capabilities.MaxBackgroundTileWritesPerFrame + changes);
 
     private bool HasBack => rooms.Any(scene => scene.Back != null);
     private bool BackStreams => rooms.Any(scene => scene.BackLayers is { Resident: false });
@@ -53,6 +55,7 @@ public sealed partial class Portable2DMegaDriveLowering
     {
         Stage(0, scroll);
         if (HasBack) Stage(2, back!);
+        if (HasBands) rom.Reference(0x4EB9, "$spanBands");
 
         void Stage(int at, PlaneRam plane)
         {
@@ -63,12 +66,17 @@ public sealed partial class Portable2DMegaDriveLowering
         }
     }
 
-    private void RoomScroll() => video.Scroll(1, scroll.Across, Planes, scroll.Down);
+    private void RoomScroll()
+    {
+        if (work != null) video.Spans(bands.Spans, work.Planes, work.LinesAnEntry);
+        video.Scroll(work == null ? 1 : 0, scroll.Across, Planes, scroll.Down);
+    }
 
     private void PrepareEdges(MegaDriveRoom scene)
     {
         rom.Word(0x2A42); rom.Word(0x2C43); // preserve D2/D3 in A5/A6
         rom.Instruction(0x4238, scroll.Restart);
+        if (HasBands) PlaceBands();
         if (QueuesFront)
         {
             rom.Instruction(0x47F8, scroll.Edges);
@@ -113,9 +121,11 @@ public sealed partial class Portable2DMegaDriveLowering
         rom.Instruction(0x3238, plane.Ram.Y);
         rom.Word(0xE640); rom.Word(0xE641); // signed tile coordinates
         rom.Word(0x3F00); rom.Word(0x3F01);
-        Edge(plane.Ram.Left, scene.Stream.Columns, scene.Step.Horizontal, 0, plane.Label("column"));
+        bool strips = plane.IsFront && HasBands;
+        if (strips) StageStripColumns(scene);
+        else Edge(plane.Ram.Left, scene.Stream.Columns, scene.Step.Horizontal, 0, plane.Label("column"));
         rom.Word(0x3217); rom.Instruction(0x302F, 2);
-        Edge(plane.Ram.Top, scene.Stream.Rows, scene.Step.Vertical, 1, plane.Label("row"));
+        Edge(plane.Ram.Top, scene.Stream.Rows, scene.Step.Vertical, 1, strips ? "$stripRow" : plane.Label("row"));
         rom.Instruction(0x31DF, plane.Ram.Top);
         rom.Instruction(0x31DF, plane.Ram.Left);
 
@@ -176,6 +186,7 @@ public sealed partial class Portable2DMegaDriveLowering
     {
         video.RunRoutine();
         PlaneRoutines(Front, scene, Streams);
+        if (HasBands) BandRoutines();
         if (!HasBack) return;
         PlaneRoutines(Back, scene, BackStreams);
         if (BackStreams)
@@ -197,9 +208,9 @@ public sealed partial class Portable2DMegaDriveLowering
                 Routine(motion.Place(Word(camera), Word(position), back.Placing));
             }
         }
-
-        static RuntimeWord Word(int address) => new((ushort)(address + 1), (ushort)address);
     }
+
+    private static RuntimeWord Word(int address) => new((ushort)(address + 1), (ushort)address);
 
     // The same span writer fills the view at boot and on a jump, and takes
     // the edges and single cells of a step.
@@ -211,7 +222,13 @@ public sealed partial class Portable2DMegaDriveLowering
         rom.Word(0x3F00); rom.Word(0x3F01);
         rom.Instruction(0x3238, plane.Ram.Top);
         var next = rom.Here();
-        rom.Instruction(0x3038, plane.Ram.Left);
+        bool strips = plane.IsFront && HasBands;
+        if (strips)
+        {
+            rom.Reference(0x4EB9, "$mover");
+            rom.Instruction(0x302C, 2); // the column the plane holds
+        }
+        else rom.Instruction(0x3038, plane.Ram.Left);
         rom.Instruction(0x362F, 2); // MOVE.W 2(SP),D3
         rom.Instruction(0x47F8, plane.Ram.Edges);
         rom.Reference(0x4EB9, plane.Label("span"));
@@ -225,6 +242,13 @@ public sealed partial class Portable2DMegaDriveLowering
         rom.Word(0x240D); rom.Word(0x260E);
         rom.Word(0x4E75);
 
+        if (strips)
+        {
+            rom.Label("$stripRow");
+            rom.Reference(0x4EB9, "$mover");
+            rom.Word(0x3014);
+            rom.Word(0xE640);
+        }
         Span("row", stream.Columns, 0);
         if (streams) Span("column", stream.Rows, 1);
 
@@ -235,6 +259,7 @@ public sealed partial class Portable2DMegaDriveLowering
             rom.Label(plane.Label(label));
             rom.Word(0x7600 | along.LeadingEdge);
             if (advance == 0) rom.Label(plane.Label("span"));
+            else if (strips) rom.Label("$columnSpan");
             BeginPlaneRead(plane);
             var open = rom.Here();
             rom.Word(0x3400 | advance);

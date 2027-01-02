@@ -221,12 +221,44 @@ portable PNG, then NES and Game Boy variants.
 
 ### Layers at another speed
 
-One group of a map's [layers](Portable2DScenes.md#tiled-layers) moves at its own parallax
-factor on both axes, on the 64×32 plane B at $E000–$EFFF. It is the first one
-from the back that plane B can hold. The others are drawn with the scene, and
-the build warns of them. Plane B refuses:
+A map's [layers](Portable2DScenes.md#tiled-layers) move at their own parallax
+factor in two ways. A layer on rows of its own is a band of plane A, where the
+scene is, and one that shares rows with the scene takes the 64×32 plane B at
+$E000–$EFFF, behind it. The ones that fit neither are drawn with the scene, and
+the build warns of them.
 
-- a second group, and any band of scanlines;
+A band moves across through the VDP's horizontal scroll table. There is no fixed
+number of them: `samples/parallax/landscape.rcs` shows five around its scene. A
+band must move down as the scene does (factor 1), because a plane scrolls down
+as a whole, and across at most twice as fast, in either direction. The
+boundaries follow the camera, also between two cells. Each strip of rows streams
+its own columns. A page of `Scene.Cover` hides the bands as it does the scene,
+and `Text.Print` over a band starts at the band's first whole cell.
+
+The build picks the coarsest entries of the table that hold every boundary:
+
+| Program | Entries a frame | Clocks for six strips |
+| --- | --- | ---: |
+| No scene with bands | 1, the whole plane | 20 |
+| Bands, and a camera that never moves down | 28, one for each row of cells | 602 |
+| Bands, and a camera that moves down | 224, one for each line | 2,170 |
+| Bands and plane B | 224 for each plane | 3,090 |
+
+In a program with several scenes, one without bands still writes one entry. The
+blank fills the entries of a strip from a register, so the table takes no copy
+in RAM and no DMA. The 16-pixel vertical scroll of the VDP is not used.
+
+The bands that fit depend on the fullest blank a program could ask for, with 64
+sprites, the animation and 16 edits. Without plane B that is 16 strips or more.
+Over plane B it is 9, or 4 to 8 when one of them is faster than the scene, by its
+rows. Every stretch of rows that moves alike is a strip, and the rows below the
+last band count as one. The build merges
+and names a layer that would pass it. Bands also leave the HUD fewer cells a
+frame, so a change of a whole row can take one frame more.
+
+Plane B shows the first group from the back that it can hold, on both axes. It refuses:
+
+- a second group;
 - a layer faster than the scene that does not fit its 64×32 cells, because
   each plane takes one entering column and one row a frame;
 - every layer in a program with `Scene.Cover`, whose blank cells would show it.
@@ -304,6 +336,7 @@ the picture waits for a fresh blank.
 | Plane B edges | The same, when its layer streams | 1,066 |
 | Collected and edited cells | Up to 16 more cells in plane A's transfer | 1,184 |
 | Scroll | Both axes of each plane | 200 or 250 |
+| Bands | The scroll table and one or two columns of each strip, over plane A's edges | See below |
 | Animated patterns | Four 8×8 patterns | 2,000 |
 | Text and HUD | 48 cells with pickups or edits, 64 otherwise | 2,940 or 3,900 |
 | Polling and margin | | 850 |
@@ -311,7 +344,12 @@ the picture waits for a fresh blank.
 A program with collectibles or edits reserves 16 of the 64 writes for
 the map. Moving the window split costs another 16 clocks in programs with a page.
 Selecting the window table costs 12 more when a page can exceed the queue.
-The maximum including margin is 16,588 clocks with both planes.
+The maximum including margin is 16,588 clocks with both planes and no bands.
+With bands the scroll table takes the clocks listed in
+[Layers at another speed](#layers-at-another-speed), each strip 62 more for its
+column, and a band faster than the scene up to 410 for its second one.
+The HUD then takes only the cells that are left: at least eight, or down to one
+when a fade or a sprite effect takes that room too.
 An edge goes out as runs of cells, up to two for a column or a row, because
 the plane wraps. A run sets the address and the step between cells once (62
 clocks) and then takes 12 clocks a cell. That is why both planes fit without DMA.

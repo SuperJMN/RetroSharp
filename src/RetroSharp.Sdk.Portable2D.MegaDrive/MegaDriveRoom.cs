@@ -31,6 +31,8 @@ internal sealed class MegaDriveRoom
     /// <summary>The layers plane B shows at a speed of their own, or null.</summary>
     public MegaDrivePicture? Back { get; }
     public LayerGroup? BackLayers { get; }
+    /// <summary>The groups that move across plane A at a speed of their own, each on its rows.</summary>
+    public IReadOnlyList<LayerGroup> Bands { get; }
     private ushort[] image = [];
     public int TileAt(int x, int y) => image[y * World.Width + x];
     public List<(WorldCollectibles.Cell Cell, int Original)> Changes { get; } = [];
@@ -76,6 +78,7 @@ internal sealed class MegaDriveRoom
             Warning = Diagnostics.ResourceWarning(scene.Handle.Name, DiagnosticCodes.TileAnimationTooShort, warning);
         World = SdkCollisionWorld.Of(scene.Handle.Name, g.Width, g.Height, SdkCollisionWorld.FlagsOf(map.WorldFlags), Edits);
         BackLayers = layers?.Groups.SingleOrDefault(layer => layer.Show == LayerShow.Plane);
+        Bands = [.. layers?.Bands ?? []];
         Front = new(Label("room"), g.Width, g.Height);
         Back = BackLayers == null ? null : new(Label("back"), g.Width, g.MapHeight);
         var rules = new SdkCameraInitRules(target.Name, g.Width, g.Height) { CoversWorldWidth = true };
@@ -103,7 +106,7 @@ internal sealed class MegaDriveRoom
         backdrop = map.BackgroundColor is { } color ? new(color.R, color.G, color.B) : PalettePlan.MostUsedBackground(tiles);
     }
 
-    // Plane B can show rows of its layers that the scene's slice leaves out.
+    // Layers shown apart can show tiles that lie outside the scene's slice, or under it where the map is at rest.
     private IReadOnlyList<uint> BackGids => layers?.GidsApart ?? [];
 
     public Exception PaletteOverflow(PalettePlanDiagnostic diagnostic)

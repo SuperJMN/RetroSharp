@@ -2092,6 +2092,7 @@ public sealed partial class SpriteTests : IDisposable
         public int PeakPlaneWrites { get; private set; }
         public int PlaneWrites { get; private set; }
         public int WindowWrites { get; private set; }
+        public int ScrollWrites { get; private set; }
 
         /// <summary>
         /// Whether the display was off as the last frame started or ended, always in a vertical blank. A console shows
@@ -2113,6 +2114,7 @@ public sealed partial class SpriteTests : IDisposable
                 if ((vdp.Status & 8) == 0) unsafeWrites++;
                 if (space == "vram" && address is >= 0xC000 and < 0xD000 or >= 0xE000 and < 0xF000) PlaneWrites++;
                 if (space == "vram" && address is >= 0xD000 and < 0xD800) WindowWrites++;
+                if (space == "vram" && address is >= 0xFC00 and < 0xFF80) ScrollWrites++;
                 if (space == "vram" && address is >= 32 and < 0xC000) uploadFrames.Add(machine.Frames);
             };
         }
