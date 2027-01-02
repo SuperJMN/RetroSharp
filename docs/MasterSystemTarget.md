@@ -350,7 +350,9 @@ The layout:
 
 - `$0000`: `DI`, `IM 1`, the stack pointer from the layout, and a jump to boot.
 - `$0038`: the frame interrupt handler reads the VDP status, which acknowledges
-  the interrupt, and sets the frame-pending flag.
+  the interrupt, and sets the frame-pending flag. In a program whose layers
+  [move at other speeds](#layers-at-another-speed) it also takes the line
+  interrupts, which it tells by bit 7 of that status.
 - `$0066`: the Pause NMI handler increments the Pause press count and returns;
   it touches no other state, so it cannot corrupt the frame in progress.
 - Boot (banked ROMs first map banks 0, 1, and 2 into the three slots) reads the
@@ -1196,6 +1198,59 @@ screen of the shared `TileAnimationScenario` (`MasterSystemTileAnimationTests`);
 `tiled-animation`'s Select toggle reads as never held
 (ADR 0008). The `tiled-gb-*` samples stay Game Boy samples: their camera
 limits are the Game Boy's.
+
+### Layers at another speed
+
+A map's [layers](Portable2DScenes.md#tiled-layers) on rows of their own move
+across at their own parallax factor, as bands of the one background: a line
+interrupt gives register 8 another value from the first line of each band.
+`samples/parallax/landscape.rcs` shows six speeds on both machines. The bands
+follow the camera on both axes, so a boundary may lie on any line of a cell, and
+each one streams its own columns through the camera's staged column. The screen
+keeps its width: 248 pixels on the Master System and 160 on the Game Gear.
+
+These layers are drawn with the scene, and the build warns of them:
+
+- one that shares rows with another: there is no plane behind the background;
+- one with a vertical factor other than 1: register 9 scrolls the whole screen, once a frame;
+- one more than twice as fast as the scene, in either direction;
+- every one in a scene that repeats vertically, whose camera never moves across,
+  or that `Scene.Cover(rows: n)` covers in part;
+- one that the frame has no time left for.
+
+The last limit takes the worst frame, where the camera moves 8 pixels on each of
+its axes and every band comes into all the columns it can. The camera's step and
+the bands must fit in the frame's 59,736 cycles together:
+
+| Work | Cycles |
+| --- | ---: |
+| The step without bands, across only | 16,300 |
+| The step without bands, on both axes | 23,100 |
+| The first band: the background's columns written cell by cell, and the walk down the screen | 11,700 |
+| Each band | 1,100 |
+| Each line where the speed changes | 500 |
+| The column of a band that moves | 3,000 |
+| The second column of a band faster than the scene | 3,000, and 300 for each row |
+
+So five moving bands of four rows fit with a camera on both axes. A game's own
+work shares the frame, but a camera that moves a pixel or two a frame brings a
+column in only every few frames. A step that misses its frame leaves the last
+picture on screen whole.
+
+`MasterSystemVBlankScroll` owns register 8. The camera stages a schedule, the
+value of each strip and the line it starts on, and the frame wait shows it in
+the vertical blank with register 9. Each interrupt writes register 8 for the next
+line and register 10 for the interrupt after the next one, because the VDP
+loads its line counter as it raises an interrupt. Registers 8 and 10 go out from
+the handler within one line: under the full load of
+`samples/parallax/stress.rcs` register 8 is written 107 to 150 cycles into its
+line of 228, and register 10 before cycle 193. The handler takes 216 cycles, so a line
+is the least distance between two interrupts. Only those of the screen's first
+two lines, which every frame has, are that close: the boundaries lie 8 lines apart.
+
+A program without such a layer has no line interrupt and takes none of this RAM:
+194 bytes for the first band, 8 for each further one and up to 84 more for the
+second columns of the fast ones.
 
 ## Scene Activation
 

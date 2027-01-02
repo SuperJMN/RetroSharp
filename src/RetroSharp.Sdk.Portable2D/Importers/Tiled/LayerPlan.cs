@@ -44,6 +44,9 @@ public readonly record struct LayerView((int Width, int Height) Screen, int Play
 
     /// <summary>Whether the program covers the scene with a page.</summary>
     public bool HasPages { get; init; }
+
+    /// <summary>Whether one of those pages is a box over some rows, with the scene above it.</summary>
+    public bool HasBoxes { get; init; }
 }
 
 /// <summary>What a console can show of a map's layers besides the scene's own picture.</summary>

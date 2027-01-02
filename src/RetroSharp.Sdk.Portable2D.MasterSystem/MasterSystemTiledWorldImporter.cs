@@ -135,10 +135,11 @@ internal static class MasterSystemTiledWorldImporter
         IReadOnlyList<WorldSetTileName>? setTileNames = null,
         TilemapPlacedTiles? placedTiles = null,
         MasterSystemSceneRoom? room = null,
-        string? sceneName = null)
+        string? sceneName = null,
+        LayerPlan? layers = null)
     {
         var (image, changes, collectibles) = LogicalTiledMapImporter.Import(path, tileKinds, setTileNames, collectCalls,
-            (logical, name) => Import(profile, logical, name, placedTiles, room, sceneName, setTileNames));
+            (logical, name) => Import(profile, logical, name, placedTiles, room, sceneName, setTileNames, layers));
         return image with { TileChanges = changes, Collectibles = collectibles };
     }
 
@@ -150,12 +151,15 @@ internal static class MasterSystemTiledWorldImporter
         TilemapPlacedTiles? placedTiles = null,
         MasterSystemSceneRoom? room = null,
         string? sceneName = null,
-        IReadOnlyList<WorldSetTileName>? setTileNames = null)
+        IReadOnlyList<WorldSetTileName>? setTileNames = null,
+        LayerPlan? layers = null)
     {
         placedTiles ??= TilemapPlacedTiles.None;
         room ??= MasterSystemSceneRoom.Whole;
         var geometry = logical.Geometry;
-        var animationPlan = logical.Animations(name, setTileNames);
+        // Layers shown apart can show tiles that lie under the scene where the map is at rest.
+        var apart = layers?.GidsApart ?? [];
+        var animationPlan = logical.Animations(name, setTileNames, apart);
 
         if (geometry.StreamY is < 0 or >= MasterSystemVram.NameTableRows)
         {
@@ -166,9 +170,9 @@ internal static class MasterSystemTiledWorldImporter
         }
 
         // An animated tile's frames take colors from the same palette as the tiles on screen.
-        var shownGids = logical.ShownGids();
+        var shownGids = logical.ShownGids().Union(apart).ToArray();
         // The tiles Tilemap.Set and Tilemap.Fill may place, and those Scene.SetTile draws, take colors from the same palette.
-        var gids = logical.DrawnGids(animationPlan, placedTiles, name, setTileNames);
+        var gids = logical.DrawnGids(animationPlan, placedTiles, name, setTileNames).Union(apart).ToArray();
         var cells = logical.Cells(profile.Id, name, gids);
         var paletteProfile = BackgroundProfile(profile, room);
         var placementWeights = logical.PlacementWeights(animationPlan);
@@ -238,7 +242,7 @@ internal static class MasterSystemTiledWorldImporter
         var placed = placedTiles.TableFor(logical, name, tileRoom, PlacedTiles);
         var setTilePictures = WorldTileChanges.Pictures(logical, name, setTileNames, tileRoom, PlacedTiles);
 
-        var world = logical.Compose(tilesByGid);
+        var world = layers?.ScenePicture(tilesByGid) ?? logical.Compose(tilesByGid);
         var tiles = new byte[geometry.Width * geometry.Height];
         var flags = new byte[geometry.Width * geometry.Height];
         for (var y = 0; y < geometry.Height; y++)
@@ -250,7 +254,11 @@ internal static class MasterSystemTiledWorldImporter
 
         // The world's tile columns and its flag rows may each span several banks, but a bank must
         // hold a table entry per line and one line.
-        var map = new MasterSystemWorld(geometry.Width, geometry.StreamY, geometry.Height, tiles, flags) { SetTilePictures = setTilePictures };
+        var map = new MasterSystemWorld(geometry.Width, geometry.StreamY, geometry.Height, tiles, flags)
+        {
+            SetTilePictures = setTilePictures,
+            Bands = [.. layers?.Bands ?? []],
+        };
         if (!MasterSystemLineTable.Fits(map.Width, map.Height) || !MasterSystemLineTable.Fits(map.Height, map.Width))
         {
             throw Diagnostics.Error(

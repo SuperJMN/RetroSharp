@@ -49,7 +49,7 @@ internal sealed record Portable2DMasterSystemHeldPlacePlan(
 /// step writes, so no column is blanked.
 /// </para>
 /// </remarks>
-public sealed class Portable2DMasterSystemCamera
+public sealed partial class Portable2DMasterSystemCamera
 {
     internal const string ResetLabel = "camera_reset";
     internal const string ResetStateLabel = "camera_reset_state";
@@ -128,9 +128,10 @@ public sealed class Portable2DMasterSystemCamera
     private bool HasColumnLists => tileChanges?.HasColumnLists ?? false;
 
     // Whether the column a step brings into view is staged in RAM when the step takes it, for the commit to copy
-    // (#4715): in a program that collects or changes tiles, whose cells go into the staged column. Another program's
-    // commit writes the column from the scene, which costs its steps nothing.
-    private bool StagesColumns => Features.StreamsColumns && HasColumnLists;
+    // (#4715): in a program that collects or changes tiles, whose cells go into the staged column, or that shows bands,
+    // whose columns are lists of cells. Another program's commit writes the column from the scene, which costs its steps
+    // nothing.
+    private bool StagesColumns => Features.StreamsColumns && (HasColumnLists || HasBands);
 
     private bool HasRowLists => tileChanges?.HasRowLists ?? false;
 
@@ -220,7 +221,7 @@ public sealed class Portable2DMasterSystemCamera
 
     private ushort StagedColumnStart => ram.StagedColumn.Required().Start;
 
-    private int StagedColumnBytes => ram.StagedColumn.Required().Length;
+    private int StagedColumnBytes => NameTableRows;
 
     /// <summary>The library's RAM blocks this camera reads, which its siblings read too.</summary>
     internal Portable2DMasterSystemRam Ram => ram;
@@ -231,7 +232,7 @@ public sealed class Portable2DMasterSystemCamera
     /// </summary>
     internal IReadOnlyList<ushort> PendingNameTableEdges =>
     [
-        .. IsUsed && Features.StreamsColumns ? [CamEdges.PendingColumn] : Array.Empty<ushort>(),
+        .. HasBands ? [Bands.Count] : IsUsed && Features.StreamsColumns ? [CamEdges.PendingColumn] : Array.Empty<ushort>(),
         .. IsUsed && Features.StreamsRows ? [CamEdges.PendingRow] : Array.Empty<ushort>(),
         .. WritesSceneRows ? [SceneRowsRam.Staged] : Array.Empty<ushort>(),
     ];
@@ -243,7 +244,7 @@ public sealed class Portable2DMasterSystemCamera
             ? [$"camera rows: the camera streams rows, which stage the row they bring into view in {ram.StagedRow.Required().Length} bytes of RAM at ${StagedRowStart:X4}, outside the vertical blank."]
             : Array.Empty<string>(),
         .. ram.StagedColumn is { } column
-            ? [$"camera columns: the camera streams columns over tiles the program collects or changes, so it stages the column it brings into view in {column.Length} bytes of RAM at ${column.Start:X4}, outside the vertical blank."]
+            ? [$"camera columns: the camera streams columns over {(HasBands ? "bands that move at speeds of their own" : "tiles the program collects or changes")}, so it stages the column it brings into view in {column.Length} bytes of RAM at ${column.Start:X4}, outside the vertical blank."]
             : Array.Empty<string>(),
     ];
 
@@ -252,8 +253,10 @@ public sealed class Portable2DMasterSystemCamera
         tileChanges = value;
         if (StagesColumns)
         {
-            ram.ReserveStagedColumn(ramAllocator, NameTableRows);
+            ram.ReserveStagedColumn(ramAllocator, NameTableRows, HasBands);
         }
+
+        ReserveBands();
     }
 
     internal void AttachTilemapWrites(Portable2DMasterSystemTilemapWrites value) => tilemapWrites = value;
@@ -578,7 +581,7 @@ public sealed class Portable2DMasterSystemCamera
     private static void DrawWorld(MasterSystemWorld world, SdkCameraStreamingFeatures features, MasterSystemProfile profile, Action<int, int, int> setTile)
     {
         int Tile(int column, int row) =>
-            BootSource(world, column, features, profile) is { } source ? world.TileAt(source, row) : BlankTile;
+            BootSource(world, column, StartColumn(world, row, features), features, profile) is { } source ? world.TileAt(source, row) : BlankTile;
 
         var bufferColumns = profile.Capabilities.BackgroundBufferTiles.Width;
         var bufferRows = profile.Capabilities.BackgroundBufferTiles.Height;
@@ -622,12 +625,12 @@ public sealed class Portable2DMasterSystemCamera
         return first + ((((column - first) % columns) + columns) % columns);
     }
 
-    // The world column boot shows in a name table column, from the world's start (BootColumn), or none where the blank
+    // The world column boot shows in a name table column, from a row's start (BootColumn), or none where the blank
     // tile shows: outside a world that shows once (#3330, #3900), left of one narrower than the screen, which it starts
     // left of (#3524).
-    private static int? BootSource(MasterSystemWorld world, int column, SdkCameraStreamingFeatures features, MasterSystemProfile profile)
+    private static int? BootSource(MasterSystemWorld world, int column, int start, SdkCameraStreamingFeatures features, MasterSystemProfile profile)
     {
-        var shown = BootColumn(column, Start(world, features).Column, features, profile);
+        var shown = BootColumn(column, start, features, profile);
         return shown < 0 ? null : SdkCameraStreamPlan.ShownColumn(shown, world.Width, blanksPast: !world.RepeatsHorizontally);
     }
 
@@ -648,16 +651,18 @@ public sealed class Portable2DMasterSystemCamera
 
     /// <summary>
     /// Before the frame wait whose vertical blank commits the camera, outside it: stages the row the last step brought
-    /// into view in RAM, or a band's next row, with the collected and changed cells it redraws, so the commit only
-    /// copies it. Nothing for a camera that stages no row.
+    /// into view in RAM, or a band's next row, with the collected and changed cells it redraws, and the cells of the
+    /// scene's column in a program with bands, so the commit only copies them. Nothing for a camera that stages neither.
     /// </summary>
     public void EmitStage()
     {
-        if (Features.StreamsRows || WritesSceneRows)
+        if (Stages)
         {
             builder.JumpAbsolute(0xCD, StageLabel); // CALL
         }
     }
+
+    private bool Stages => Features.StreamsRows || WritesSceneRows || HasBands;
 
     // Whether a held display places a streaming camera that is away from its target before scene_write.
     // Asked before the activation's RAM, which HeldPlacePlan reads, is reserved.
@@ -712,7 +717,7 @@ public sealed class Portable2DMasterSystemCamera
     /// <summary>The camera routines, in the fixed region, and the world columns, which may be in a data bank.</summary>
     public void EmitRoutinesAndData(MasterSystemLoweringContext context)
     {
-        EmitResetRoutine();
+        EmitResetRoutine(context.Video);
         if (RestartsScreen)
         {
             EmitRestartRoutine(context);
@@ -748,7 +753,14 @@ public sealed class Portable2DMasterSystemCamera
         if (StagesColumns)
         {
             EmitStageColumnRoutine();
-            EmitWriteStagedColumnRoutine();
+            if (HasBands)
+            {
+                EmitBandRoutines(context);
+            }
+            else
+            {
+                EmitWriteStagedColumnRoutine();
+            }
         }
         else if (Features.StreamsColumns)
         {
@@ -791,7 +803,7 @@ public sealed class Portable2DMasterSystemCamera
 
     private void EmitSceneRowSupport(MasterSystemLoweringContext context, bool withCommit)
     {
-        if (Features.StreamsRows || WritesSceneRows)
+        if (Stages)
         {
             EmitStageRoutine();
         }
@@ -838,7 +850,7 @@ public sealed class Portable2DMasterSystemCamera
     // so they need nothing of the start; where the image holds the start they show the world from it in their first
     // column, so register 8 stays at the window's X (#3604, #3631). Camera.Init runs with the display on, so it resets the state alone and
     // the next commit sets the registers.
-    private void EmitResetRoutine()
+    private void EmitResetRoutine(MasterSystemVideoTransfers video)
     {
         var clear = $"{ResetLabel}_clear";
         builder.Label(ResetLabel);
@@ -871,6 +883,13 @@ public sealed class Portable2DMasterSystemCamera
 
         builder.StoreA(Scroll.Register9);
         EmitRegisterFromA(9);
+        if (HasBands)
+        {
+            builder.JumpAbsolute(0xCD, ResetStateLabel); // CALL
+            video.EmitShowScrollSplits();
+            builder.Emit(0xC9); // RET
+        }
+
         builder.Label(ResetStateLabel);
         builder.XorA();
         builder.LoadHl(Cam.XLow);
@@ -913,6 +932,11 @@ public sealed class Portable2DMasterSystemCamera
             }
 
             EmitStoreRowCursors(rows.LeadingEdge, CamEdges.BottomSource, CamEdges.BottomSlot);
+        }
+
+        if (HasBands)
+        {
+            builder.JumpAbsolute(0xCD, BandsResetLabel); // CALL
         }
 
         builder.Emit(0xC9); // RET
@@ -1293,9 +1317,23 @@ public sealed class Portable2DMasterSystemCamera
             builder.JumpAbsolute(0xCD, StepYLabel); // CALL
         }
 
+        if (HasBands)
+        {
+            builder.LoadA(CamEdges.Moved);
+            builder.Emit(0xB7); // OR A
+            builder.Emit(0xC8); // RET Z: every position stays
+            builder.JumpAbsolute(0xCD, ScrollLabel); // CALL
+            builder.JumpAbsolute(0xCD, BandColumnsLabel); // CALL
+        }
+
         if (StagesColumns)
         {
             EmitStageQueuedColumn();
+        }
+
+        if (HasBands)
+        {
+            builder.Emit(0xC9); // RET
         }
 
         // The VDP shifts the background right by register 8, so camera X scrolls it by -X, plus the
@@ -1326,7 +1364,14 @@ public sealed class Portable2DMasterSystemCamera
             builder.StoreA(Scroll.Register9);
         }
 
-        builder.Emit(0xC9); // RET
+        if (HasBands)
+        {
+            builder.JumpAbsolute(BandsLabel); // JP: tail-call, register 8 line by line
+        }
+        else
+        {
+            builder.Emit(0xC9); // RET
+        }
     }
 
     // The one routine that writes the scene's rows whole with the display off (uncover, placing a held camera, or
@@ -1358,7 +1403,7 @@ public sealed class Portable2DMasterSystemCamera
         builder.Emit(0xF3); // DI
         if (WritesEdges)
         {
-            EmitPlacedScroll();
+            EmitPlacedScroll(context.Video);
         }
 
         if (page.ShowsBand && hudRows == 0)
@@ -1434,11 +1479,20 @@ public sealed class Portable2DMasterSystemCamera
 
     // With the display and the interrupts off: the scroll of the camera's position into the shadows, as Camera.Apply
     // leaves it, and into the registers.
-    private void EmitPlacedScroll()
+    private void EmitPlacedScroll(MasterSystemVideoTransfers video)
     {
-        builder.JumpAbsolute(0xCD, ScrollLabel); // CALL
-        builder.LoadA(Scroll.Register8);
-        EmitRegisterFromA(8);
+        if (HasBands)
+        {
+            builder.JumpAbsolute(0xCD, BandsResetLabel); // CALL
+            video.EmitShowScrollSplits();
+        }
+        else
+        {
+            builder.JumpAbsolute(0xCD, ScrollLabel); // CALL
+            builder.LoadA(Scroll.Register8);
+            EmitRegisterFromA(8);
+        }
+
         if (Features.StreamsRows)
         {
             builder.LoadA(Scroll.Register9);
@@ -1454,7 +1508,11 @@ public sealed class Portable2DMasterSystemCamera
         var row = $"{CommitLabel}_row";
         var done = $"{CommitLabel}_done";
         builder.Label(CommitLabel);
-        if (Features.StreamsColumns)
+        if (HasBands)
+        {
+            EmitWriteBandCells(row);
+        }
+        else if (Features.StreamsColumns)
         {
             var left = $"{CommitLabel}_left";
             builder.LoadA(CamEdges.PendingColumn);
@@ -1571,13 +1629,15 @@ public sealed class Portable2DMasterSystemCamera
     // cells into the staged column, as a change or a collection of the column does until the commit.
     private void EmitStageEdgeColumn(int offset, ushort cursor)
     {
-        var target = tileChanges!.ColumnTargetColumn;
-        EmitTileOfX(offset);
-        builder.AndImmediate(unchecked((byte)(Plan.Columns.RingCells - 1)));
-        builder.StoreA(target);
-        if (HasRedraws)
+        if (HasColumnLists)
         {
-            tileChanges!.EmitDropColumn();
+            EmitTileOfX(offset);
+            builder.AndImmediate(unchecked((byte)(Plan.Columns.RingCells - 1)));
+            builder.StoreA(tileChanges!.ColumnTargetColumn);
+            if (HasRedraws)
+            {
+                tileChanges!.EmitDropColumn();
+            }
         }
 
         // A column outside a scene that shows once is blank, with no cell of the source column its cursor wrapped to.
@@ -1592,7 +1652,11 @@ public sealed class Portable2DMasterSystemCamera
 
         builder.LoadHlAbsolute(cursor);
         builder.JumpAbsolute(0xCD, StageColumnLabel); // CALL
-        tileChanges!.ColumnLists!.EmitQueued(target, cursor, (ushort)(cursor + 1));
+        if (HasColumnLists)
+        {
+            tileChanges!.ColumnLists!.EmitQueued(tileChanges.ColumnTargetColumn, cursor, (ushort)(cursor + 1));
+        }
+
         if (BlanksColumns)
         {
             builder.JumpAbsolute(staged);
@@ -1744,6 +1808,12 @@ public sealed class Portable2DMasterSystemCamera
             {
                 // The column takes its name-table column: a print the scene made in its cells is under it, and
                 // does not come back with the scene (#3971).
+                if (HasBands)
+                {
+                    builder.XorA();
+                    builder.StoreA(Bands.Band);
+                }
+
                 EmitTileOfX(forward ? Plan.Columns.LeadingEdge : Plan.Columns.TrailingEdge);
                 builder.AndImmediate((byte)(Plan.Columns.RingCells - 1));
                 horizontalPrints.EmitForgetColumnCall();
@@ -1754,6 +1824,11 @@ public sealed class Portable2DMasterSystemCamera
         }
 
         Edges.EmitStepRows(Plan, forward, RuntimeHeight);
+        if (HasBands)
+        {
+            EmitBandRowCrossed(forward ? StreamedRows - 1 : 0, forward ? CamEdges.BottomSlot : Cam.TopSlot);
+        }
+
         if (tilemapWrites is { HoldsScenePrints: true } verticalPrints)
         {
             // The row takes its name-table row, and the scene's prints in it are under it, as a column's.
@@ -1803,6 +1878,12 @@ public sealed class Portable2DMasterSystemCamera
         }
 
         EmitXLowToA();
+        EmitTileOfA(offset);
+    }
+
+    // A = the low byte of a position: A = its tile plus offset, as EmitTileOfX gives the camera's.
+    private void EmitTileOfA(int offset)
+    {
         builder.Emit(0x0F, 0x0F, 0x0F); // RRCA x3: bits 3-7 to 0-4; bits 5-7 are dropped mod 32
         builder.AddAImmediate(unchecked((byte)(offset)));
     }
@@ -1814,9 +1895,16 @@ public sealed class Portable2DMasterSystemCamera
         builder.JumpAbsolute(0xCD, WriteRowLabel); // CALL
     }
 
-    // Stages the row of the source cursor: its tiles into the staged row, then the list of its collected and changed cells.
-    private void EmitStageRowAt(ushort source)
+    // Stages the row of the source cursor for the name table's row of the slot: its tiles into the staged row, then the
+    // list of its collected and changed cells.
+    private void EmitStageRowAt(ushort slot, ushort source)
     {
+        if (HasBands)
+        {
+            builder.LoadA(slot);
+            builder.JumpAbsolute(0xCD, BandRowPositionLabel); // CALL
+        }
+
         builder.LoadA(source);
         builder.LoadCFromA();
         builder.JumpAbsolute(0xCD, StageRowLabel); // CALL
@@ -2202,9 +2290,22 @@ public sealed class Portable2DMasterSystemCamera
         var up = $"{StageLabel}_up";
         var band = $"{StageLabel}_band";
         builder.Label(StageLabel);
+        if (HasBands)
+        {
+            EmitStageSceneCells();
+        }
+
         if (!Features.StreamsRows)
         {
-            EmitStageSceneRow(band);
+            if (WritesSceneRows)
+            {
+                EmitStageSceneRow(band);
+            }
+            else
+            {
+                builder.Emit(0xC9); // RET
+            }
+
             return;
         }
 
@@ -2221,9 +2322,9 @@ public sealed class Portable2DMasterSystemCamera
 
         builder.DecrementA();
         builder.JumpRelative(0x20, up); // JR NZ
-        EmitStageEdgeRow(StreamedRows - 1, CamEdges.BottomSource);
+        EmitStageEdgeRow(StreamedRows - 1, CamEdges.BottomSlot, CamEdges.BottomSource);
         builder.Label(up);
-        EmitStageEdgeRow(0, Cam.TopSource);
+        EmitStageEdgeRow(0, Cam.TopSlot, Cam.TopSource);
         if (WritesSceneRows)
         {
             EmitStageSceneRow(band);
@@ -2354,7 +2455,7 @@ public sealed class Portable2DMasterSystemCamera
             }
 
             EmitRowQueued(SceneRowsRam.Slot, SceneRowsRam.Source);
-            EmitStageRowAt(SceneRowsRam.Source);
+            EmitStageRowAt(SceneRowsRam.Slot, SceneRowsRam.Source);
             if (blanksPast)
             {
                 builder.JumpAbsolute(staged);
@@ -2523,21 +2624,21 @@ public sealed class Portable2DMasterSystemCamera
 
     // Stages the edge row offset rows below the camera's top row, whose source row the cursor holds, and returns: blank
     // outside the scene, else its tiles.
-    private void EmitStageEdgeRow(int offset, ushort source)
+    private void EmitStageEdgeRow(int offset, ushort slot, ushort source)
     {
         if (Plan.BlanksRowsPastWorld)
         {
             var blank = builder.CreateLabel("camera_stage_past");
             builder.LoadAImmediate(unchecked((byte)(offset)));
             EmitJumpIfRowPastWorld(blank);
-            EmitStageRowAt(source);
+            EmitStageRowAt(slot, source);
             builder.Emit(0xC9); // RET
             builder.Label(blank);
             EmitStageBlankRowAt(source);
         }
         else
         {
-            EmitStageRowAt(source);
+            EmitStageRowAt(slot, source);
         }
 
         builder.Emit(0xC9); // RET
@@ -2613,11 +2714,7 @@ public sealed class Portable2DMasterSystemCamera
     internal void EmitCameraTopRowToHl()
     {
         EmitPositionToHl(isX: false);
-        for (var shift = 0; shift < 3; shift++)
-        {
-            builder.Emit(0xCB, 0x2C); // SRA H
-            builder.Emit(0xCB, 0x1D); // RR L
-        }
+        EmitHlPixelsToCells();
     }
 
     // DE = the active scene's height in rows.
@@ -2688,6 +2785,12 @@ public sealed class Portable2DMasterSystemCamera
     internal void EmitCameraLeftTileToHl()
     {
         EmitPositionToHl(isX: true);
+        EmitHlPixelsToCells();
+    }
+
+    // HL = a position in pixels, a signed word: the cell it lies in.
+    private void EmitHlPixelsToCells()
+    {
         for (var shift = 0; shift < 3; shift++)
         {
             builder.Emit(0xCB, 0x2C); // SRA H
@@ -2838,7 +2941,7 @@ public sealed class Portable2DMasterSystemCamera
             builder.Emit(0xD8); // RET C: a repeating scene keeps its wrapped columns
         }
 
-        EmitCameraLeftTileToHl();
+        EmitRowLeftTileToHl();
         builder.LoadDe((ushort)Plan.Columns.TrailingEdge);
         builder.AddHlDe(); // HL = the world column of the left cursor
         if (ImageHoldsStart(Features))
@@ -2923,7 +3026,7 @@ public sealed class Portable2DMasterSystemCamera
         var entry = $"{RowRunLabel}_entry";
         var walkerReady = $"{RowRunLabel}_walker_ready";
         EmitWorldReader(StageRowLabel);
-        EmitTileOfX(Plan.Columns.TrailingEdge);
+        EmitRowTileOfX(Plan.Columns.TrailingEdge);
         builder.AndImmediate(unchecked((byte)(Plan.Columns.RingCells - 1)));
         builder.LoadBFromA(); // B = name table column of the left edge
         builder.AddAImmediate(unchecked((byte)(StagedRowStart & 0xFF)));
@@ -2935,7 +3038,7 @@ public sealed class Portable2DMasterSystemCamera
         builder.LoadAImmediate(unchecked((byte)(Plan.Columns.RingCells)));
         builder.SubtractB();
         builder.LoadBFromA(); // entries before the name table row wraps
-        builder.LoadHlAbsolute(CamEdges.LeftSource);
+        builder.LoadHlAbsolute(RowLeftSource);
         Table.EmitEntryAddressToHl(builder);
         builder.Emit(0xEB); // EX DE,HL: DE walks the column table
         builder.JumpAbsolute(0xCD, RowRunLabel); // CALL

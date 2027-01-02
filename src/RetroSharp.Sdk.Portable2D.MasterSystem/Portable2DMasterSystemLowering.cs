@@ -13,6 +13,9 @@ using RetroSharp.Z80Family.Lowering;
 /// <summary>Portable2D's Master System / Game Gear machine-lowering extension wired beside <c>Portable2DPlugin</c>.</summary>
 public sealed class Portable2DMasterSystemExtension : MasterSystemMachineExtension, IPortable2DPreparation
 {
+    /// <summary>The policy of the Master System's and the Game Gear's programs: what their background shows of a map's layers.</summary>
+    public static Portable2DFrontend Frontend { get; } = new(new MasterSystemLayers());
+
     private Portable2DPlans plans = null!;
 
     void IPortable2DPreparation.Prepare(Portable2DPlans value) => plans = value;
@@ -56,6 +59,8 @@ public sealed class Portable2DMasterSystemExtension : MasterSystemMachineExtensi
     public override bool UsesSpriteTable => drawsSprites;
 
     public override bool UsesScrollShadow => Camera.IsUsed;
+
+    public override int ScrollSplits => Camera.ScrollSplits;
 
     public override bool SharesTileUploadBudget => Camera.IsUsed;
 
@@ -179,7 +184,7 @@ public sealed class Portable2DMasterSystemExtension : MasterSystemMachineExtensi
 
     public override void PrepareCellWrites(MasterSystemCellWriteSetup setup)
     {
-        currentTilemapWrites = new Portable2DMasterSystemTilemapWrites(setup, Background, ram, RequirePage());
+        currentTilemapWrites = new Portable2DMasterSystemTilemapWrites(setup, Background, ram, RequirePage(), Camera.HasBands ? Camera.EmitJumpIfRowStays : null);
         Camera.AttachTilemapWrites(currentTilemapWrites);
         TileChanges.AttachTilemapWrites(currentTilemapWrites);
         if (Background.PlaysAudio)
@@ -348,7 +353,7 @@ public sealed class Portable2DMasterSystemExtension : MasterSystemMachineExtensi
     }
 
     public override void EmitFrameScrollOverride(MasterSystemLoweringContext context, string written) =>
-        currentPage?.EmitPageScroll(written);
+        currentPage?.EmitPageScroll(written, Camera.ScrollSplits == 0 ? null : context.Video.EmitShowUnsplitScroll);
 
     public override void EmitBootStateInitialization(MasterSystemLoweringContext context)
     {

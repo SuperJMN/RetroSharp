@@ -233,9 +233,10 @@ internal sealed class Portable2DMasterSystemScenePage
     /// With interrupts off, in the frame wait's or a show's vertical blank: when the whole page shows, the scroll
     /// registers take the screen's corner, the Game Gear's window, and control goes to <paramref name="done"/>; else,
     /// as under a page over a band of rows, whose cells are the scene's under the camera, it falls through to the
-    /// write of the scroll the program keeps.
+    /// write of the scroll the program keeps. In a program whose scroll changes down the screen,
+    /// <paramref name="showUnsplit"/> shows the page at one value.
     /// </summary>
-    internal void EmitPageScroll(string done)
+    internal void EmitPageScroll(string done, Action<byte>? showUnsplit)
     {
         if (!IsUsed)
         {
@@ -253,7 +254,16 @@ internal sealed class Portable2DMasterSystemScenePage
             builder.JumpRelative(0x20, scene); // JR NZ
         }
 
-        hardware.EmitRegisterWriteWithInterruptsOff(8, checked((byte)profile.WindowX));
+        var left = checked((byte)profile.WindowX);
+        if (showUnsplit is not null)
+        {
+            showUnsplit(left);
+        }
+        else
+        {
+            hardware.EmitRegisterWriteWithInterruptsOff(8, left);
+        }
+
         hardware.EmitRegisterWriteWithInterruptsOff(9, hardware.WindowScrollY);
         builder.JumpAbsolute(done);
         builder.Label(scene);

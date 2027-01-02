@@ -24,7 +24,7 @@ public static class BundledSdk
         (Portable2DFrontend.Instance, Portable2DGameBoyLowering.ForPlugins(plugins));
 
     public static (ITargetFrontend Frontend, MachineExtensionSet<MasterSystemMachineExtension> Extensions) ForMasterSystem(SdkPluginRegistry plugins) =>
-        (Portable2DFrontend.Instance, Portable2DMasterSystemLowering.ForPlugins(plugins));
+        (Portable2DMasterSystemExtension.Frontend, Portable2DMasterSystemLowering.ForPlugins(plugins));
 
     public static (ITargetFrontend Frontend, MachineExtensionSet<NesMachineExtension> Extensions) ForNes(SdkPluginRegistry plugins) =>
         (Portable2DFrontend.Instance, Portable2DNesLowering.ForPlugins(plugins));

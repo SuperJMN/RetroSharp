@@ -258,6 +258,11 @@ public sealed record MasterSystemCellWriteSetup(
 /// <summary>
 /// Video operations for a library. Load the CRAM shadow from HL or publish palette and scroll under DI.
 /// A scroll wait takes a fresh interrupt, writes scroll, releases the display and enables interrupts.
+/// In a program with <see cref="MasterSystemMachineExtension.ScrollSplits"/>, <paramref name="EmitStartScrollSplits"/> takes
+/// A = register 8 from the next frame's first line, and <paramref name="EmitScrollSplit"/> A = the register from scanline C
+/// on, downwards and two lines apart at least; the scroll upload shows them. With the display off,
+/// <paramref name="EmitShowScrollSplits"/> shows them at once, as <paramref name="EmitShowUnsplitScroll"/> does one value
+/// for the whole screen in the vertical blank too, and the staged ones stay.
 /// </summary>
 public sealed record MasterSystemVideoTransfers(
     Action EmitLoadPaletteShadow,
@@ -265,7 +270,11 @@ public sealed record MasterSystemVideoTransfers(
     Action EmitScrollUpload,
     Action EmitDiscardTileUploads,
     Action EmitTileUploads,
-    Action EmitScrollWait);
+    Action EmitScrollWait,
+    Action EmitStartScrollSplits,
+    Action EmitScrollSplit,
+    Action EmitShowScrollSplits,
+    Action<byte> EmitShowUnsplitScroll);
 
 /// <summary>Target machine services handed to a <see cref="MasterSystemMachineExtension"/> during compilation.</summary>
 public sealed class MasterSystemLoweringContext
@@ -341,6 +350,12 @@ public abstract class MasterSystemMachineExtension : Z80FamilyMachineExtension<M
 
     /// <summary>Whether the library also writes the shadow of registers 8 and 9.</summary>
     public virtual bool UsesScrollShadow => false;
+
+    /// <summary>
+    /// The most lines of the screen at which the library changes register 8 in a frame, with the split calls of
+    /// <see cref="MasterSystemVideoTransfers"/>; 0 in a program that scrolls the screen whole, which takes no line interrupt.
+    /// </summary>
+    public virtual int ScrollSplits => 0;
 
     /// <summary>Whether the VDP hides the first eight pixels of each line.</summary>
     public virtual bool BlanksLeftColumn => false;

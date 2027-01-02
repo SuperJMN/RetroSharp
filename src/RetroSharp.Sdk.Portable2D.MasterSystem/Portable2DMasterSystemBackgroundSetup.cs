@@ -1090,11 +1090,11 @@ internal sealed class MasterSystemStaticSetupTarget(
 
     // Scene.Load lowers a Tiled map through the raw route.
     private void LoadWorld(string path, string? worldName, SdkResourceHandle scene) =>
-        image.SetTiledWorld(MasterSystemTiledWorldImporter.Import(Profile, path, plan.WorldTileKinds, plan.CollectCalls, image.SetTileNames, image.PlacedTiles, image.SceneRoom, worldName), worldName, scene);
+        image.SetTiledWorld(MasterSystemTiledWorldImporter.Import(Profile, path, plan.WorldTileKinds, plan.CollectCalls, image.SetTileNames, image.PlacedTiles, image.SceneRoom, worldName, plan.LayersOf(worldName is null ? null : scene.Symbol)), worldName, scene);
 
     private void Activate(WorldAssetDeclaration world, string path, SdkWorldActivationProgram activation)
     {
-        var tiled = MasterSystemTiledWorldImporter.Import(Profile, path, plan.WorldTileKinds, plan.CollectCalls, image.SetTileNames, image.PlacedTiles, image.SceneRoomFor(world.Handle.Symbol), world.Handle.Name);
+        var tiled = MasterSystemTiledWorldImporter.Import(Profile, path, plan.WorldTileKinds, plan.CollectCalls, image.SetTileNames, image.PlacedTiles, image.SceneRoomFor(world.Handle.Symbol), world.Handle.Name, plan.LayersOf(world.Handle.Symbol));
         if (plan.Camera.RepeatsHorizontally(world.Handle.Symbol))
         {
             tiled = tiled with { World = tiled.World with { RepeatsHorizontally = true } };
