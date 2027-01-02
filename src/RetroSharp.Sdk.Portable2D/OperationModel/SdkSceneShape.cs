@@ -25,6 +25,9 @@ public readonly record struct SdkSceneShape(
     /// <summary>The Scene.Map call or Tiled layer that supplies the scene's dimensions.</summary>
     public SourceSpan Location { get; init; }
 
+    /// <summary>The map of a Tiled scene that has layers besides its scene layer, with the scene's name; else null.</summary>
+    internal (string Name, Tiled.LogicalTiledMap Map)? LayeredMap { get; init; }
+
     /// <summary>How the layers of a Tiled scene that has others besides its scene layer are shown, with the scene's name; else null.</summary>
     public (string Name, Tiled.LayerPlan Plan)? Layers { get; init; }
 

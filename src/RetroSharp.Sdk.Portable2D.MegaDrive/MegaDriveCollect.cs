@@ -30,8 +30,8 @@ public sealed partial class Portable2DMegaDriveLowering
     // D0/D1 world column and row, already in bounds.
     private void FindCollectible(string absent)
     {
-        BeginPlaneRead();
-        ReadPlaneWord();
+        BeginPlaneRead(Front);
+        ReadPlaneWord(Front);
         rom.JumpUnless(0x6B00, absent);
         ReadCollectible();
     }

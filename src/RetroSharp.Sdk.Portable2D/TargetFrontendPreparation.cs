@@ -4,6 +4,7 @@ using RetroSharp.Core;
 using RetroSharp.Language.Frontend;
 using RetroSharp.Parser;
 using RetroSharp.Sdk.CompilerModel;
+using RetroSharp.Sdk.Portable2D.Tiled;
 using RetroSharp.Sdk.Plugin;
 
 /// <summary>
@@ -211,20 +212,22 @@ internal static class TargetFrontendPreparation
     /// analyses read each scene's animated tiles, those of drawn tiles included (#4945): the first run reads with none.
     /// When the first run decides another HUD value the program reads, or drawn tiles that animate other tiles of a map
     /// its analyses read, the preparation runs once more with the inputs it decided, which must then settle. A program
-    /// whose camera scrolls the map only where Hud.UsesSprites is false never settles, an error at that camera.
+    /// whose camera scrolls the map only where Hud.UsesSprites is false never settles, an error at that camera. The layers
+    /// of a Tiled scene are shown as <paramref name="layers"/> says the console can.
     /// </summary>
-    internal static PreparedTargetProgram Prepare(FrontendRequest options)
+    internal static PreparedTargetProgram Prepare(FrontendRequest options, LayerConsole? layers = null)
     {
+        layers ??= LayerConsole.None;
         var targetId = options.BaseTargetIntrinsics.TargetId;
         var scrolling = options.Capabilities.ScrollsBackgroundWhole;
         var maps = new SdkPluginTiledMapReader(targetId, []);
-        var (prepared, reads) = PrepareOnce(options, scrolling, maps);
+        var (prepared, reads) = PrepareOnce(options, layers, scrolling, maps);
         var hudSprites = reads ? prepared.StaticSetupPlan.Hud.UsesSprites : scrolling;
         var drawn = prepared.StaticSetupPlan.WorldSetTileNames;
         if (hudSprites != scrolling || !maps.Keeps(drawn))
         {
             maps = new SdkPluginTiledMapReader(targetId, drawn);
-            (prepared, reads) = PrepareOnce(options, hudSprites, maps);
+            (prepared, reads) = PrepareOnce(options, layers, hudSprites, maps);
             if (reads && prepared.StaticSetupPlan.Hud.UsesSprites != hudSprites)
             {
                 throw prepared.StaticSetupPlan.Hud.SpritesNeverSettle();
@@ -244,7 +247,7 @@ internal static class TargetFrontendPreparation
     // (Portable2DConstants.ReadsHudSprites): one that does not builds the same with either, and the targets read the HUD's
     // decision from the plan, so it needs no second run, which would double the time of most Master System builds. Its
     // analyses read maps with the reader of the run (maps).
-    private static (PreparedTargetProgram Program, bool ReadsHudSprites) PrepareOnce(FrontendRequest options, bool hudSprites, SdkPluginTiledMapReader maps)
+    private static (PreparedTargetProgram Program, bool ReadsHudSprites) PrepareOnce(FrontendRequest options, LayerConsole layers, bool hudSprites, SdkPluginTiledMapReader maps)
     {
         var pluginRegistry = options.PluginRegistry ?? SdkPluginRegistry.Empty;
         var targetIntrinsics = options.BaseTargetIntrinsics.WithSdkPlugins(pluginRegistry);
@@ -624,7 +627,7 @@ internal static class TargetFrontendPreparation
         var reachableCollisionProgram = SdkCollisionProgram.Empty;
         var (camera, sceneShapes) = locations.Read(() =>
         {
-            var scenes = staticSetupPlan.SceneShapes(options.BaseDirectory, options.Capabilities, hud.PlayfieldRows(options.Capabilities.ScreenTiles)).ToArray();
+            var scenes = staticSetupPlan.SceneShapes(options.BaseDirectory).ToArray();
             var declaredWorlds = staticSetupPlan.TypedResources.OfType<WorldAssetDeclaration>().ToArray();
             SdkHorizontalRepeat.Require(staticSetupPlan.RepeatsHorizontally, scenes, declaredWorlds, options.Capabilities);
             SdkVerticalRepeat.Require(staticSetupPlan.RepeatsVertically);
@@ -635,7 +638,8 @@ internal static class TargetFrontendPreparation
                 options.Capabilities,
                 hud.PlayfieldRows(options.Capabilities.ScreenTiles),
                 staticSetupPlan.RepeatsHorizontally.Any(step => step.Scene is null));
-            return (streaming, scenes);
+            return (streaming, staticSetupPlan.PlanLayers(
+                scenes, options.Capabilities, hud.PlayfieldRows(options.Capabilities.ScreenTiles), streaming, layers).ToArray());
         });
         hud = hud.Drawn(options.Capabilities, camera);
         staticSetupPlan = staticSetupPlan with { Hud = hud, Camera = camera, Scenes = sceneShapes };

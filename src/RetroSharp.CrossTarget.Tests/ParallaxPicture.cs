@@ -6,7 +6,8 @@ using Xunit;
 
 /// <summary>
 /// The picture a map of samples/parallax must show, worked out from the Tiled map and its tileset alone, independently
-/// of how the compiler imports, packs or scrolls it. Each console shows its own colors, so a screen matches when one
+/// of how the compiler imports, packs or scrolls it. Each layer lies where Tiled puts it for the camera, at the factors
+/// the build report says the console shows it at, to the nearest pixel. Each console shows its own colors, so a screen matches when one
 /// fixed one-to-one mapping takes every color of the art to the color the console shows for it.
 /// </summary>
 internal sealed class ParallaxPicture
@@ -18,13 +19,17 @@ internal sealed class ParallaxPicture
     private readonly int width;
     private readonly int height;
     private readonly uint backdrop;
-    private readonly int[][] layers;
+    private readonly Layer[] layers;
     private readonly int[] scene;
+    private readonly (int X, int Y) origin;
     private readonly HashSet<int> solidTiles;
     private readonly Dictionary<uint, uint> shown = [];
     private readonly Dictionary<uint, uint> source = [];
 
-    internal ParallaxPicture(string mapPath)
+    // A layer's tiles and the factors it shows at.
+    private sealed record Layer(int[] Cells, decimal X, decimal Y);
+
+    internal ParallaxPicture(string mapPath, string buildReport)
     {
         using var map = JsonDocument.Parse(File.ReadAllText(mapPath));
         var root = map.RootElement;
@@ -32,14 +37,20 @@ internal sealed class ParallaxPicture
         height = root.GetProperty("height").GetInt32();
         backdrop = Convert.ToUInt32(root.GetProperty("backgroundcolor").GetString()![1..], 16);
 
-        // Every tile layer is drawn, from the back to the front in the map's order, and they all move with the scene.
+        origin = (root.GetProperty("parallaxoriginx").GetInt32(), root.GetProperty("parallaxoriginy").GetInt32());
+
+        // Every tile layer is drawn, from the back to the front in the map's order.
         var tileLayers = root.GetProperty("layers").EnumerateArray()
             .Where(layer => layer.GetProperty("type").GetString() == "tilelayer")
             .Select(layer => (
                 Name: layer.GetProperty("name").GetString()!,
                 Cells: layer.GetProperty("data").EnumerateArray().Select(gid => gid.GetInt32()).ToArray()))
             .ToArray();
-        layers = [.. tileLayers.Select(layer => layer.Cells)];
+        using var report = JsonDocument.Parse(File.ReadAllText(buildReport));
+        var factors = report.RootElement.GetProperty("layers")[0].GetProperty("groups").EnumerateArray()
+            .SelectMany(group => group.GetProperty("layers").EnumerateArray().Select(name => (Name: name.GetString()!, Factor: group.GetProperty("effectiveFactor"))))
+            .ToDictionary(layer => layer.Name, layer => (X: layer.Factor[0].GetDecimal(), Y: layer.Factor[1].GetDecimal()));
+        layers = [.. tileLayers.Select(layer => new Layer(layer.Cells, factors[layer.Name].X, factors[layer.Name].Y))];
         scene = tileLayers.Single(layer => layer.Name == "scene").Cells;
 
         var tilesetPath = Path.Combine(Path.GetDirectoryName(mapPath)!, root.GetProperty("tilesets")[0].GetProperty("source").GetString()!);
@@ -115,6 +126,11 @@ internal sealed class ParallaxPicture
     {
         var newlyShown = new Dictionary<uint, uint>(shown);
         var newlySource = new Dictionary<uint, uint>(source);
+        (int[] Cells, int X, int Y)[] placed =
+        [
+            .. layers.Reverse().Select(layer => (layer.Cells,
+                Place(camera.X, layer.X, screen.Width, origin.X), Place(camera.Y, layer.Y, screen.Height, origin.Y))),
+        ];
         for (var y = 0; y < screen.Height; y++)
         {
             for (var x = screen.Left; x < screen.Width; x++)
@@ -124,7 +140,7 @@ internal sealed class ParallaxPicture
                     continue;
                 }
 
-                var expected = ColorAt(camera.X + x, camera.Y + y);
+                var expected = ColorAt(placed, camera, x, y);
                 var actual = picture[(y * screen.Width) + x];
                 if (newlyShown.TryAdd(expected, actual) ? !newlySource.TryAdd(actual, expected) : newlyShown[expected] != actual)
                 {
@@ -141,22 +157,33 @@ internal sealed class ParallaxPicture
         return null;
     }
 
-    // The color of the front layer that has a tile there.
-    private uint ColorAt(int x, int y)
+    // The pixel of a layer at the screen's first one: Tiled moves a layer by how far the middle of the screen is from the
+    // map's parallax origin.
+    private static int Place(int camera, decimal factor, int view, int origin) =>
+        (int)Math.Floor(camera + ((factor - 1) * (camera + (view / 2m) - origin)) + 0.5m);
+
+    // The color of the front layer that has a tile at a pixel of the screen.
+    private uint ColorAt((int[] Cells, int X, int Y)[] frontToBack, (int X, int Y) camera, int x, int y)
     {
-        if (x < 0 || x >= width * Cell || y < 0 || y >= height * Cell)
+        if (!InMap(camera.X + x, camera.Y + y))
         {
-            throw new InvalidOperationException($"The route shows ({x}, {y}), outside the map.");
+            throw new InvalidOperationException($"The route shows ({camera.X + x}, {camera.Y + y}), outside the map.");
         }
 
-        var cell = ((y / Cell) * width) + (x / Cell);
-        var tile = layers.Select(layer => layer[cell]).LastOrDefault(gid => gid != 0) - 1;
-        if (tile < 0)
+        foreach (var layer in frontToBack)
         {
-            return backdrop;
+            var (column, row) = (layer.X + x, layer.Y + y);
+            if (!InMap(column, row) || layer.Cells[((row / Cell) * width) + (column / Cell)] - 1 is not (>= 0 and var tile))
+            {
+                continue;
+            }
+
+            var at = tiles.PixelOffset(((tile % columns) * Cell) + (column % Cell), ((tile / columns) * Cell) + (row % Cell));
+            return (uint)(tiles.RgbaPixels[at] << 16 | tiles.RgbaPixels[at + 1] << 8 | tiles.RgbaPixels[at + 2]);
         }
 
-        var at = tiles.PixelOffset(((tile % columns) * Cell) + (x % Cell), ((tile / columns) * Cell) + (y % Cell));
-        return (uint)(tiles.RgbaPixels[at] << 16 | tiles.RgbaPixels[at + 1] << 8 | tiles.RgbaPixels[at + 2]);
+        return backdrop;
     }
+
+    private bool InMap(int x, int y) => x >= 0 && x < width * Cell && y >= 0 && y < height * Cell;
 }

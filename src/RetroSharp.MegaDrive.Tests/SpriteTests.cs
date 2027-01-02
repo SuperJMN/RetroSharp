@@ -8,7 +8,7 @@ using RetroSharp.TestSupport;
 using Xunit;
 using Zafiro.MegaDrive.Debug.Emulator;
 
-public sealed class SpriteTests : IDisposable
+public sealed partial class SpriteTests : IDisposable
 {
     private readonly DirectoryInfo folder = TestTemp.NewDirectory("mega-drive-sprites");
     public void Dispose() => folder.Delete(true);
@@ -900,28 +900,37 @@ public sealed class SpriteTests : IDisposable
         Assert.Equal([255, 0, 0], Pixel(screen.Frame(), 250, 217));
     }
 
-    [Fact]
-    public void Diagonal_scroll_publishes_both_edges_with_animation_a_full_SAT_and_64_window_changes()
+    // With a layer that moves at half the speed, each fourth frame brings in a column and a row of both planes.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Diagonal_scroll_publishes_the_edges_of_every_plane_with_animation_a_full_SAT_and_64_window_changes(int planes)
     {
         Room(1, 1, 1, [1]);
         File.Move(PathOf("room.tmx"), PathOf("small.tmx"));
         TestPng.Write(PathOf("blocks.png"), 8, 8, (_, _) => (0, 0, 0));
         Font();
         TestPng.Write(PathOf("block.nes.png"), 8, 8, (_, _) => (255, 255, 255));
-        TestPng.Write(PathOf("tiles.png"), 48, 16, (x, _) => (x / 16) switch
+        TestPng.Write(PathOf("tiles.png"), 64, 16, (x, _) => (x / 16) switch
         {
             0 => ((byte)255, (byte)0, (byte)0),
             1 => ((byte)0, (byte)255, (byte)0),
-            _ => ((byte)0, (byte)0, (byte)255)
+            2 => ((byte)0, (byte)0, (byte)255),
+            _ => ((byte)255, (byte)255, (byte)0),
         });
         var gids = Enumerable.Range(0, 48 * 48).Select(i => (i % 48 + i / 48 * 2) % 5 < 2 ? 1 : 3).ToArray();
+        var far = Mixed(48 * 48, 1, 3, 4);
+        if (planes == 2)
+            for (int i = 0; i < gids.Length; i += 3) gids[i] = 0;
+        string behind = planes == 1 ? "" : $"""<layer name="far" parallaxx="0.5" parallaxy="0.5" width="48" height="48"><data encoding="csv">{string.Join(',', far)}</data></layer>""";
         File.WriteAllText(PathOf("room.tmx"), $$"""
-            <map orientation="orthogonal" width="48" height="48" tilewidth="16" tileheight="16">
+            <map orientation="orthogonal" width="48" height="48" tilewidth="16" tileheight="16" parallaxoriginx="128" parallaxoriginy="112">
              <properties><property name="retrosharpStreamY" type="int" value="0"/></properties>
-             <tileset firstgid="1" name="tiles" tilewidth="16" tileheight="16" tilecount="3" columns="3">
-              <image source="tiles.png" width="48" height="16"/>
+             <tileset firstgid="1" name="tiles" tilewidth="16" tileheight="16" tilecount="4" columns="4">
+              <image source="tiles.png" width="64" height="16"/>
               <tile id="0"><animation><frame tileid="0" duration="17"/><frame tileid="1" duration="17"/></animation></tile>
              </tileset>
+             {{behind}}
              <layer name="scene" width="48" height="48"><data encoding="csv">{{string.Join(',', gids)}}</data></layer>
             </map>
             """);
@@ -963,7 +972,7 @@ public sealed class SpriteTests : IDisposable
         string others = string.Join("\n", Enumerable.Range(0, 220).Select(i => $"SceneAsset Extra{i} = Scene.Load(\"small.tmx\");"));
         var many = new Screen(Build(Program(others, "Scene.BeginActivate(Stage); while (!Scene.AdvanceActivation()) { Video.WaitVBlank(); }")));
         for (int i = 0; i < 50; i++) many.Frame();
-        Assert.True(many.WindowWrites >= 128 && many.PlaneWrites >= 62 && many.UploadFrames >= 2,
+        Assert.True(many.WindowWrites >= 128 && many.PlaneWrites >= 62 * planes && many.UploadFrames >= 2,
             "The late room must animate under a scrolling map and a busy window.");
         var screen = new Screen(Build(Program("", "")));
         Assert.Equal(Expected(4), screen.FirstPicture());
@@ -971,6 +980,7 @@ public sealed class SpriteTests : IDisposable
             Assert.Equal(Expected(position), screen.Frame());
         for (int position = 508; position >= 0; position -= 4)
             Assert.Equal(Expected(position), screen.Frame());
+        Assert.Equal(62 * planes, screen.PeakPlaneWrites);
 
         byte[] Expected(int position)
         {
@@ -980,8 +990,9 @@ public sealed class SpriteTests : IDisposable
             for (int x = 0; x < 256; x++)
             {
                 int tile = gids[(position + y) / 16 * 48 + (position + x) / 16];
-                int channel = tile == 3 ? 2 : odd ? 1 : 0;
-                image[(y * 256 + x) * 3 + channel] = 255;
+                if (tile == 0) tile = far[(position / 2 + y) / 16 * 48 + (position / 2 + x) / 16];
+                byte[] color = tile switch { 3 => [0, 0, 255], 4 => [255, 255, 0], _ => odd ? [0, 255, 0] : [255, 0, 0] };
+                color.CopyTo(image, (y * 256 + x) * 3);
             }
             for (int y = 0; y < 197; y++) Array.Fill(image, (byte)255, 3 * (y * 256 + 24), 24);
             var row = new string(odd ? 'A' : 'B', 32);
@@ -1850,7 +1861,7 @@ public sealed class SpriteTests : IDisposable
 
     private MegaDriveImage Build(string source) => MegaDriveRomCompiler.Compile(Prepare(source), new Portable2DMegaDriveLowering());
 
-    private IFrontendProgram Prepare(string source, string? directory = null) => Portable2DFrontend.Instance.Prepare(
+    private IFrontendProgram Prepare(string source, string? directory = null, Portable2DFrontend? frontend = null) => (frontend ?? Portable2DMegaDriveLowering.Frontend).Prepare(
         new("import RetroSharp.Portable2D;\n" + source, MegaDriveRomCompiler.Intrinsics, MegaDriveRomCompiler.Capabilities)
         {
             BaseDirectory = directory ?? folder.FullName,
@@ -2080,6 +2091,14 @@ public sealed class SpriteTests : IDisposable
         public int PeakPlaneWrites { get; private set; }
         public int PlaneWrites { get; private set; }
         public int WindowWrites { get; private set; }
+
+        /// <summary>
+        /// Whether the display was off as the last frame started or ended, always in a vertical blank. A console shows
+        /// the first dark and the second whole, and the emulator draws both by the display's state at the end.
+        /// </summary>
+        public bool Dark { get; private set; }
+
+        private bool DisplayOff => (machine.Core.Vdp.Registers[1] & 64) == 0;
         public int UploadFrames => uploadFrames.Count;
 
         public Screen(MegaDriveImage image)
@@ -2091,7 +2110,7 @@ public sealed class SpriteTests : IDisposable
                 if (space == "vsram" && value == 0 && (vdp.Registers[1] & 64) == 0) cleared.Add(address);
                 if ((vdp.Registers[1] & 64) == 0 || space == "vdp") return;
                 if ((vdp.Status & 8) == 0) unsafeWrites++;
-                if (space == "vram" && address is >= 0xC000 and < 0xD000) PlaneWrites++;
+                if (space == "vram" && address is >= 0xC000 and < 0xD000 or >= 0xE000 and < 0xF000) PlaneWrites++;
                 if (space == "vram" && address is >= 0xD000 and < 0xD800) WindowWrites++;
                 if (space == "vram" && address is >= 32 and < 0xC000) uploadFrames.Add(machine.Frames);
             };
@@ -2101,7 +2120,9 @@ public sealed class SpriteTests : IDisposable
         {
             machine.SetController(buttons);
             int before = PlaneWrites;
+            Dark = DisplayOff;
             machine.RunWholeFrameFast();
+            Dark |= DisplayOff;
             PeakPlaneWrites = Math.Max(PeakPlaneWrites, PlaneWrites - before);
             Assert.Equal(0, machine.PeekM68k(0xFF8000));
             Assert.Equal(0, unsafeWrites);

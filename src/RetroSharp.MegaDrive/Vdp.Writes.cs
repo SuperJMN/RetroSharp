@@ -128,6 +128,48 @@ public sealed partial class Vdp
         rom.Instruction(0x4278, cells);
     }
 
+    // A list of runs of cells ends at a zero word. Each run holds minus twice its cells, a write to register 15 with the
+    // step between them, its VRAM write command and the cells. The copy needs no loop: 12 clocks a cell and 62 a run. The
+    // call and the end of the list take the rest.
+    public const int LongestRun = 64, RunHeaderBytes = 8;
+    public static int RunClocks(int runs, int cells) => 74 + 62 * runs + 12 * cells;
+
+    public void Runs(int address)
+    {
+        rom.Instruction(0x49F8, address);
+        rom.Reference(0x4EB9, "$runs");
+    }
+
+    public void RunRoutine()
+    {
+        for (int i = 0; i < LongestRun; i++) rom.Word(0x309C); // MOVE.W (A4)+,(A0)
+        rom.Label("$runs");
+        rom.Word(0x301C); // MOVE.W (A4)+,D0
+        var done = rom.Branch(0x6700);
+        rom.Word(0x329C); // MOVE.W (A4)+,(A1)
+        rom.Word(0x229C); // MOVE.L (A4)+,(A1)
+        rom.Instruction(0x4EFB, 0xF6); // JMP $runs(PC,D0.W)
+        rom.Label(done);
+        Register(AutoIncrement(2));
+        rom.Word(0x4E75);
+    }
+
+    public static int AutoIncrement(int bytes) => 0x8F00 | bytes;
+
+    // Publish scroll words staged in RAM: one for each plane of each row of the scroll table, and one down for each plane.
+    public void Scroll(int rows, int across, int planes, int down)
+    {
+        if (rows != 0)
+        {
+            Write(ScrollTable);
+            rom.Instruction(0x45F8, across);
+            Copy(2 * rows * planes);
+        }
+        Register(0x4000); Register(0x10);
+        rom.Instruction(0x45F8, down);
+        Copy(2 * planes);
+    }
+
     public void Drain(int address, int plane)
     {
         rom.Instruction(0x49F8, address);

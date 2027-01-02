@@ -9,7 +9,7 @@ public sealed class ChangeList(ushort count, ushort entries, ushort column, usho
 {
     private readonly RuntimeRamRange work = new("change list", scratch, 7);
 
-    private static readonly ProgramSyntax Program = RuntimeSource.Read("ChangeList.rcs");
+    private static readonly ProgramSyntax Program = RuntimeSource.Lower(RuntimeSource.Parse("ChangeList.rcs"));
     public static readonly int Capacity = (int)LanguageFrontend.ConstantValue(Program.Constants.Single(c => c.Name == nameof(Capacity)).Value)!;
     private static readonly Dictionary<string, BlockSyntax> Bodies = Program.Functions.ToDictionary(f => f.Name, f => f.Block);
 

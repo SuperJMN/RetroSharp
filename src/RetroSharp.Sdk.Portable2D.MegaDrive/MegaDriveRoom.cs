@@ -15,6 +15,7 @@ internal sealed class MegaDriveRoom
     private readonly PaletteRgb? backdrop;
     private readonly Dictionary<uint, uint> group;
     private readonly IReadOnlyList<TiledAnimationDefinitionPlan> animations;
+    private readonly LayerPlan? layers;
     public const int ChangeCapacity = 16;
     public WorldTileChanges? Edits { get; }
     public WorldTileChangeSource? Source { get; private set; }
@@ -26,7 +27,10 @@ internal sealed class MegaDriveRoom
     public IReadOnlyList<PaletteColorSet> Sets { get; }
     public byte[] Patterns { get; private set; } = [];
     public byte[] Colors { get; private set; } = [];
-    public byte[] Image { get; private set; } = [];
+    public MegaDrivePicture Front { get; }
+    /// <summary>The layers plane B shows at a speed of their own, or null.</summary>
+    public MegaDrivePicture? Back { get; }
+    public LayerGroup? BackLayers { get; }
     private ushort[] image = [];
     public int TileAt(int x, int y) => image[y * World.Width + x];
     public List<(WorldCollectibles.Cell Cell, int Original)> Changes { get; } = [];
@@ -47,9 +51,10 @@ internal sealed class MegaDriveRoom
     private static string TileId(uint gid) => $"$tile{gid}";
 
     public MegaDriveRoom(WorldAssetDeclaration scene, int id, string path, SdkStaticSetupPlan setup, Sdk2DProgram operations,
-        Target2DCapabilities target, int visibleRows)
+        Target2DCapabilities target, int visibleRows, LayerPlan? layers)
     {
         this.scene = scene;
+        this.layers = layers;
         var plane = target.BackgroundBufferTiles;
         names = setup.WorldSetTileNames;
         (map, Edits, Items) = LogicalTiledMapImporter.Import(path, setup.WorldTileKinds, names, setup.CollectCalls, (logical, _) => logical);
@@ -70,6 +75,9 @@ internal sealed class MegaDriveRoom
         if (Timing.Warning(scene.Handle.Name) is { } warning)
             Warning = Diagnostics.ResourceWarning(scene.Handle.Name, DiagnosticCodes.TileAnimationTooShort, warning);
         World = SdkCollisionWorld.Of(scene.Handle.Name, g.Width, g.Height, SdkCollisionWorld.FlagsOf(map.WorldFlags), Edits);
+        BackLayers = layers?.Groups.SingleOrDefault(layer => layer.Show == LayerShow.Plane);
+        Front = new(Label("room"), g.Width, g.Height);
+        Back = BackLayers == null ? null : new(Label("back"), g.Width, g.MapHeight);
         var rules = new SdkCameraInitRules(target.Name, g.Width, g.Height) { CoversWorldWidth = true };
         var init = SdkCameraInit.Setup(operations.CameraProgram, operations.CollisionProgram, () => rules);
         if (init != null) SdkCameraInit.Require(rules, init);
@@ -87,13 +95,16 @@ internal sealed class MegaDriveRoom
             ColumnAndRowWaitTogether = true, CommitsColumnAndRowTogether = true
         });
 
-        var gids = map.DrawnGids(animation, TilemapPlacedTiles.None, name, names);
+        var gids = map.DrawnGids(animation, TilemapPlacedTiles.None, name, names).Union(BackGids).ToArray();
         cells = map.Cells(target.Name, name, gids);
         group = animation.PaletteGroups(gids);
         var tiles = TiledTilesetCells.ColorSets(group, cells, map.PlacementWeights(animation), TileId);
         Sets = [.. tiles];
         backdrop = map.BackgroundColor is { } color ? new(color.R, color.G, color.B) : PalettePlan.MostUsedBackground(tiles);
     }
+
+    // Plane B can show rows of its layers that the scene's slice leaves out.
+    private IEnumerable<uint> BackGids => (BackLayers?.Layers ?? []).SelectMany(LogicalTiledMap.OwnGids).Distinct();
 
     public Exception PaletteOverflow(PalettePlanDiagnostic diagnostic)
     {
@@ -129,7 +140,7 @@ internal sealed class MegaDriveRoom
             numbers[tile.RootGid] = Allocate(tile.Frames[0].Gid, true);
             Frames.Add(tile.Frames.SelectMany(frame => cells[frame.Gid].SelectMany(cell => Encode(frame.Gid, cell))).ToArray());
         }
-        foreach (var gid in map.ShownGids())
+        foreach (var gid in map.ShownGids().Union(BackGids))
             if (!numbers.ContainsKey(gid)) numbers[gid] = Allocate(gid, false);
 
         if (Edits != null)
@@ -140,7 +151,8 @@ internal sealed class MegaDriveRoom
             Source = new(Id, Edits, pictures) { WordCells = true };
         }
         Patterns = [.. patterns.Data];
-        image = map.Compose(numbers);
+        image = layers?.ScenePicture(numbers) ?? map.Compose(numbers);
+        if (Back != null) Back.Cells = Words(layers!.Picture(BackLayers!, numbers));
 
         ushort[] Allocate(uint gid, bool animated)
         {
@@ -179,10 +191,15 @@ internal sealed class MegaDriveRoom
                 image[i] = unchecked((ushort)(-8 * Changes.Count));
             }
         }
-        var bytes = new byte[image.Length * 2];
-        for (int i = 0; i < image.Length; i++)
-            BinaryPrimitives.WriteUInt16BigEndian(bytes.AsSpan(i * 2), image[i]);
-        Image = bytes;
+        Front.Cells = Words(image);
+    }
+
+    private static byte[] Words(ushort[] cells)
+    {
+        var bytes = new byte[cells.Length * 2];
+        for (int i = 0; i < cells.Length; i++)
+            BinaryPrimitives.WriteUInt16BigEndian(bytes.AsSpan(i * 2), cells[i]);
+        return bytes;
     }
 
     internal static void WriteColor(byte[] colors, int at, int rgb)
@@ -190,4 +207,10 @@ internal sealed class MegaDriveRoom
         colors[at] = (byte)((rgb & 7) << 1);
         colors[at + 1] = (byte)(((rgb >> 3) & 7) << 5 | (rgb >> 6) << 1);
     }
+}
+
+/// <summary>What a plane shows of a room: its size in cells, and the words of its map in the cartridge under a label.</summary>
+internal sealed record MegaDrivePicture(string Label, int Width, int Height)
+{
+    public byte[] Cells { get; set; } = [];
 }

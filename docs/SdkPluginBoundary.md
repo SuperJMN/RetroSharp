@@ -718,7 +718,7 @@ from explicitly named local assemblies. `--no-default-libraries` removes both
 host-owned Portable2D pieces, so an opting-out consumer must explicitly provide
 both its selected source library and descriptor. Descriptors are merged into one
 `SdkPluginRegistry` before frontend preparation and passed to
-the ROM compiler as `sdkPluginRegistry`. The CLI obtains `Portable2DFrontend.Instance`
+the ROM compiler as `sdkPluginRegistry`. The CLI obtains the target's `Portable2DFrontend`
 and the machine extensions selected by that registry from `RetroSharp.Sdk.Bundle`.
 With no Portable2D plugin the machine extension set is empty.
 

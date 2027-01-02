@@ -105,12 +105,10 @@ its objects. The build stops at the layer otherwise:
 | An object layer has factor 1 | `Tiled map 'level.tmj' object layer 'actors' has parallax factor (0.5, 1), its groups' included, and its objects are places of the world; leave its factor at 1.` |
 | A drawn layer's offset is a whole number of map tiles | `Tiled map 'level.tmj' layer 'hills' has offset (4, 0), its groups' included; a layer is drawn on the map's grid of 8x8-pixel tiles, so give it an offset of whole tiles.` |
 
-Every target draws the layers as one picture today, which moves with the
-scene: each 8x8 cell shows the front layer that has a tile there which is not
-blank, and the backdrop where none has. The build keeps each layer's factors
-and the map's origin for the targets that will move layers on their own; none
-does yet. The tiles of layers other than `scene` take tiles and colors of the
-same budgets as the scene's. A cell that `Scene.SetTile` or `Scene.Collect`
+A target draws the layers that do not move on their own as one picture, which
+moves with the scene: each 8x8 cell shows the front layer that has a tile there
+which is not blank, and the backdrop where none has. The tiles of layers other
+than `scene` take tiles and colors of the same budgets as the scene's. A cell that `Scene.SetTile` or `Scene.Collect`
 redraws shows the scene's tile, also under a layer in front.
 
 The build decides once per scene how its layers are shown, before any target
@@ -128,16 +126,16 @@ another speed would jump where the camera wraps, so it takes neither. A group
 that gets no form is drawn with the scene, and the build warns at the layer:
 
 ```text
-level.tmj:31:3: warning RS2006: Tiled layer 'hills' is drawn with the scene and moves as it does: its parallax factor (0.3, 1) shows as (1, 1), because this target shows no layer at a speed of its own yet. The build report's 'layers' section lists how every layer is shown.
+level.tmj:31:3: warning RS2006: Tiled layer 'hills' is drawn with the scene and moves as it does: its parallax factor (0.3, 1) shows as (1, 1), because the Mega Drive shows no band of scanlines at a speed of its own yet, and the Mega Drive's plane B already shows layer 'background'. The build report's 'layers' section lists how every layer is shown.
 ```
 
-No target takes a band or a plane yet, so every such layer has this warning
-today. The build report (`--build-report-out`) lists each scene's groups under
-`layers`: the layers of each from the back, the `factor` the map gives them,
+The Mega Drive takes one plane. No target takes a band yet, so every other such
+layer has this warning today. The build report (`--build-report-out`) lists each
+scene's groups under `layers`: the layers of each from the back, the `factor` the map gives them,
 how they are `shown` (`merged`, `band` or `plane`), the `effectiveFactor` they
 show at, the rows of their art in 8x8 cells (`firstRow`, `rows`), for a group
-with a form of its own whether the art the camera can show fits the target's
-tile map (`resident`) or is streamed, what the form costs (`ramBytes`, `frameCycles`) and the `limits` that kept
+with a form of its own whether the target's tile map holds all the art the camera
+can show, drawn once (`resident`), or the art is streamed, what the form costs (`ramBytes`, `frameCycles`) and the `limits` that kept
 another form from it.
 
 A target that moves a layer places it from the camera alone, axis by axis, so the

@@ -207,10 +207,9 @@ public sealed record SdkStaticSetupPlan(
     /// world does where Scene.RepeatVertically declares it, or a world strip composes it) and whether it repeats
     /// horizontally (Scene.RepeatHorizontally): each declared scene and each world_load, as the importer every
     /// target lowers them with reads them, and each world_map. A world strip is as wide as the screen, so it gives none.
-    /// Each file is read as the sequence reaches it. A Tiled scene with other layers takes its layer plan here, for the
-    /// target's screen and tile map and a playfield of <paramref name="playfieldRows"/> rows above the HUD.
+    /// Each file is read as the sequence reaches it.
     /// </summary>
-    internal IEnumerable<SdkSceneShape> SceneShapes(string? baseDirectory, Target2DCapabilities capabilities, int playfieldRows)
+    internal IEnumerable<SdkSceneShape> SceneShapes(string? baseDirectory)
     {
         var repeatsY = RepeatsVertically.Any();
         var unnamedRepeatsX = RepeatsHorizontally.Any(step => step.Scene is null);
@@ -226,7 +225,6 @@ public sealed record SdkStaticSetupPlan(
                 var geometry = map.Geometry;
                 var symbol = scene.Declaration?.Handle.Symbol;
                 var repeatsX = symbol is null ? unnamedRepeatsX : repeatingScenes.Contains(symbol);
-                var screen = capabilities.ScreenPixels;
                 return new SdkSceneShape(
                     new Size2D(geometry.Width, geometry.Height),
                     geometry.StreamY,
@@ -236,18 +234,38 @@ public sealed record SdkStaticSetupPlan(
                     scene.Declaration?.Handle.Name)
                 {
                     Location = map.WorldLayerAt,
-                    Layers = map.HasOtherLayers
-                        ? (scene.Declaration?.Handle.Name ?? Path.GetFileName(scene.Path), LayerPlan.Create(
-                            map,
-                            (screen.Width, screen.Height),
-                            playfieldRows * capabilities.TileSize.Height,
-                            capabilities.BackgroundBufferTiles,
-                            (repeatsX ? ScrollAxes.Horizontal : ScrollAxes.None) | (repeatsY ? ScrollAxes.Vertical : ScrollAxes.None),
-                            LayerConsole.None))
-                        : null,
+                    LayeredMap = map.HasOtherLayers ? (scene.Declaration?.Handle.Name ?? Path.GetFileName(scene.Path), map) : null,
                 };
             }));
     }
+
+    /// <summary>
+    /// The program's scenes (<see cref="SceneShapes"/>), each Tiled one with other layers with its layer plan, for the
+    /// target's screen and tile map, a playfield of <paramref name="playfieldRows"/> rows above the HUD, the program's
+    /// <paramref name="camera"/> and what <paramref name="console"/> can show.
+    /// </summary>
+    internal IEnumerable<SdkSceneShape> PlanLayers(
+        IEnumerable<SdkSceneShape> scenes, Target2DCapabilities capabilities, int playfieldRows, SdkCameraStreamingFeatures camera, LayerConsole console)
+    {
+        var screen = capabilities.ScreenPixels;
+        ScrollAxes Axes(bool horizontal, bool vertical) =>
+            (horizontal ? ScrollAxes.Horizontal : ScrollAxes.None) | (vertical ? ScrollAxes.Vertical : ScrollAxes.None);
+        return scenes.Select(scene => scene.LayeredMap is not { } layered ? scene : scene with
+        {
+            Layers = (layered.Name, LayerPlan.Create(
+                layered.Map,
+                new LayerView((screen.Width, screen.Height), playfieldRows * capabilities.TileSize.Height, capabilities.BackgroundBufferTiles)
+                {
+                    Repeats = Axes(scene.RepeatsHorizontally, scene.RepeatsVertically),
+                    Free = Axes(camera.MovesFreely(ScrollAxes.Horizontal), camera.MovesFreely(ScrollAxes.Vertical)),
+                    HasPages = CoversScene,
+                },
+                console)),
+        });
+    }
+
+    /// <summary>The layer plan of the declared scene of a handle symbol, or of the program's unnamed scene; null for one without other layers.</summary>
+    public LayerPlan? LayersOf(string? symbol) => Scenes.FirstOrDefault(scene => scene.Symbol == symbol && scene.Layers is not null).Layers?.Plan;
 
     // The Tiled files of the program's scenes: each declared scene, with its declaration, then each world_load. A world
     // strip composes its map from an image and a world map gives its numbers, so neither has one.

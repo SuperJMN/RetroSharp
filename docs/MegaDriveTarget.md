@@ -219,6 +219,31 @@ Every placement shows the same frame. Use
 to resume. The compiler looks for a `.md.png` variant first, then the
 portable PNG, then NES and Game Boy variants.
 
+### Layers at another speed
+
+One group of a map's [layers](Portable2DScenes.md#tiled-layers) moves at its own parallax
+factor on both axes, on the 64×32 plane B at $E000–$EFFF. It is the first one
+from the back that plane B can hold. The others are drawn with the scene, and
+the build warns of them. Plane B refuses:
+
+- a second group, and any band of scanlines;
+- a layer faster than the scene that does not fit its 64×32 cells, because
+  each plane takes one entering column and one row a frame;
+- every layer in a program with `Scene.Cover`, whose blank cells would show it.
+
+A layer whose whole visible art fits plane B is drawn once. Moving the camera
+with `Camera.SetPosition`, `SetX` or `SetY` can leave the map, so then a layer
+fits only if it stands still on that axis. `Camera.Follow` stays in the map.
+Any other layer streams its edges as plane A does. Both planes publish their
+edges and scroll in the same blank. A jump or an activation redraws both with
+the display off. A scene without such a layer clears plane B.
+
+Neither plane uses priority. Transparent pixels and empty cells of the scene
+show plane B, then the backdrop. Sprites appear over both planes, and the HUD
+over everything. `Scene.SetTile` and `Scene.Collect` change the scene only, so
+a cell they leave transparent shows the layer behind. An animated tile shows
+the same frame on both planes. Layers share the scene's patterns and palettes.
+
 ### Collectibles
 
 `Scene.Collect(x, y, width, height, TileKind.Coin)` takes the coins in
@@ -253,7 +278,7 @@ Use `Scene.Cover(rows: 2)` and `Text.Print` on the last two playfield rows,
 as in [dialogue-box](../samples/dialogue-box/). Omit the row count for a full
 page. `Scene.IsCovered()` lets the game pause movement or keep playing.
 The VDP window at $D000 expands above the HUD at a frame boundary. The
-window stays fixed while plane A scrolls. Its blank cells show the backdrop.
+window stays fixed while the map scrolls. Its blank cells show the backdrop.
 Game sprites appear in front of the page and behind the HUD. With
 `hud: true`, the page can use the HUD rows too. `Hud.Print` continues
 updating the underlying HUD.
@@ -275,9 +300,10 @@ the picture waits for a fresh blank.
 | --- | --- | ---: |
 | Palette | 128 bytes at boot or when the program writes colors | 1,500 |
 | Sprite table | 64 entries | 5,732 |
-| Map edges | 33 cells across and 29 down | 3,780 |
-| Collected and edited cells | Up to 16 more words in the same transfer | 960 |
-| Scroll | Both axes | 200 |
+| Plane A edges | 33 cells across and 29 down | 1,066 |
+| Plane B edges | The same, when its layer streams | 1,066 |
+| Collected and edited cells | Up to 16 more cells in plane A's transfer | 1,184 |
+| Scroll | Both axes of each plane | 200 or 250 |
 | Animated patterns | Four 8×8 patterns | 2,000 |
 | Text and HUD | 48 cells with pickups or edits, 64 otherwise | 2,940 or 3,900 |
 | Polling and margin | | 850 |
@@ -285,7 +311,10 @@ the picture waits for a fresh blank.
 A program with collectibles or edits reserves 16 of the 64 writes for
 the map. Moving the window split costs another 16 clocks in programs with a page.
 Selecting the window table costs 12 more when a page can exceed the queue.
-The maximum including margin is 17,990 clocks.
+The maximum including margin is 16,588 clocks with both planes.
+An edge goes out as runs of cells, up to two for a column or a row, because
+the plane wraps. A run sets the address and the step between cells once (62
+clocks) and then takes 12 clocks a cell. That is why both planes fit without DMA.
 A strip takes 1,300 clocks in place of map edges and scroll. The raw
 plane queue runs last, up to 64 cells (3,900 clocks). If its queued
 cells exceed the remaining allowance, they take a fresh blank.
@@ -294,11 +323,11 @@ take turns when their patterns cannot all fit. Each turn uploads a
 whole tile using its current frame. The program resolves the active
 room and the frame addresses before waiting. The sprite upload copies
 four words per iteration, keeping the last writes inside blank even
-when a full table, animated tile and both edges coincide. The build warns when a frame may
-be skipped. No DMA is required.
+when a full table, animated tile and the edges of both planes coincide. The build warns when a frame may
+be skipped.
 
 The camera guarantees 4 pixels per frame on each axis together.
-Crossing one tile boundary on each axis still fits a single blank.
+Crossing one tile boundary on each axis of both planes still fits a single blank.
 A larger jump across a streamed map refills the view with display off.
 
 ### Playing the benchmarks
@@ -397,7 +426,7 @@ Declare a font with `Font.Asset`. Use `Hud.Print(Ui, 0, 0, $"SC{score,5:D4}")`
 to show a label and a number. The highest row used plus one determines
 `Hud.Rows`. Two rows leave `Viewport.Height` at 208 pixels. The window
 replaces plane A below the playfield, with its own table at $D000.
-Plane B stays empty at $E000. Every HUD cell has priority and uses
+Every HUD cell has priority and uses
 opaque paper behind the ink, so sprites disappear even under spaces.
 The fonts share a palette with up to 14 ink colors plus the paper.
 The paper is white when the darkest ink has luminance below 64 out of
