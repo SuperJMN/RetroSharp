@@ -192,6 +192,12 @@ public sealed record SdkStaticSetupPlan(
 
     internal IReadOnlyList<SdkSceneShape> Scenes { get; init; } = [];
 
+    /// <summary>The build report's <c>layers</c> section: how each scene with several layers shows them; none without such a scene.</summary>
+    public IEnumerable<BuildReportSection> LayerSections =>
+        Scenes.Select(scene => scene.Layers).OfType<(string Name, LayerPlan Plan)>().ToArray() is { Length: > 0 } planned
+            ? [new BuildReportSection("layers", planned.Select(scene => scene.Plan.Report(scene.Name)).ToArray())]
+            : [];
+
     public IReadOnlyList<DiagnosticNote> SceneNotes(Func<Size2D, bool> conflicts) =>
         [.. Scenes.Where(scene => conflicts(scene.Cells)).Select(scene =>
             new DiagnosticNote(scene.Location, $"scene of {scene.Cells.Width}x{scene.Cells.Height} tiles defined here"))];
@@ -201,9 +207,10 @@ public sealed record SdkStaticSetupPlan(
     /// world does where Scene.RepeatVertically declares it, or a world strip composes it) and whether it repeats
     /// horizontally (Scene.RepeatHorizontally): each declared scene and each world_load, as the importer every
     /// target lowers them with reads them, and each world_map. A world strip is as wide as the screen, so it gives none.
-    /// Each file is read as the sequence reaches it.
+    /// Each file is read as the sequence reaches it. A Tiled scene with other layers takes its layer plan here, for the
+    /// target's screen and tile map and a playfield of <paramref name="playfieldRows"/> rows above the HUD.
     /// </summary>
-    internal IEnumerable<SdkSceneShape> SceneShapes(string? baseDirectory)
+    internal IEnumerable<SdkSceneShape> SceneShapes(string? baseDirectory, Target2DCapabilities capabilities, int playfieldRows)
     {
         var repeatsY = RepeatsVertically.Any();
         var unnamedRepeatsX = RepeatsHorizontally.Any(step => step.Scene is null);
@@ -218,13 +225,27 @@ public sealed record SdkStaticSetupPlan(
                 var map = LogicalTiledMapImporter.Load(scene.Path);
                 var geometry = map.Geometry;
                 var symbol = scene.Declaration?.Handle.Symbol;
+                var repeatsX = symbol is null ? unnamedRepeatsX : repeatingScenes.Contains(symbol);
+                var screen = capabilities.ScreenPixels;
                 return new SdkSceneShape(
                     new Size2D(geometry.Width, geometry.Height),
                     geometry.StreamY,
                     repeatsY,
-                    symbol is null ? unnamedRepeatsX : repeatingScenes.Contains(symbol),
+                    repeatsX,
                     symbol,
-                    scene.Declaration?.Handle.Name) { Location = map.WorldLayerAt };
+                    scene.Declaration?.Handle.Name)
+                {
+                    Location = map.WorldLayerAt,
+                    Layers = map.HasOtherLayers
+                        ? (scene.Declaration?.Handle.Name ?? Path.GetFileName(scene.Path), LayerPlan.Create(
+                            map,
+                            (screen.Width, screen.Height),
+                            playfieldRows * capabilities.TileSize.Height,
+                            capabilities.BackgroundBufferTiles,
+                            (repeatsX ? ScrollAxes.Horizontal : ScrollAxes.None) | (repeatsY ? ScrollAxes.Vertical : ScrollAxes.None),
+                            LayerConsole.None))
+                        : null,
+                };
             }));
     }
 

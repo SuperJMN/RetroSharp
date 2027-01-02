@@ -1,0 +1,234 @@
+using System.Text.Json;
+using RetroSharp.Cli.Tests;
+using RetroSharp.Sdk.CompilerModel;
+using RetroSharp.Sdk.Portable2D;
+using RetroSharp.Sdk.Portable2D.Tiled;
+using Xunit;
+
+namespace RetroSharp.CrossTarget.Tests;
+
+// How the layers of the parallax maps are grouped and shown, on a screen of 160x144 pixels with a tile map of 32x32
+// cells, by consoles that take a number of bands and of planes.
+public sealed class ParallaxPlanTests
+{
+    [Fact]
+    public void Layers_that_share_no_row_are_each_a_band_at_its_own_speed()
+    {
+        var plan = Plan(Sample("landscape"), new Takes(bands: 5));
+
+        Assert.Equal(["background", "ridge", "hills", "trees", "scene", "foreground"], plan.Groups.Select(Names));
+        Assert.Equal(
+            [LayerShow.Band, LayerShow.Band, LayerShow.Band, LayerShow.Band, LayerShow.Merged, LayerShow.Band],
+            plan.Groups.Select(group => group.Show));
+        Assert.Equal([(0, 3), (3, 3), (6, 3), (9, 3), (12, 4), (16, 16)], plan.Groups.Select(group => (group.FirstRow, group.Rows)));
+        Assert.All(plan.Groups.Where(group => group.Show == LayerShow.Band), group => Assert.Equal(new LayerCost(2, 40), group.Cost));
+        Assert.Empty(plan.Warnings);
+    }
+
+    [Fact]
+    public void A_layer_the_console_has_no_band_left_for_is_drawn_with_the_scene_and_the_build_warns_of_it()
+    {
+        var plan = Plan(Sample("landscape"), new Takes(bands: 2));
+
+        Assert.Equal(
+            [LayerShow.Band, LayerShow.Band, LayerShow.Merged, LayerShow.Merged, LayerShow.Merged, LayerShow.Merged],
+            plan.Groups.Select(group => group.Show));
+        Assert.Equal(["no band is left", "no plane is left"], plan.Groups[2].Limits);
+        Assert.Empty(plan.Scene.Limits);
+        var warnings = plan.Warnings.ToArray();
+        Assert.Equal(3, warnings.Length);
+        Assert.All(warnings, warning => Assert.Equal("RS2006", warning.Code));
+        Assert.Contains("Tiled layer 'hills' is drawn with the scene and moves as it does: its parallax factor (0.3, 1) shows as (1, 1), because no band is left, and no plane is left.", warnings[0].Message);
+        Assert.Contains("'trees'", warnings[1].Message);
+        Assert.Contains("'foreground'", warnings[2].Message);
+        Assert.EndsWith("landscape.tmj", warnings[0].Location.Document!.Path);
+
+        var report = plan.Report("Landscape");
+        Assert.Equal("Landscape", report.Scene);
+        Assert.Equal(["band", "band", "merged", "merged", "merged", "merged"], report.Groups.Select(group => group.Shown));
+        Assert.Equal([0.15, 1], report.Groups[1].Factor);
+        Assert.Equal([0.15, 1], report.Groups[1].EffectiveFactor);
+        Assert.Equal([0.3, 1], report.Groups[2].Factor);
+        Assert.Equal([1, 1], report.Groups[2].EffectiveFactor);
+        Assert.Equal((2, 40), (report.Groups[1].RamBytes, report.Groups[1].FrameCycles));
+        Assert.Equal((0, 0), (report.Groups[2].RamBytes, report.Groups[2].FrameCycles));
+    }
+
+    [Fact]
+    public void Neighbouring_layers_of_equal_motion_are_one_group_and_those_that_move_as_the_scene_need_no_form()
+    {
+        var landscape = Sample("landscape");
+        var map = With(landscape, layer => layer.Name switch
+        {
+            "ridge" => layer with { ParallaxX = 0.3 },
+            "trees" => layer with { ParallaxX = 1 },
+            _ => layer,
+        });
+
+        var plan = Plan(map, new Takes(bands: 5));
+
+        Assert.Equal(["background", "ridge+hills", "trees+scene", "foreground"], plan.Groups.Select(Names));
+        Assert.Equal((3, 6, LayerShow.Band), (plan.Groups[1].FirstRow, plan.Groups[1].Rows, plan.Groups[1].Show));
+        Assert.Same(plan.Groups[2], plan.Scene);
+        Assert.Empty(Plan(map, LayerConsole.None).Warnings.Where(warning => warning.Message.Contains("'trees'")));
+    }
+
+    [Fact]
+    public void Equal_layers_with_another_between_them_stay_apart_so_the_order_they_are_painted_in_holds()
+    {
+        var map = With(Sample("landscape"), layer => layer.Name == "hills" ? layer with { ParallaxX = 0 } : layer);
+
+        Assert.Equal(["background", "ridge", "hills", "trees", "scene", "foreground"], Plan(map, new Takes(bands: 5)).Groups.Select(Names));
+    }
+
+    [Fact]
+    public void A_layer_behind_the_openings_of_the_scene_takes_no_band_but_a_plane()
+    {
+        var overlap = Sample("overlap");
+
+        var merged = Plan(overlap, new Takes(bands: 5));
+        var background = merged.Groups[0];
+        Assert.Equal(LayerShow.Merged, background.Show);
+        Assert.Equal(["a band cannot hold it, as it shares scanlines with layer 'scene' somewhere in the camera's range", "no plane is left"], background.Limits);
+        Assert.Contains("'background'", Assert.Single(merged.Warnings).Message);
+
+        var plane = Plan(overlap, new Takes(bands: 5, planes: 1));
+        Assert.Equal(LayerShow.Plane, plane.Groups[0].Show);
+        Assert.Empty(plane.Warnings);
+    }
+
+    [Theory]
+    // The clouds stay at the top of the screen and the scene scrolls up under them.
+    [InlineData(0, LayerShow.Merged)]
+    // The clouds scroll up with the scene, always above it.
+    [InlineData(1, LayerShow.Band)]
+    public void Layers_apart_where_the_camera_starts_are_bands_only_if_they_stay_apart_over_its_whole_range(double factorY, LayerShow shown)
+    {
+        var clouds = new LogicalTileLayer(1, "clouds", Rows(0, 6)) { ParallaxX = 0.5, ParallaxY = factorY };
+        var map = Map(clouds, new LogicalTileLayer(2, "scene", Rows(10, 30)));
+        var (cloudsY, sceneY) = (map.Motion(clouds, View).Y, map.Motion(map.Scene, View).Y);
+        Assert.True(48 - cloudsY.At(0) <= 80 - sceneY.At(0), "The clouds and the scene already share scanlines where the camera starts.");
+
+        var plan = Plan(map, new Takes(bands: 1));
+
+        Assert.Equal(shown, plan.Groups[0].Show);
+    }
+
+    [Fact]
+    public void A_layer_in_front_of_one_it_covers_takes_no_plane_behind_the_scene()
+    {
+        var map = Map(
+            new LogicalTileLayer(1, "far", Rows(0, 40)) { ParallaxX = 0.25 },
+            new LogicalTileLayer(2, "near", Rows(0, 40)) { ParallaxX = 0.5 },
+            new LogicalTileLayer(3, "scene", Rows(10, 30)));
+
+        var plan = Plan(map, new Takes(planes: 2));
+
+        Assert.Equal([LayerShow.Plane, LayerShow.Merged, LayerShow.Merged], plan.Groups.Select(group => group.Show));
+        Assert.Contains("a plane behind the scene's cannot hold it, as it covers layer 'far' somewhere in the camera's range", plan.Groups[1].Limits);
+    }
+
+    [Fact]
+    public void Over_a_scene_that_repeats_a_layer_at_another_speed_is_drawn_with_the_scene_unasked()
+    {
+        var console = new Takes(bands: 5);
+
+        var plan = LayerPlan.Create(Sample("landscape"), View, View.Height, new Size2D(32, 32), ScrollAxes.Horizontal, console);
+
+        Assert.All(plan.Groups, group => Assert.Equal(LayerShow.Merged, group.Show));
+        Assert.Equal(["the scene repeats horizontally, where a layer at another speed would jump"], plan.Groups[0].Limits);
+        Assert.Equal(0, console.Asked);
+    }
+
+    [Fact]
+    public void A_group_is_resident_when_the_tile_map_holds_all_the_camera_can_show_of_it()
+    {
+        var plan = Plan(Sample("landscape"), LayerConsole.None);
+
+        // Over the camera's 416 pixels the sky never moves and the ridge moves 62, which with the screen's 160 fit the tile
+        // map's 256; the hills move 125, which do not.
+        Assert.Equal([true, true, false, false, false, false], plan.Groups.Select(group => group.Resident));
+    }
+
+    public static TheoryData<string> Targets => ParallaxSamples.Targets;
+
+    [Theory]
+    [MemberData(nameof(Targets))]
+    public void Every_console_draws_the_layers_with_the_scene_today_warns_of_each_and_reports_the_speed_it_shows(string target)
+    {
+        var build = ManifestBuilds.Build(ManifestBuilds.Samples().Single(sample => sample.Id == "parallax-landscape"), target);
+
+        foreach (var layer in new[] { "background", "ridge", "hills", "trees", "foreground" })
+        {
+            Assert.Contains($"warning RS2006: Tiled layer '{layer}' is drawn with the scene", build.Output + build.Errors);
+        }
+
+        Assert.DoesNotContain("Tiled layer 'scene'", build.Output + build.Errors);
+        using var report = JsonDocument.Parse(File.ReadAllText(build.BuildReport));
+        var groups = Assert.Single(report.RootElement.GetProperty("layers").EnumerateArray().ToArray()).GetProperty("groups").EnumerateArray().ToArray();
+        Assert.Equal(6, groups.Length);
+        Assert.All(groups, group =>
+        {
+            Assert.Equal("merged", group.GetProperty("shown").GetString());
+            Assert.Equal([1, 1], group.GetProperty("effectiveFactor").EnumerateArray().Select(factor => factor.GetDouble()));
+        });
+        Assert.Equal(0.15, groups[1].GetProperty("factor")[0].GetDouble());
+    }
+
+    [Theory]
+    [MemberData(nameof(Targets))]
+    public void A_map_with_only_its_scene_layer_has_no_plan(string target)
+    {
+        var build = ManifestBuilds.Build(ManifestBuilds.Samples().Single(sample => sample.Id == "collectibles"), target);
+
+        using var report = JsonDocument.Parse(File.ReadAllText(build.BuildReport));
+        Assert.False(report.RootElement.TryGetProperty("layers", out _));
+        Assert.DoesNotContain("RS2006", build.Output + build.Errors);
+    }
+
+    private static (int Width, int Height) View => (160, 144);
+
+    private static LogicalTiledMap Sample(string name) => LogicalTiledMapImporter.Load(ParallaxSamples.Map(name));
+
+    private static LayerPlan Plan(LogicalTiledMap map, LayerConsole console) =>
+        LayerPlan.Create(map, View, View.Height, new Size2D(32, 32), ScrollAxes.None, console);
+
+    private static string Names(LayerGroup group) => string.Join('+', group.Layers.Select(layer => layer.Name));
+
+    // The map with each of its layers changed.
+    private static LogicalTiledMap With(LogicalTiledMap map, Func<LogicalTileLayer, LogicalTileLayer> change) => new(
+        map.Tilesets, [.. map.Layers.Select(change)], map.Layers.ToList().IndexOf(map.Scene), map.WorldFlags, map.Geometry)
+    {
+        ParallaxOrigin = map.ParallaxOrigin,
+    };
+
+    // The cells of a layer of 32x40 tiles with a tile in each cell of some rows.
+    private static uint[] Rows(int first, int count) =>
+        [.. Enumerable.Range(0, 32 * 40).Select(cell => cell / 32 >= first && cell / 32 < first + count ? 1u : 0u)];
+
+    // A map of 32x40 tiles of 8 pixels, all of it the scene's slice, whose parallax origin is the centre of the screen
+    // where the camera starts: every layer lies there where the map draws it.
+    private static LogicalTiledMap Map(params LogicalTileLayer[] layers) => new(
+        [new LogicalTileset(1, "tiles", 8, 8, 1, 1, null, new Dictionary<int, WorldTileFlags>())],
+        layers,
+        scene: layers.Length - 1,
+        new WorldTileFlags[32 * 40],
+        new LogicalTiledMapGeometry(32, 40, 1, 1, worldY: 0, worldHeight: 40, streamY: 0, width: 32, height: 40, expandedWorldY: 0))
+    {
+        ParallaxOrigin = (80, 72),
+    };
+
+    // A console with room for some bands and planes, each at the same cost.
+    private sealed class Takes(int bands = 0, int planes = 0) : LayerConsole
+    {
+        public int Asked { get; private set; }
+
+        public override LayerAnswer Show(LayerGroup group, LayerShow how, IReadOnlyList<LayerGroup> shown)
+        {
+            Asked++;
+            return shown.Count(taken => taken.Show == how) < (how == LayerShow.Band ? bands : planes)
+                ? LayerAnswer.Takes(new LayerCost(2, 40))
+                : LayerAnswer.Refuses(how == LayerShow.Band ? "no band is left" : "no plane is left");
+        }
+    }
+}
