@@ -370,13 +370,13 @@ internal sealed class Portable2DMasterSystemRam
     /// and the scratch of that; the position the row being staged shows from, and the scene's column it starts at; the band
     /// whose columns are being staged and the place of a column in a row of the name table, in bytes; for the scene and
     /// each band, its position and the column the name table holds it from, both words; and the cells the commit
-    /// writes, how many and where the next goes, each a VDP write command and a tile.
+    /// writes, how many, whether they are more than a column's and where the next goes, each a VDP write command and a name table entry.
     /// </summary>
     internal sealed class BandsBlock(RamBlockFields ram, int bands, int cells) : RamBlock(ram), IRamBlock
     {
         private const int MoverBytes = 4;
 
-        private const int CellBytes = 3;
+        private const int CellBytes = 4;
 
         public static string Name => "camera_bands";
 
@@ -395,6 +395,8 @@ internal sealed class Portable2DMasterSystemRam
         internal RamField Movers { get; } = ram.Field(MoverBytes * (bands + 1), "camera bands");
 
         internal RamField Count { get; } = ram.Field(1, "camera bands");
+
+        internal RamField SecondColumn { get; } = ram.Field(1, "camera bands");
 
         internal RamField NextCell { get; } = ram.Field(2, "camera bands");
 

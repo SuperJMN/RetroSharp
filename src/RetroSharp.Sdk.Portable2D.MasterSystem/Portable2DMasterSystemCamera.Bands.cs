@@ -218,6 +218,7 @@ public sealed partial class Portable2DMasterSystemCamera
     {
         builder.XorA();
         builder.StoreA(Bands.Count);
+        builder.StoreA(Bands.SecondColumn);
         builder.LoadHl(Bands.Cells);
         builder.StoreHlAbsolute(Bands.NextCell);
     }
@@ -347,16 +348,53 @@ public sealed partial class Portable2DMasterSystemCamera
         builder.XorA();
         builder.JumpAbsolute(0xCD, BandCellsLabel); // CALL
         builder.Label(none);
+        builder.LoadA(Bands.Count);
+        builder.SubtractAImmediate((byte)(NameTableRows + 1));
+        builder.SbcAFromA();
+        builder.Emit(0x2F); // CPL: 0 for the cells of one column at most
+        builder.StoreA(Bands.SecondColumn);
     }
 
-    // A = a mover: lists the staged column's cells in its rows, each with its VDP write command.
+    // A = a mover: lists the staged column's cells in its rows of those the column holds, each as the bytes the VDP takes:
+    // its write command, its tile and its attributes. The program's own tiles may lie in the other rows.
     private void EmitBandCellsRoutine()
     {
         var find = $"{BandCellsLabel}_find";
         var done = $"{BandCellsLabel}_done";
+        var run = $"{BandCellsLabel}_run";
         builder.Label(BandCellsLabel);
-        builder.LoadHl(RowMovers);
-        builder.LoadBc((ushort)NameTableRows);
+        builder.LoadDFromA();
+        var rows = EmitColumnFirstRowToA();
+        builder.LoadEFromA();
+        EmitColumnRowsToB(rows);
+        if (Features.StreamsRows)
+        {
+            // Past the name table's last row, the others go on from its first.
+            builder.LoadAImmediate((byte)NameTableRows);
+            builder.Emit(0x93); // SUB E
+            builder.CompareB();
+            builder.JumpRelative(0x30, run); // JR NC
+            builder.Emit(0x4F); // LD C,A
+            builder.LoadAFromB();
+            builder.Emit(0x91); // SUB C
+            builder.Emit(0x41); // LD B,C
+            builder.PushAf();
+            builder.PushDe();
+            builder.JumpAbsolute(0xCD, run); // CALL
+            builder.PopDe();
+            builder.PopAf();
+            builder.LoadBFromA();
+            builder.Emit(0x1E, 0); // LD E,0
+        }
+
+        builder.Label(run); // D = the mover, E = the first of B rows
+        builder.LoadAFromE();
+        builder.AddAImmediate((byte)RowMovers);
+        builder.LoadLFromA();
+        builder.LoadHImmediate((byte)(RowMovers >> 8));
+        builder.Emit(0x48);    // LD C,B
+        builder.Emit(0x06, 0); // LD B,0
+        builder.LoadAFromD();
         builder.LoadDeAbsolute(Bands.NextCell);
         builder.Label(find);
         builder.Emit(0xED, 0xB1); // CPIR
@@ -382,6 +420,8 @@ public sealed partial class Portable2DMasterSystemCamera
         builder.LoadLFromA();
         builder.LoadAFromHl();
         EmitStoreAToDe();
+        hardware.EmitTileAttributeToA();
+        EmitStoreAToDe();
         builder.LoadHl(Bands.Count);
         builder.Emit(0x34); // INC (HL)
         builder.Emit(0x06, 0); // LD B,0
@@ -406,19 +446,11 @@ public sealed partial class Portable2DMasterSystemCamera
         builder.LoadA(Bands.Count);
         builder.Emit(0xB7); // OR A
         builder.JumpRelative(0x28, none); // JR Z
-        builder.LoadBFromA();
+        builder.AddAFromA();
+        builder.AddAFromA();
+        builder.LoadBFromA(); // B = their bytes
         builder.LoadHl(Bands.Cells);
-        hardware.EmitLoadVdpControlPortToC();
-        builder.Label(cell);
-        builder.LoadEFromHl();
-        builder.IncrementHl();
-        builder.LoadDFromHl();
-        builder.IncrementHl();
-        hardware.EmitVdpControlWordFromDeViaC();
-        builder.LoadAFromHl();
-        builder.IncrementHl();
-        hardware.EmitVdpTileEntryFromA();
-        builder.DecrementBJumpIfNotZero(cell);
+        hardware.EmitVdpCellsFromHlB(cell);
         EmitClearBandCells();
         if (HasColumnLists)
         {

@@ -36,12 +36,12 @@ internal static class LayeredMap
     ];
 
     /// <summary>Writes the map at <paramref name="path"/>, for a screen of some pixels, with its tileset beside it.</summary>
-    internal static void Write(string path, int columns, (int Width, int Height) screen, MapLayer[] layers, string coin = "", string slice = "")
+    internal static void Write(string path, int columns, (int Width, int Height) screen, MapLayer[] layers, string coin = "", string slice = "", int streamY = 0)
     {
         var rows = layers[0].Gids.Length / columns;
         File.WriteAllText(path, FormattableString.Invariant($$"""
             <map backgroundcolor="#000000" orientation="orthogonal" width="{{columns}}" height="{{rows}}" tilewidth="8" tileheight="8" parallaxoriginx="{{screen.Width / 2}}" parallaxoriginy="{{screen.Height / 2}}">
-             <properties><property name="retrosharpStreamY" type="int" value="0"/>{{slice}}</properties>
+             <properties><property name="retrosharpStreamY" type="int" value="{{streamY}}"/>{{slice}}</properties>
              <tileset firstgid="1" name="tones" tilewidth="8" tileheight="8" tilecount="6" columns="6">
               <image source="tones.png" width="48" height="8"/>
               <tile id="0"><properties>{{coin}}</properties></tile>

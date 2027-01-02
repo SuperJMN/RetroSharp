@@ -87,7 +87,7 @@ public sealed record LayerGroup(
     public bool Resident => DrawnFrom is not null;
 
     /// <summary>The rows of the scene, from the first to the one past the last, that the art of a group which moves down as the scene does lies on.</summary>
-    public (int First, int End) SceneRows => (FirstRow - (int)(Y.At(0) >> 3), FirstRow - (int)(Y.At(0) >> 3) + Rows);
+    public (int First, int End) SceneRows { get; init; }
 
     public LayerShow Show { get; init; }
 
@@ -205,7 +205,11 @@ public sealed class LayerPlan
             var column = FirstCell(x, acrossRange, view.Free.HasFlag(ScrollAxes.Horizontal), view.Screen.Width, cover.Columns, view.Buffer.Width);
             var row = FirstCell(y, downRange, view.Free.HasFlag(ScrollAxes.Vertical), view.Screen.Height, cover.Lines, view.Buffer.Height);
             var from = column is { } first && row is { } top ? (first, top) : ((int, int)?)null;
-            return (new LayerGroup(layers, x, y, cover.Lines.First / 8, (cover.Lines.End - cover.Lines.First) / 8, from), cover);
+            var (own, rows) = (cover.Lines.First / 8, (cover.Lines.End - cover.Lines.First) / 8);
+
+            // The camera's start shows the scene from its stream row on.
+            var sceneRow = own - (int)(y.At(0) >> 3) - geometry.StreamY;
+            return (new LayerGroup(layers, x, y, own, rows, from) { SceneRows = (sceneRow, sceneRow + rows) }, cover);
         }
 
         // The name of a layer of the other group that the group meets in the form: for a band on a scanline, for a plane

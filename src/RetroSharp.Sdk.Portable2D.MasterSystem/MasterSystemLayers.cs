@@ -87,8 +87,8 @@ internal sealed record BandWork(IReadOnlyList<LayerGroup> Bands)
     {
         get
         {
-            // The rows past the last band are the scene's.
-            var movers = Movers(Bands.Select(band => band.SceneRows.End).DefaultIfEmpty().Max() + 1);
+            // The rows past the last band are the scene's, and a band may lie whole above the scene.
+            var movers = Movers(Math.Max(0, Bands.Select(band => band.SceneRows.End).DefaultIfEmpty().Max()) + 1);
             return movers.Zip(movers.Skip(1)).Count(rows => rows.First != rows.Second);
         }
     }
@@ -99,7 +99,7 @@ internal sealed record BandWork(IReadOnlyList<LayerGroup> Bands)
 
     // The cells of every mover's column, listed and written one by one, and the walk down the screen's rows; placing a band;
     // register 8 at a line; a band's column read from the scene; and each cell of a second one.
-    private const int WalkCycles = 11_700, PlaceCycles = 1_100, SplitCycles = 500, ColumnCycles = 3_000, CellCycles = 300;
+    private const int WalkCycles = 11_300, PlaceCycles = 1_100, SplitCycles = 500, ColumnCycles = 3_000, CellCycles = 300;
 
     /// <summary>The Z80 cycles the bands take of the worst frame, where every one of them comes into all the columns it can.</summary>
     internal int Cycles => Bands.Count == 0 ? 0 : WalkCycles + (SplitCycles * Splits) + Bands.Sum(band => PlaceCycles + (

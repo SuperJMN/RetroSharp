@@ -123,14 +123,17 @@ public sealed class MasterSystemBandTests
     {
         var layers = Landscape(Columns, 1.4);
         Map("room.tmx", gameGear, layers);
+        TestPng.Write(PathOf("font.png"), 8, 8, (_, _) => (255, 255, 255));
         var screen = Play("""
             SceneAsset Stage = Scene.Load("room.tmx");
+            FontAsset Ui = Font.Asset("font.png", "A");
             void Walk(i16 first) { for (i16 i in 0..20) { Camera.SetPosition((first + i) * 3, (first + i) * 2); Camera.Apply(); Video.WaitVBlank(); } }
             void Main()
             {
                 Video.Init();
                 Walk(0);
                 Scene.Cover();
+                for (u8 i in 0..18) { Text.Print(Ui, 4, i, "AA"); }
                 for (u8 i in 0..20) { Video.WaitVBlank(); }
                 Scene.Uncover();
                 for (u8 i in 0..20) { Video.WaitVBlank(); }
@@ -140,7 +143,14 @@ public sealed class MasterSystemBandTests
             """, gameGear);
         screen.Follows([.. Enumerable.Range(0, 20).Select(i => (i * 3, i * 2))], Columns, layers, late: 0);
 
-        var page = new byte[ScreenOf(gameGear).Width * ScreenOf(gameGear).Height * 3];
+        // The page's text stands in one column down the rows that the bands moved.
+        var width = ScreenOf(gameGear).Width;
+        var page = new byte[width * ScreenOf(gameGear).Height * 3];
+        for (var y = 0; y < 18 * 8; y++)
+        {
+            page.AsSpan(3 * ((y * width) + 32), 3 * 16).Fill(255);
+        }
+
         var covered = 0;
         for (var frame = 0; frame < 20; frame++)
         {
@@ -249,8 +259,8 @@ public sealed class MasterSystemBandTests
 
         Assert.InRange(late, 0, 20);
 
-        // The blank that takes a column and a row leaves an edit for the next one.
-        bool Shows(int step) => new[] { (step, false), (step, true), (step - 1, false), (step - 1, true) }.Any(shown =>
+        // The last edit may wait for a blank that takes no more than a column.
+        bool Shows(int step) => new[] { (step, false), (step, true), (step - 4, false), (step - 4, true) }.Any(shown =>
         {
             var (edited, second) = shown;
             var changed = scene.Gids.ToArray();
@@ -262,6 +272,194 @@ public sealed class MasterSystemBandTests
             layers[3] = scene with { Gids = changed };
             return screen.Shows(Shown((width, height), Columns, step * 8, step * 3, second, layers), Beside);
         });
+    }
+
+    // Sixty-four sprites, a full queue of cells, a palette entry, a change of the scene and 32 animated tiles that always
+    // wait for their upload, beside a band that fills most of the screen and brings in two columns a frame. The scene's own
+    // tiles show in the sprite palette, whose cells take longer to write.
+    [Theory]
+    [InlineData(false, 0, false)]
+    [InlineData(false, 0, true)]
+    [InlineData(false, 3, false)]
+    [InlineData(false, 3, true)]
+    [InlineData(false, 8, false)]
+    [InlineData(false, 8, true)]
+    [InlineData(true, 0, false)]
+    [InlineData(true, 0, true)]
+    [InlineData(true, 3, false)]
+    [InlineData(true, 3, true)]
+    [InlineData(true, 8, false)]
+    [InlineData(true, 8, true)]
+    public void A_band_that_brings_in_two_columns_a_frame_leaves_the_fullest_blank_in_time(bool gameGear, int stepY, bool paged)
+    {
+        const int animated = 32, tiles = animated + 3;
+        TestPng.Write(PathOf("tiles.png"), tiles * 8, 8, (x, y) => x / 8 < animated
+            ? ((byte)((x + y + (x / 8)) % 2 * 255), (byte)255, (byte)0)
+            : ((byte)(x % 4 * 85), (byte)(y % 2 * (x / 8 % 2) * 85), (byte)((x / 8 - animated) * 85)));
+        string Layer(string name, double factor, Func<int, int> gid) => FormattableString.Invariant($"""
+            <layer name="{name}" parallaxx="{factor}" width="{Columns}" height="40"><data encoding="csv">{string.Join(',', Enumerable.Range(0, Columns * 40).Select(gid))}</data></layer>
+            """);
+        File.WriteAllText(PathOf("room.tmx"), $"""
+            <map orientation="orthogonal" width="{Columns}" height="40" tilewidth="8" tileheight="8">
+             <properties><property name="retrosharpStreamY" type="int" value="0"/></properties>
+             <tileset firstgid="1" name="tiles" tilewidth="8" tileheight="8" tilecount="{tiles}" columns="{tiles}">
+              <image source="tiles.png" width="{tiles * 8}" height="8"/>
+              {string.Join('\n', Enumerable.Range(0, animated).Select(tile => $"""<tile id="{tile}"><animation><frame tileid="{tile}" duration="17"/><frame tileid="{(tile + 1) % animated}" duration="17"/></animation></tile>"""))}
+              <tile id="{animated + 1}"><properties><property name="name" value="changed"/></properties></tile>
+             </tileset>
+             {Layer("scene", 1, cell => cell / Columns < 12 ? 1 + (cell % tiles) : 0)}
+             {Layer("near", 1.999, cell => cell / Columns >= 12 ? 1 + (cell % tiles) : 0)}
+            </map>
+            """);
+        TestPng.Write(PathOf("dot.png"), 8, 8, (_, _) => (255, 255, 255));
+        MasterSystemPagedSpritesTests.WriteCodedHeroFrames(PathOf("hero.aseprite"), frameCount: 68);
+        var screen = Play($$"""
+            [intrinsic("vblank_palette_write")] extern void Color(u8 entry, u8 color);
+            SceneAsset Stage = Scene.Load("room.tmx");
+            SpriteAsset Dot = Sprite.Asset("dot.png");
+            SpriteAsset Hero = Sprite.Asset("hero.aseprite");
+            void Main()
+            {
+                Video.Init();
+                i16 step = 0;
+                while (true)
+                {
+                    Color(0, 0);
+                    Camera.SetPosition(step * 8, {{(stepY == 0 ? "0" : $"step * {stepY}")}});
+                    Camera.Apply();
+                    {{(paged ? "Sprite.Draw(Hero, 32, 32, step & 63, false, 0);" : "")}}
+                    for (u8 i in 0..{{(paged ? 60 : 64)}}) { Sprite.Draw(Dot, 120, i * 3, 0); }
+                    Scene.SetTile(step * 8 + 40, step * {{stepY}} + 24, "changed");
+                    for (u8 i in 0..18) { Tilemap.Set(i, 3, 1); }
+                    Video.WaitVBlank();
+                    if (step < 60) { step++; }
+                }
+            }
+            """, gameGear);
+
+        for (var frame = 0; frame < 200; frame++)
+        {
+            screen.Frame();
+        }
+    }
+
+    [Theory]
+    [InlineData(false, 1.4, 3)]
+    [InlineData(true, 1.4, 3)]
+    [InlineData(false, -2, 3)]
+    [InlineData(true, -2, -3)]
+    public void A_band_on_the_first_rows_moves_all_above_the_scene(bool gameGear, double factor, int stepY)
+    {
+        MapLayer[] layers = [new("top", factor, 1, Strip(Columns, 1, 0, 4)), new("scene", 1, 1, Strip(Columns, 2, 4, 36))];
+        Map("room.tmx", gameGear, layers);
+        var screen = Play($$"""
+            SceneAsset Stage = Scene.Load("room.tmx");
+            void Main()
+            {
+                Video.Init();
+                for (i16 i in 0..60) { Camera.SetPosition(0, -60); Camera.Apply(); Video.WaitVBlank(); }
+                for (i16 i in 0..50) { Camera.SetPosition(i * 8, i * {{stepY}} - 60); Camera.Apply(); Video.WaitVBlank(); }
+                while (true) { Video.WaitVBlank(); }
+            }
+            """, gameGear);
+
+        screen.Follows([.. Enumerable.Range(0, 50).Select(i => (i * 8, (i * stepY) - 60))], Columns, layers, late: 0);
+    }
+
+    [Theory]
+    [InlineData(false, 16, 20)]
+    [InlineData(true, 12, 14)]
+    public void A_scene_smaller_than_the_screen_starts_with_its_bands_where_the_centered_camera_shows_them(bool gameGear, int columns, int rows)
+    {
+        MapLayer[] layers = [new("top", 0.5, 1, Strip(columns, 1, 0, 6)[..(columns * rows)]), new("scene", 1, 1, Strip(columns, 2, 6, 14)[..(columns * rows)])];
+        var (width, height) = ScreenOf(gameGear);
+        Write(PathOf("room.tmx"), columns, (width, height), layers);
+        var (x, y) = (((columns * 8) - width) / 2, ((rows * 8) - height) / 2);
+        var screen = Play($$"""
+            SceneAsset Stage = Scene.Load("room.tmx");
+            void Main()
+            {
+                Video.Init();
+                Video.WaitVBlank();
+                for (i16 i in 0..30) { Camera.SetPosition(i * 4 - {{-x}}, i - {{-y}}); Camera.Apply(); Video.WaitVBlank(); }
+                while (true) { Video.WaitVBlank(); }
+            }
+            """, gameGear);
+
+        screen.Follows([.. Enumerable.Range(0, 30).Select(i => (x + (i * 4), y + i))], columns, layers, late: 0);
+    }
+
+    [Theory]
+    // The slice starts inside the first band, or under it.
+    [InlineData(false, 2)]
+    [InlineData(true, 2)]
+    [InlineData(false, 5)]
+    [InlineData(true, 5)]
+    public void A_slice_of_the_map_shows_the_bands_from_its_own_first_row(bool gameGear, int first)
+    {
+        const int rows = 32;
+        var layers = Landscape(Columns, 1.4);
+        Write(PathOf("room.tmx"), Columns, ScreenOf(gameGear), layers, slice:
+            $"""<property name="retrosharpSceneY" type="int" value="{first}"/><property name="retrosharpSceneHeight" type="int" value="{rows}"/>""");
+        var screen = Play("""
+            SceneAsset Stage = Scene.Load("room.tmx");
+            void Main()
+            {
+                Video.Init();
+                for (i16 i in 0..50) { Camera.SetPosition(i * 2, i); Camera.Apply(); Video.WaitVBlank(); }
+                while (true) { Video.WaitVBlank(); }
+            }
+            """, gameGear);
+
+        screen.Follows(
+            [.. Enumerable.Range(0, 50).Select(i => (i * 2, i))], Columns,
+            [.. layers.Select(layer => layer with { Gids = layer.Gids[(Columns * first)..(Columns * (first + rows))] })], late: 0);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_columns_of_a_band_leave_what_the_program_shows_outside_the_rows_of_the_scene(bool gameGear)
+    {
+        const int streamY = 3, rows = 17;
+        MapLayer[] layers =
+        [
+            new("sky", 0.5, 1, Strip(Columns, 1, streamY, 3)[..(Columns * rows)]),
+            new("scene", 1, 1, Strip(Columns, 2, streamY + 3, rows - streamY - 3)[..(Columns * rows)]),
+        ];
+        Write(PathOf("room.tmx"), Columns, ScreenOf(gameGear), layers, streamY: streamY);
+        TestPng.Write(PathOf("font.png"), 8, 8, (_, _) => (255, 255, 255));
+        var text = new string('A', 32);
+        var screen = Play($$"""
+            SceneAsset Stage = Scene.Load("room.tmx");
+            FontAsset Ui = Font.Asset("font.png", "A");
+            void Main()
+            {
+                Video.Init();
+                Text.Print(Ui, 0, 1, "{{text}}");
+                Text.Print(Ui, 0, 17, "{{text}}");
+                for (i16 i in 0..100) { Camera.SetPosition(i * 4, 0); Camera.Apply(); Video.WaitVBlank(); }
+                while (true) { Video.WaitVBlank(); }
+            }
+            """, gameGear);
+        for (var frame = 0; frame < 200; frame++)
+        {
+            screen.Frame();
+        }
+
+        var width = ScreenOf(gameGear).Width;
+        var picture = Shown(ScreenOf(gameGear), Columns, 99 * 4, 0, false, layers);
+
+        // A text of the screen's width moves with the rows beside it: over the scene with the sky, and under it with the scene.
+        foreach (var (row, moved) in new[] { (1, 99 * 2), (17, 99 * 4) })
+        {
+            for (var at = 0; at < 8 * width; at++)
+            {
+                picture.AsSpan(3 * ((8 * row * width) + at), 3).Fill(((at % width) + moved) % 256 < width ? (byte)255 : (byte)0);
+            }
+        }
+
+        Assert.True(screen.Shows(picture));
     }
 
     [Theory]
@@ -498,6 +696,28 @@ public sealed class MasterSystemBandTests
 
         screen.Follows(walk, Columns, layers, late: 0);
         screen.Follows(walk, Columns, layers, late: 0);
+    }
+
+    [Fact]
+    public void Register_8_changes_during_the_picture_from_the_interrupt_alone()
+    {
+        Map("room.tmx", false, Landscape(Columns, 1.4));
+        var machine = new MasterSystemTestMachine(Compile("""
+            SceneAsset Stage = Scene.Load("room.tmx");
+            void Main()
+            {
+                Video.Init();
+                for (i16 i in 0..50) { Camera.SetPosition(i, 0); Camera.Apply(); Video.WaitVBlank(); }
+                while (true) { Video.WaitVBlank(); }
+            }
+            """, gameGear: false).Rom);
+        machine.WatchVideoRegisterWrites();
+        machine.RunFrames(80);
+
+        var split = machine.LastFrameVideoRegisterWrites.First(write => write.Address == 8 && MasterSystemTestMachine.DisplayLine(write.Scanline) is > 8 and < 192);
+
+        Assert.True(MasterSystemVideoWriteSafety.IsSafe(split, displayOn: true));
+        Assert.False(MasterSystemVideoWriteSafety.IsSafe(split with { PC = 0x0100 }, displayOn: true));
     }
 
     /// <summary>A console that runs a ROM, a picture a frame, and checks every write to its video memory.</summary>

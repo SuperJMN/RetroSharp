@@ -193,8 +193,12 @@ writes the HUD's rows blank too, #4282), where the camera stages the scene's
 rows; the staged row (`camera_staged_row`, 32-aligned: one tile for each
 name-table column, #2232), with a camera that streams rows or stages the
 scene's; and the staged column (`camera_staged_column`, at the start of a page:
-one tile for each of the name table's 28 rows, #4715), with `Scene.Collect` or
-`Scene.SetTile` under a camera that streams columns. The extension passes the RAM flags of
+one tile for each of the name table's 28 rows, #4715), under a camera that
+streams columns with `Scene.Collect`, `Scene.SetTile` or layers at another
+speed, where who moves each row follows it. Such layers also take `camera_bands`
+(the position of each band and the cells their columns write) and the target's
+`scroll splits` (the values of register 8 down the screen, those staged and
+those shown). The extension passes the RAM flags of
 pending transfers to the VDP budget through `EmitOpenVBlankBudget`. `Scene.Cover` keeps there (`scene_page`,
 #4874) the state its last call set, what the name table shows (the scene, the
 page, a page to blank for its next use, or a box's rows being written) and,
@@ -948,6 +952,11 @@ edge, the row of the scene a dialogue box writes blank or again
 (`Scene.Cover(rows)`), the drain of the `Scene.Collect` and `Scene.SetTile`
 queue, and the animated tiles' upload. An edge's collected and changed cells
 cost the blank nothing: they are in the staged column or row it copies (#4715).
+The columns of [layers at another speed](#layers-at-another-speed) that come in
+with the scene's are one edge, and a second job when they are more cells than
+one column has: 52 cells at most, 82 T-states each, 19 lines. With one of them on
+every row, a row, 64 sprites, paged sprite tiles, a full queue and 32 animated
+tiles, the last write falls two lines before the blank ends.
 Portable2D opens the budget with the edges the commit is about to write,
 about 80 T-states, and, in a program with paged sprite assets, counts a job
 when `paged_sprite_upload` actually uploaded tiles in that blank (`Uploaded` in `paged_sprites`); the
@@ -1226,7 +1235,7 @@ the bands must fit in the frame's 59,736 cycles together:
 | --- | ---: |
 | The step without bands, across only | 16,300 |
 | The step without bands, on both axes | 23,100 |
-| The first band: the background's columns written cell by cell, and the walk down the screen | 11,700 |
+| The first band: the background's columns written cell by cell, and the walk down the screen | 11,300 |
 | Each band | 1,100 |
 | Each line where the speed changes | 500 |
 | The column of a band that moves | 3,000 |
@@ -1249,7 +1258,7 @@ is the least distance between two interrupts. Only those of the screen's first
 two lines, which every frame has, are that close: the boundaries lie 8 lines apart.
 
 A program without such a layer has no line interrupt and takes none of this RAM:
-194 bytes for the first band, 8 for each further one and up to 84 more for the
+223 bytes for the first band, 8 for each further one and up to 112 more for the
 second columns of the fast ones.
 
 ## Scene Activation
@@ -1668,7 +1677,8 @@ of the places it writes (#3389; a held camera's place finds the queue drained
 by the frame before it): which place shows a
 cell is answered once, from the camera's position, when a write is queued, and
 the drain writes every write it finds. Under a camera that streams
-columns, in a program that collects or changes tiles, the column a camera step
+columns, in a program that collects or changes tiles or shows
+[layers at another speed](#layers-at-another-speed), the column a camera step
 brings into view is staged (#4715): the step
 (`camera_apply`, outside the VBlank) reads its tiles into the 28-byte staged
 column in RAM (`camera_staged_column`, at the start of a page), one byte for each name-table row
@@ -1677,12 +1687,14 @@ column in RAM (`camera_staged_column`, at the start of a page), one byte for eac
 collected cells and the tiles of its changed ones into the staged column; a
 write to that column goes there too instead of the queue, until the frame wait.
 The camera's commit only copies the staged column to the name table
-(`camera_write_column`), whatever cells it holds. The list keeps its header
+(`camera_write_column`), whatever cells it holds; with layers at another speed
+the step lists the cells of every mover's columns, each on the rows that it
+moves, and the commit writes that list instead. The list of changes keeps its header
 alone, the column it names: 11 bytes of RAM in Portable2D's `column_list`
 block with the scratch of its routines. A column past a scene narrower than the screen is staged as blank
 tiles. Staging costs a step that crosses a column about 90 T-states a row
 outside the VBlank, about 2,500 for a full column, so a program that neither
-collects nor changes tiles stages none: its commit writes the column from the
+collects nor changes tiles nor shows such layers stages none: its commit writes the column from the
 scene, as before. A scene with collectibles that repeats
 vertically fails with a diagnostic. The capacity report shows the bits as its
 `collectibles` resource.

@@ -237,6 +237,12 @@ public sealed partial class Portable2DMasterSystemCamera
         .. WritesSceneRows ? [SceneRowsRam.Staged] : Array.Empty<ushort>(),
     ];
 
+    /// <summary>
+    /// The byte, nonzero while the bands bring in more cells than a column has, which then take the time of one more job of
+    /// the vertical blank.
+    /// </summary>
+    internal IReadOnlyList<ushort> PendingSecondColumn => HasBands ? [Bands.SecondColumn] : [];
+
     /// <summary>What the capacity report says of the rows and the columns this camera stages.</summary>
     internal IReadOnlyList<string> CapacityNotes =>
     [

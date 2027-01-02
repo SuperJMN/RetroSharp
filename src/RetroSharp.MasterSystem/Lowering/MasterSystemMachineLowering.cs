@@ -121,6 +121,12 @@ public interface IMasterSystemHardwarePrimitives
     /// <summary>Writes the 16-bit VDP control/address command word in DE through port C (loaded by <see cref="EmitLoadVdpControlPortToC"/>); preserves A and DE.</summary>
     void EmitVdpControlWordFromDeViaC();
 
+    /// <summary>
+    /// Writes the B bytes (4..252) from HL, name table cells of four bytes each: a VDP write command and an entry, at 82
+    /// T-states a cell. Advances HL past them. Clobbers BC; preserves A and DE.
+    /// </summary>
+    void EmitVdpCellsFromHlB(string loopLabel);
+
     /// <summary>Writes register A to the VDP control port ($BF) as one byte of a command word.</summary>
     void EmitVdpControlByteFromA();
 
@@ -551,6 +557,19 @@ internal sealed class MasterSystemHardwarePrimitives(
     {
         builder.Emit(0xED, 0x59); // OUT (C),E
         builder.Emit(0xED, 0x51); // OUT (C),D
+    }
+
+    public void EmitVdpCellsFromHlB(string loopLabel)
+    {
+        EmitLoadVdpDataPortToC();
+        builder.Label(loopLabel);
+        builder.Emit(0x0C);       // INC C: the control port
+        builder.Emit(0xED, 0xA3); // OUTI
+        builder.Emit(0xED, 0xA3); // OUTI
+        builder.Emit(0x0D);       // DEC C: the data port
+        builder.Emit(0xED, 0xA3); // OUTI
+        builder.Emit(0xED, 0xA3); // OUTI
+        builder.JumpAbsolute(0xC2, loopLabel); // JP NZ: B is not 0
     }
 
     public void EmitVdpControlByteFromA() =>
