@@ -196,10 +196,10 @@ public sealed class LogicalTiledMap
     public TiledMapColor? BackgroundColor { get; }
 
     // Where the scene layer lies in the map file, for an error about what the world holds, such as a limit.
-    public SourceSpan WorldLayerAt { get; init; }
+    public SourceSpan WorldLayerAt => Scene.At;
 
     // The name of the tile layer the scene is drawn from, as the map writes it.
-    public string WorldLayerName { get; init; } = string.Empty;
+    public string WorldLayerName => Scene.Name;
 
     // Where the map element lies in the map file, for an error about what the map itself declares, such as a
     // property or its tile size.

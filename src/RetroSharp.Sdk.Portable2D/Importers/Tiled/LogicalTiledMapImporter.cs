@@ -178,8 +178,6 @@ public static partial class LogicalTiledMapImporter
             BuildActorSpawnLayers(source.ObjectLayers, file),
             ParseBackgroundColor(source))
         {
-            WorldLayerAt = worldLayer.At,
-            WorldLayerName = worldLayer.Name,
             MapAt = source.At,
             ParallaxOrigin = source.ParallaxOrigin,
         };

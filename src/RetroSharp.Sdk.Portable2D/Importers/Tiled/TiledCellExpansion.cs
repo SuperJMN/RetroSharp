@@ -11,8 +11,8 @@ public delegate void TiledSubcellWriter(int subcellIndex, int targetX, int targe
 // expands into tileScaleX * tileScaleY hardware 8x8 cells, laid out row-major
 // within the block and placed at (sourceX*tileScaleX + subcellX,
 // sourceY*tileScaleY + subcellY) in the expanded grid. Both targets walk this
-// same shape for the background layer, the playable world slice, and the
-// WorldPack visual-metatile expansion; this is that one shared walk. What data
+// same shape for the WorldPack visual-metatile expansion; this is that one
+// shared walk. What data
 // a target resolves per source cell, and how many bytes it writes per subcell,
 // stay target owned.
 public static class TiledCellExpansion
