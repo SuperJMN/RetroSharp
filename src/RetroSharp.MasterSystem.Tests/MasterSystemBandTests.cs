@@ -503,7 +503,7 @@ public sealed class MasterSystemBandTests
     }
 
     [Theory]
-    [InlineData(0.5, 0.5, "", "Camera.SetPosition(4, 0);", "this console scrolls the whole screen down at once, so a band of scanlines moves only across")]
+    [InlineData(0.5, 0.5, "", "Camera.SetPosition(4, 0);", "a band of scanlines moves only across, and down with the scene")]
     [InlineData(-2.5, 1, "", "Camera.SetPosition(4, 0);", "it moves more than twice as fast as the scene, and this console draws two columns of a band a frame")]
     [InlineData(0.5, 1, "Scene.RepeatVertically();", "Camera.SetPosition(4, 0);", "the scene repeats vertically, and a band has its rows once")]
     [InlineData(0.5, 1, "Scene.Cover(rows: 2);", "Camera.SetPosition(4, 0);", "the text of Scene.Cover's box lies in the scene's background here")]
@@ -615,7 +615,7 @@ public sealed class MasterSystemBandTests
     [Theory]
     // Going down, the scene rises 24 pixels over the layer on the whole screen. A HUD of two rows takes the camera 16
     // pixels further, and the scene 8 over the layer's rows.
-    [InlineData("", "this console scrolls the whole screen down at once")]
+    [InlineData("", "a band of scanlines moves only across, and down with the scene")]
     [InlineData("""Hud.Print(Ui, 0, 0, "A"); Hud.Print(Ui, 0, 1, "A");""", "it shares scanlines with layer 'scene'")]
     public void The_rows_of_the_HUD_count_in_the_rows_a_layer_shares_with_the_scene(string hud, string reason)
     {

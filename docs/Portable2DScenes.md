@@ -126,7 +126,7 @@ another speed would jump where the camera wraps, so it takes neither. A group
 that gets no form is drawn with the scene, and the build warns at the layer:
 
 ```text
-level.tmj:31:3: warning RS2006: Tiled layer 'hills' is drawn with the scene and moves as it does: its parallax factor (2.5, 1) shows as (1, 1), because it moves more than twice as fast as the scene, and the Mega Drive draws two columns of a band a frame, and the Mega Drive's plane B already shows layer 'background'. The build report's 'layers' section lists how every layer is shown.
+level.tmj:31:3: warning RS2006: Tiled layer 'hills' is drawn with the scene and moves as it does: its parallax factor (2.5, 1) shows as (1, 1), because it moves more than twice as fast as the scene, and this console draws two columns of a band a frame, and the Mega Drive's plane B already shows layer 'background'. The build report's 'layers' section lists how every layer is shown.
 ```
 
 The Mega Drive takes bands and one plane, and the Master System and the Game Gear take bands. The NES takes bands in

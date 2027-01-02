@@ -8,50 +8,18 @@ using RetroSharp.Sdk.Portable2D.Tiled;
 /// What the Master System and the Game Gear show of a map's layers: bands across the one background, each with its own
 /// value of register 8 from a line on (<see cref="Portable2DMasterSystemCamera"/>).
 /// </summary>
-internal sealed class MasterSystemLayers : LayerConsole
+internal sealed class MasterSystemLayers : BandConsole
 {
-    internal const int WholeStep = 65536;
-
     // The Z80 cycles of a frame, and those a step of the camera takes of it in a scene without bands, when it moves 8 pixels
     // on each of its axes.
     private const int FrameCycles = 262 * 228, StepAcrossCycles = 16_300, StepBothCycles = 23_100;
 
-    public override LayerAnswer Show(LayerGroup group, LayerShow how, IReadOnlyList<LayerGroup> shown, LayerView view)
+    protected override LayerAnswer Take(LayerGroup group, LayerShow how, IReadOnlyList<LayerGroup> shown, LayerView view)
     {
-        if (how != LayerShow.Band)
-        {
-            return LayerAnswer.Refuses("this console has one background, with no plane behind it");
-        }
-
-        if (group.Y.Step != WholeStep)
-        {
-            return LayerAnswer.Refuses("this console scrolls the whole screen down at once, so a band of scanlines moves only across");
-        }
-
-        if (Math.Abs(group.X.Step) > 2 * WholeStep)
-        {
-            return LayerAnswer.Refuses("it moves more than twice as fast as the scene, and this console draws two columns of a band a frame");
-        }
-
-        if (!view.Moves.HasFlag(ScrollAxes.Horizontal))
-        {
-            return LayerAnswer.Refuses("the camera never moves across, so no band would move apart from the scene");
-        }
-
-        if (view.Repeats.HasFlag(ScrollAxes.Vertical))
-        {
-            return LayerAnswer.Refuses("the scene repeats vertically, and a band has its rows once");
-        }
-
-        if (view.HasBoxes)
-        {
-            return LayerAnswer.Refuses("the text of Scene.Cover's box lies in the scene's background here, where the bands under it would move it");
-        }
-
         var before = new BandWork([.. shown]);
         var after = new BandWork([.. shown, group]);
         return after.Cycles > FrameCycles - (view.Moves.HasFlag(ScrollAxes.Vertical) ? StepBothCycles : StepAcrossCycles)
-            ? LayerAnswer.Refuses("this console's frame has no time left to move another band")
+            ? LayerAnswer.Refuses(NoTime)
             : LayerAnswer.Takes(new(after.RamBytes - before.RamBytes, after.Cycles - before.Cycles));
     }
 }
@@ -63,7 +31,7 @@ internal sealed record BandWork(IReadOnlyList<LayerGroup> Bands)
     internal const int Rows = 28;
 
     /// <summary>The columns of a band that a frame can bring into view: the scene takes one at most.</summary>
-    internal static int Columns(LayerGroup band) => Math.Abs(band.X.Step) > MasterSystemLayers.WholeStep ? 2 : 1;
+    internal static int Columns(LayerGroup band) => Math.Abs(band.X.Step) > LayerMotion.WholeStep ? 2 : 1;
 
     /// <summary>Who moves each of the scene's rows.</summary>
     internal IReadOnlyList<LayerStrip> Strips { get; } = LayerStrip.Of(Bands);

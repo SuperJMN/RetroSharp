@@ -11,7 +11,7 @@ public sealed partial class Portable2DMegaDriveLowering
 {
     // The columns a strip can take in a frame in which the scene takes one.
     private static int Columns(LayerStrip strip) =>
-        strip.Band is { } band ? Math.Max(1, (Math.Abs(band.X.Step) + MegaDriveLayers.WholeStep - 1) / MegaDriveLayers.WholeStep) : 1;
+        strip.Band is { } band ? Math.Max(1, (Math.Abs(band.X.Step) + LayerMotion.WholeStep - 1) / LayerMotion.WholeStep) : 1;
 
     private static bool IsFast(LayerStrip strip) => Columns(strip) > 1;
 

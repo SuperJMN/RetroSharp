@@ -15,7 +15,8 @@ public readonly record struct RuntimeWord(ushort Low, ushort High);
 /// </summary>
 public readonly record struct LayerMotion(int Step, long Start)
 {
-    private const int One = 65536;
+    /// <summary>The <see cref="Step"/> of a layer that moves as the camera does.</summary>
+    public const int WholeStep = 65536;
 
     private static readonly ProgramSyntax Source = RuntimeSource.Parse("LayerMotion.rcs");
 
@@ -38,10 +39,10 @@ public readonly record struct LayerMotion(int Step, long Start)
         // A decimal keeps the factor Tiled wrote, such as 0.15, where a double is only near it.
         var exactFactor = (decimal)factor;
         var (first, last) = (Math.Min(0, scene - view), Math.Max(0, scene - view));
-        var step = (int)Math.Ceiling(exactFactor * One);
+        var step = (int)Math.Ceiling(exactFactor * WholeStep);
         var left = first + sceneStart;
         var exact = left + ((exactFactor - 1) * (left + (view / 2m) - (decimal)origin)) - (decimal)offset;
-        var motion = new LayerMotion(step, (long)Math.Ceiling((exact + 0.5m) * One) - ((long)step * first));
+        var motion = new LayerMotion(step, (long)Math.Ceiling((exact + 0.5m) * WholeStep) - ((long)step * first));
         return Fits(motion.At(first)) && Fits(motion.At(last)) ? motion : null;
 
         static bool Fits(long position) => position is >= short.MinValue and <= short.MaxValue;

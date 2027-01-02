@@ -374,8 +374,6 @@ internal sealed class Portable2DMasterSystemRam
     /// </summary>
     internal sealed class BandsBlock(RamBlockFields ram, int bands, int cells) : RamBlock(ram), IRamBlock
     {
-        private const int MoverBytes = 4;
-
         private const int CellBytes = 4;
 
         public static string Name => "camera_bands";
@@ -392,7 +390,7 @@ internal sealed class Portable2DMasterSystemRam
 
         internal RamField Place { get; } = ram.Field(1, "camera bands");
 
-        internal RamField Movers { get; } = ram.Field(MoverBytes * (bands + 1), "camera bands");
+        internal RamField Movers { get; } = ram.Field(Portable2DZ80FamilyBands.MoverBytes * (bands + 1), "camera bands");
 
         internal RamField Count { get; } = ram.Field(1, "camera bands");
 
@@ -402,8 +400,7 @@ internal sealed class Portable2DMasterSystemRam
 
         internal RamField Cells { get; } = ram.Field(CellBytes * cells, "camera bands");
 
-        /// <summary>The place of the scene, 0, or of a band, from 1.</summary>
-        internal ushort Mover(int index) => (ushort)(Movers + (MoverBytes * index));
+        internal Portable2DZ80FamilyBandState State(ushort rowMovers) => new(PlacedX, Placing, Band, Movers, Count, NextCell, rowMovers);
     }
 
     /// <summary>The state of the page that covers the scene (<see cref="Portable2DMasterSystemScenePage"/>, #3746).</summary>

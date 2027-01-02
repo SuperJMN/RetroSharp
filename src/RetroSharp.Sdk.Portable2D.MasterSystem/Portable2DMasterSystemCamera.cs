@@ -937,7 +937,7 @@ public sealed partial class Portable2DMasterSystemCamera
 
         if (HasBands)
         {
-            builder.JumpAbsolute(0xCD, BandsResetLabel); // CALL
+            builder.JumpAbsolute(0xCD, Portable2DZ80FamilyBands.ResetLabel); // CALL
         }
 
         builder.Emit(0xC9); // RET
@@ -1324,7 +1324,7 @@ public sealed partial class Portable2DMasterSystemCamera
             builder.Emit(0xB7); // OR A
             builder.Emit(0xC8); // RET Z: every position stays
             builder.JumpAbsolute(0xCD, ScrollLabel); // CALL
-            builder.JumpAbsolute(0xCD, BandColumnsLabel); // CALL
+            builder.JumpAbsolute(0xCD, Portable2DZ80FamilyBands.ColumnsLabel); // CALL
         }
 
         if (StagesColumns)
@@ -1367,7 +1367,7 @@ public sealed partial class Portable2DMasterSystemCamera
 
         if (HasBands)
         {
-            builder.JumpAbsolute(BandsLabel); // JP: tail-call, register 8 line by line
+            builder.JumpAbsolute(Portable2DZ80FamilyBands.PictureLabel); // JP: tail-call, register 8 line by line
         }
         else
         {
@@ -1484,7 +1484,7 @@ public sealed partial class Portable2DMasterSystemCamera
     {
         if (HasBands)
         {
-            builder.JumpAbsolute(0xCD, BandsResetLabel); // CALL
+            builder.JumpAbsolute(0xCD, Portable2DZ80FamilyBands.ResetLabel); // CALL
             video.EmitShowScrollSplits();
         }
         else
