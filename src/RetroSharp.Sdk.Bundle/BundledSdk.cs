@@ -21,7 +21,7 @@ public static class BundledSdk
     public const string PluginId = Portable2DLibrary.PluginId;
 
     public static (ITargetFrontend Frontend, MachineExtensionSet<GameBoyMachineExtension> Extensions) ForGameBoy(SdkPluginRegistry plugins) =>
-        (Portable2DFrontend.Instance, Portable2DGameBoyLowering.ForPlugins(plugins));
+        (Portable2DGameBoyExtension.Frontend, Portable2DGameBoyLowering.ForPlugins(plugins));
 
     public static (ITargetFrontend Frontend, MachineExtensionSet<MasterSystemMachineExtension> Extensions) ForMasterSystem(SdkPluginRegistry plugins) =>
         (Portable2DMasterSystemExtension.Frontend, Portable2DMasterSystemLowering.ForPlugins(plugins));

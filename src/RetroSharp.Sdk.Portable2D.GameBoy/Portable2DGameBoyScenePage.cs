@@ -28,7 +28,7 @@ internal sealed class Portable2DGameBoyScenePage
     private const byte PageCoversHud = 0x04;
 
     /// <summary>What the picture shows of the page: nothing, as 0, a band of its rows, or the whole of it.</summary>
-    private const byte Band = 1;
+    internal const byte Band = 1;
     internal const byte Whole = 2;
 
     private readonly Portable2DGameBoyRam ram;
@@ -192,8 +192,8 @@ internal sealed class Portable2DGameBoyScenePage
         builder.StoreA(Ram.Shown);
     }
 
-    /// <summary>RET where the picture shows nothing of the page. Clobbers A.</summary>
-    internal void EmitReturnUnlessBand(IZ80FamilyCodeBuilder builder)
+    /// <summary>A = what the picture shows of the page (<see cref="EmitChoiceToA"/>); RET where that is nothing.</summary>
+    internal void EmitReturnUnlessShown(IZ80FamilyCodeBuilder builder)
     {
         builder.LoadA(Ram.Shown);
         builder.OrAFromA();

@@ -257,8 +257,8 @@ public sealed record SdkStaticSetupPlan(
                 layered.Map,
                 new LayerView((screen.Width, screen.Height), playfieldRows * capabilities.TileSize.Height, capabilities.BackgroundBufferTiles)
                 {
-                    SceneWidth = scene.Cells.Width,
-                    WidestScene = shapes.Max(shape => shape.Cells.Width),
+                    Scene = scene.Cells,
+                    Scenes = [.. shapes.Select(shape => shape.Cells)],
                     Repeats = Axes(scene.RepeatsHorizontally, scene.RepeatsVertically),
                     Moves = camera.MovingAxes,
                     Free = Axes(camera.MovesFreely(ScrollAxes.Horizontal), camera.MovesFreely(ScrollAxes.Vertical)),

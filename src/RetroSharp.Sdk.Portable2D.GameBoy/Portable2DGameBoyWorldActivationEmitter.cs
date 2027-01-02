@@ -268,6 +268,7 @@ internal static class Portable2DGameBoyWorldActivationEmitter
         builder.StoreA(activation.PendingWorld);
         builder.PopAf();
         builder.StoreA(activation.ActiveWorld); // Atomic identity publication follows every target reset.
+        camera.EmitResetBands();
         // The animated tiles restart on the scene just published, whose timers the restart selects by it (#3702).
         video.EmitClearTileUploads();
         if (banked)

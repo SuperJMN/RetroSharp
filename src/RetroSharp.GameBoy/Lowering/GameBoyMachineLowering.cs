@@ -452,6 +452,9 @@ public abstract class GameBoyMachineExtension : Z80FamilyMachineExtension<GameBo
     /// </summary>
     public virtual int RasterEntries => 0;
 
+    /// <summary>The bytes of RAM that lists of up to <paramref name="entries"/> take.</summary>
+    protected internal static int RasterBytes(int entries) => GameBoyRaster.Bytes(entries);
+
     /// <summary>
     /// One extension may take over publication for a pending transfer. After the picture begins, publish and transfer
     /// if work waits, then jump to the supplied label. A null label means the LCD is off, so transfer without waiting.

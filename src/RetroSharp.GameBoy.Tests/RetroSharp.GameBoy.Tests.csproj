@@ -138,6 +138,7 @@
     <Compile Include="..\RetroSharp.TestSupport\EmberwickSaveTests.cs" Link="EmberwickSaveTests.cs" />
     <Compile Include="..\RetroSharp.TestSupport\SpriteEffectTests.cs" Link="SpriteEffectTests.cs" />
     <Compile Include="..\RetroSharp.TestSupport\BuildTime.cs" Link="BuildTime.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\LayeredMap.cs" Link="LayeredMap.cs" />
     <Compile Include="..\RetroSharp.TestSupport\OneWayPlatformFunctionalAcceptanceTests.cs" Link="OneWayPlatformFunctionalAcceptanceTests.cs" />
     <Compile Include="..\RetroSharp.TestSupport\ActorProjectileFunctionalAcceptanceTests.cs" Link="ActorProjectileFunctionalAcceptanceTests.cs" />
     <Compile Include="..\RetroSharp.TestSupport\CameraFollowTests.cs" Link="CameraFollowTests.cs" />

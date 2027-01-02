@@ -338,6 +338,7 @@ internal sealed partial class Portable2DGameBoyCamera
         }
 
         EmitCollectibleCameraInit(config);
+        EmitResetBands();
     }
 
     // A = `row`, a row's low byte, plus the active world's start row from RAM times `sign` (1, or -1 where the image holds
@@ -558,6 +559,14 @@ internal sealed partial class Portable2DGameBoyCamera
         // for that vertical blank itself, once its edges are prepared (EmitPackedCommitRoutine).
         if (!setup.WaitsForFrames)
         {
+            if (HasBands)
+            {
+                EmitCopyWord(Cam.XLow, Cam.XHigh, Packed.VisibleCameraXLow, Packed.VisibleCameraXHigh);
+                EmitPublishCameraScroll();
+                builder.Call(Portable2DGameBoyPicture.ComposeLabel);
+                builder.Call(BandFrameLabel);
+            }
+
             EmitUnlessDisplayHeld(() =>
             {
                 var commitWaits = builder.CreateLabel("camera_apply_commit_waits");

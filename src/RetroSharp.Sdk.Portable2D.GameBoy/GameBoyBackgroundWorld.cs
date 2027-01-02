@@ -5,6 +5,7 @@ using RetroSharp.GameBoy.Lowering;
 using RetroSharp.Core;
 using RetroSharp.Sdk.CompilerModel;
 using RetroSharp.Sdk.Portable2D;
+using RetroSharp.Sdk.Portable2D.Tiled;
 
 /// <summary>
 /// The program's background: the background and window tilemaps the boot code uploads, and the
@@ -94,11 +95,15 @@ internal sealed class GameBoyBackgroundWorld(SdkCameraStreamingFeatures camera)
         PackedWorld = packed;
         BackdropTone = packed.BackdropTone;
         var map = packed.LoweredMap;
-        ApplyBackgroundTiles(map);
+        if (packed.Bands.Count == 0)
+        {
+            ApplyBackgroundTiles(map); // the rows above a scene with bands are blank, as where the camera streams them
+        }
+
         PopulateBackgroundStreamRows(map);
         var worldMap = new WorldMap2D(map.Width, map.Height, map.WorldFlags);
         var tileGrid = new WorldTileGrid(map.Width, map.Height, map.WorldTileIds);
-        UseWorldMap(worldMap, tileGrid, map.StreamY, sceneSymbol);
+        UseWorldMap(worldMap, tileGrid, map.StreamY, sceneSymbol, packed.Bands);
     }
 
     /// <summary>A Scene.Strip: the composed world, which repeats vertically.</summary>
@@ -138,11 +143,11 @@ internal sealed class GameBoyBackgroundWorld(SdkCameraStreamingFeatures camera)
         RepeatsWorldVertically = true;
         if (WorldMap is { } worldMap && WorldTileGrid is { } tileGrid)
         {
-            ApplyWorldMapToTileMap(worldMap, tileGrid, worldMapStreamY);
+            ApplyWorldMapToTileMap(worldMap, tileGrid, worldMapStreamY, []);
         }
     }
 
-    internal void UseWorldMap(WorldMap2D worldMap, WorldTileGrid tileGrid, int streamY, string? sceneSymbol)
+    internal void UseWorldMap(WorldMap2D worldMap, WorldTileGrid tileGrid, int streamY, string? sceneSymbol, IReadOnlyList<LayerGroup>? bands = null)
     {
         RepeatsHorizontally = camera.RepeatsHorizontally(sceneSymbol);
         WorldMap = worldMap;
@@ -150,7 +155,7 @@ internal sealed class GameBoyBackgroundWorld(SdkCameraStreamingFeatures camera)
         worldMapStreamY = streamY;
         GenerateMapColumnsFromWorldMap(worldMap, tileGrid);
         GenerateMapFlagColumnsFromWorldMap(worldMap);
-        ApplyWorldMapToTileMap(worldMap, tileGrid, streamY);
+        ApplyWorldMapToTileMap(worldMap, tileGrid, streamY, bands ?? []);
     }
 
     internal void SetTile(int x, int y, int tile)
@@ -270,20 +275,30 @@ internal sealed class GameBoyBackgroundWorld(SdkCameraStreamingFeatures camera)
     // A world that repeats vertically fills every tilemap row below the band with its rows in turn. Each tilemap column
     // shows the world column ImageColumn gives it: its columns in turn from the image's start, or, beside a world the
     // screen shows once, the blank tile: a loaded scene's boot image, or a scene's activation snapshot (#3596, #3626).
-    // The world's rows start the image's start row below the band row, the blank tile above them (#3636).
-    private void ApplyWorldMapToTileMap(WorldMap2D worldMap, WorldTileGrid tileGrid, int streamY)
+    // The world's rows start the image's start row below the band row, the blank tile above them (#3636). A band's rows
+    // hold its columns from the one it is at with the camera at its start.
+    private void ApplyWorldMapToTileMap(WorldMap2D worldMap, WorldTileGrid tileGrid, int streamY, IReadOnlyList<LayerGroup> bands)
     {
         var rowsToPreload = SdkCameraStreamPlan.SeededRows(32, worldMap.Height, streamY, RepeatsWorldVertically);
         var start = StartOver(worldMap.Width, worldMap.Height, streamY);
         var firstRow = streamY - start.ImageRow;
+        var strips = LayerStrip.Of(bands);
+        int? BandColumn(LayerGroup band, int x)
+        {
+            var first = (int)(band.X.At(start.Column * 8) >> 3);
+            var column = first + ((x - first) & 31);
+            return column >= 0 && column < worldMap.Width ? column : null;
+        }
+
         for (var y = 0; y < rowsToPreload; y++)
         {
+            var mover = LayerStrip.At(strips, y % worldMap.Height).Band;
             for (var x = 0; x < 32; x++)
             {
                 SetTile(
                     x,
                     firstRow + y,
-                    ImageColumn(x, worldMap.Width, start) is { } column
+                    (mover is null ? ImageColumn(x, worldMap.Width, start) : BandColumn(mover, x)) is { } column
                         ? tileGrid.TileIdAt(column, y % worldMap.Height)
                         : 0);
             }

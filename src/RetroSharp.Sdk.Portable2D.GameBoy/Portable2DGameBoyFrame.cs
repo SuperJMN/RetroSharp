@@ -36,7 +36,7 @@ public sealed partial class Portable2DGameBoyExtension
             new SdkFrameBoundaryTarget { UsesPackedCameraRuntime = frame.StreamsPackedMap });
         currentFrame = new Portable2DGameBoyFrame(boundary, frame.StreamsPackedMap, Operations.CameraProgram.HasApply, Background.StaticSetup.Camera.Scrolls);
 
-        if (boundary.PublishesCameraScroll)
+        if (boundary.PublishesCameraScroll || Background.Bands is not null)
         {
             frame.PublishScroll();
         }
@@ -66,14 +66,14 @@ public sealed partial class Portable2DGameBoyExtension
     public override int RasterEntries => Portable2DGameBoyPicture.EntriesOf(Background, currentFrame.Boundary);
 
     public override Action<GameBoyLoweringContext, string?>? PendingTransfer => currentFrame.CommitsPackedCamera
-        ? (context, published) => RequireCamera(context).EmitCallCommitIfEdgeWaits(published)
+        ? (context, published) => RequireCamera(context).EmitPendingTransfer(published)
         : null;
 
     // At four pixels per frame a diagonal commit leaves the column's room. The packed bound
     // also covers unpacked transfers. A map with no camera only pays for the publication and drains.
     public override IEnumerable<Diagnostic> FrameWarnings(GameBoyFramePlan frame)
     {
-        var tiles = TilesPerVBlank(frame, Background.StaticSetup.Camera);
+        var tiles = TilesPerVBlank(frame, Background.StaticSetup.Camera, Background.Bands);
         foreach (var map in Image.Maps.Where(map => map.Animations.Count > 0))
         {
             var plan = SdkTileAnimationPlan.Create(
@@ -89,8 +89,8 @@ public sealed partial class Portable2DGameBoyExtension
         }
     }
 
-    internal static int TilesPerVBlank(GameBoyFramePlan frame, SdkCameraStreamingFeatures camera) =>
+    internal static int TilesPerVBlank(GameBoyFramePlan frame, SdkCameraStreamingFeatures camera, Portable2DGameBoyBandScenes? bands = null) =>
         frame.TilesPerVBlank(camera.UsesCamera
-            ? Portable2DGameBoyCamera.PackedCommitEdgeTCycles(camera, frame.StreamsPackedMap)
+            ? Portable2DGameBoyCamera.PackedCommitEdgeTCycles(camera, frame.StreamsPackedMap, bands)
             : null);
 }

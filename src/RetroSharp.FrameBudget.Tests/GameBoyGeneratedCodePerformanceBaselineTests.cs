@@ -37,7 +37,7 @@ public sealed class GameBoyGeneratedCodePerformanceBaselineTests(ITestOutputHelp
             TestRepository.Directory("validation/generated-code-performance"), GeneratedCodePerformanceFixtureCatalog.Cases[0]);
 
         var rom = GameBoyRomCompiler.CompileSource(
-            Portable2DFrontend.Instance,
+            RetroSharp.Sdk.Portable2D.GameBoy.Portable2DGameBoyExtension.Frontend,
             materialized.Source,
             materialized.Directory,
             sdkLibraryRegistry: SdkLibraryRegistry.FromDirectories([TestRepository.Directory("sdk/RetroSharp.Portable2D")]),

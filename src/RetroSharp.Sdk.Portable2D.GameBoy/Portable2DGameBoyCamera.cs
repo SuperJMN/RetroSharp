@@ -35,7 +35,8 @@ internal sealed partial class Portable2DGameBoyCamera
         CommitsPackedCamera = frame.CommitsPackedCamera;
         CommitsUnpackedCamera = frame.CommitsUnpackedCamera;
         var boundary = frame.Boundary;
-        PublishesCameraScroll = boundary.PublishesCameraScroll;
+        bands = background.Bands;
+        PublishesCameraScroll = boundary.PublishesCameraScroll || HasBands;
         ChangesTiles = boundary.Has(SdkFrameBoundaryJob.TileChangeDrain);
 
         if (setup.MultiMap is not null || setup.HoldsDisplay || setup.HoldsBootDisplay)
@@ -59,7 +60,12 @@ internal sealed partial class Portable2DGameBoyCamera
 
         if (usesPackedCameraRuntime)
         {
-            ram.ReservePackedCamera(setup.Ram);
+            ram.ReservePackedCamera(setup.Ram, HasBands);
+        }
+
+        if (bands is not null)
+        {
+            ram.ReserveBands(setup.Ram, bands.MostBands, bands.Cells);
         }
 
         if (StagesUnpackedColumns)
@@ -145,7 +151,7 @@ internal sealed partial class Portable2DGameBoyCamera
 
     internal bool HasFixedRoutines =>
         UsesMapColumnCopyRoutine || BlanksRowsPastScene || CommitsUnpackedCamera || CommitsPackedCamera
-        || CameraWalksActiveWorld || RestartsCamera;
+        || CameraWalksActiveWorld || RestartsCamera || HasBands;
 
     internal bool HasCameraSetup => CameraSetup is not null;
 
@@ -174,6 +180,7 @@ internal sealed partial class Portable2DGameBoyCamera
         EmitCommitRoutine();
         EmitPackedCommitRoutine();
         EmitActiveWorldColumnRoutine();
+        EmitBandRoutines();
     }
 
     internal (int StreamY, int Height) CameraBandStreamYAndHeight()
@@ -188,8 +195,14 @@ internal sealed partial class Portable2DGameBoyCamera
         return (camera.StreamY, camera.StreamHeight);
     }
 
-    internal static int PackedCommitEdgeTCycles(SdkCameraStreamingFeatures features, bool packed)
+    internal static int PackedCommitEdgeTCycles(SdkCameraStreamingFeatures features, bool packed, Portable2DGameBoyBandScenes? bands)
     {
+        if (bands is not null)
+        {
+            // At the camera's four pixels a frame no band comes into two columns.
+            return PackedCommitVBlankEntryTCycles + BandCellsTCycleBound(bands.ColumnCells);
+        }
+
         var axis = features.StreamsColumns || !features.StreamsRows ? GameBoyPackedCameraRuntime.Column : GameBoyPackedCameraRuntime.Row;
         return PackedCommitVBlankEntryTCycles + PackedEdgeCopyTCycleBound(axis, QueuesBothAxes(features, packed));
     }
@@ -224,6 +237,13 @@ internal sealed partial class Portable2DGameBoyCamera
         {
             builder.LoadA(edge);
             builder.CompareImmediate(PendingStreamNone);
+            builder.JumpAbsolute(0xC2, waits); // JP NZ
+        }
+
+        if (HasBands)
+        {
+            builder.LoadA(Bands.Count);
+            builder.OrAFromA();
             builder.JumpAbsolute(0xC2, waits); // JP NZ
         }
     }

@@ -61,6 +61,14 @@ internal sealed class GameBoyRaster(GbBuilder builder, int entries, byte lcdc)
             ? 3 * (16 + 12)
             : 24 + 12 + 8 + 16 + 4 + 16 + EntryTCycles + 4 + 12 + 8 + 12 + 20 + 16 + HandlerTCycles;
 
+    /// <summary>The RAM of a list of up to <paramref name="entries"/>.</summary>
+    internal static int Bytes(int entries)
+    {
+        var fields = new RamBlockFields(Block.Name);
+        _ = new Block(fields, entries);
+        return fields.Bytes;
+    }
+
     /// <summary>LCDC while a program's picture shows its first tile map.</summary>
     internal static byte ShownLcdc(GameBoyVideoProgram program) =>
         (byte)((program.UsesSplitVideoTileRegions ? 0x87 : 0x97) // signed background tiles at $8800, or the sprites' at $8000
@@ -207,7 +215,7 @@ internal sealed class GameBoyRaster(GbBuilder builder, int entries, byte lcdc)
         builder.LoadLFromA();
         builder.XorA();
         builder.StoreHighRamA(InterruptFlags);
-        builder.Emit(0x2A); // LD A,(HL+)
+        builder.LoadAFromHlIncrement();
         builder.StoreHighRamA(Lyc);
         builder.Emit(0x3C); // INC A
         builder.JumpRelative(0x28, single); // JR Z, with A 0
@@ -216,7 +224,7 @@ internal sealed class GameBoyRaster(GbBuilder builder, int entries, byte lcdc)
         builder.StoreHighRamA(InterruptEnable);
         foreach (var register in new[] { ScrollX, ScrollY, Lcdc })
         {
-            builder.Emit(0x2A); // LD A,(HL+)
+            builder.LoadAFromHlIncrement();
             builder.StoreHighRamA(register);
         }
 

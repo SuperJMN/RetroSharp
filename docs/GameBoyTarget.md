@@ -777,7 +777,7 @@ sits there too, below the collision plane, when both fit in that bank (#1714):
 without it, each column crossing decoded the pack and a camera at 8 px a frame
 stopped for a frame every 128 px. The camera copies a column from the plane
 only in a scene tall enough that the wrapped column stays inside its own column
-(at least 20 rows), and a row, which goes on from the scene's first column
+(at least 20 rows), or a shorter one whose rows past the scene are blank because the camera moves down, and a row, which goes on from the scene's first column
 past its right edge, as a camera left of the scene's origin or past its width
 shows it (#3597), only in a scene at least as wide as the row; any other edge is prepared cell by cell, so a short or narrow scene
 never shows tiles of another column or from past the scene (#1065).
@@ -973,11 +973,10 @@ report's `hud` says the HUD is the window and which screen rows it covers.
 Portable2D's operation `RetroSharp.Portable2D.ScenePage(state, row)`, behind
 `Scene.Cover()` (`docs/Portable2DText.md`, "Covering the scene", #3705), sets
 the page the background shows and takes its screen cells' writes on. The
-library lowers it (`Portable2DGameBoyScenePage`) and chooses, in each frame
-wait's vertical blank, which of the two tile maps the background shows; the
-target publishes that choice (`GameBoyMapPublication`, offered to the library
-through `IGameBoyHardwarePrimitives` and
-`GameBoySecondMap.Publish`): the first map with the scroll shadow, or the
+library lowers it (`Portable2DGameBoyScenePage`) and chooses, at each frame
+wait, which of the two tile maps
+[the list the background shows](#the-background-down-the-screen) takes: the
+first with the scroll shadow, or the
 second from its row under the window's, whole or below a scanline, with the
 window on or off. The spare page is the
 window's map shown as the background too: LCDC bit 3, with the scroll at
@@ -988,12 +987,12 @@ blank background. The scrolled background's map at `$9800`, its scroll in the
 shadow and every queue stay as they are and keep taking their writes, unseen,
 so nothing is saved or restored.
 
-- A program that calls it pays one byte for the page's state and, where its
+- A program that calls it pays one byte for the page's state, one for what the
+  last list showed of it and, where its
   run-time prints land on the page, two for its blanking, in the library's
-  `scene_page` block, and its frame wait's publication,
-  which sets or clears LCDC bit 3 and writes the page's scroll or the shadow in
-  the vertical blank, with the sprites: at most 180 T-cycles, against 56 for
-  the scroll alone. No frame is without a picture or torn.
+  `scene_page` block, and the list, which the frame wait publishes in the
+  vertical blank, with the sprites: 84 T-cycles for a page that covers the whole
+  screen, against 56 for the scroll alone. No frame is without a picture or torn.
 - While the state's bit 0 is set, the feed that moves the kept cells of the
   run-time prints into the tilemap queue places a cell outside the HUD on the
   spare page: its place plus `$400` and 32 for each HUD row. The call that
@@ -1015,49 +1014,22 @@ same one, at the same cells, with the same prints and blanking; over a band it
 shows from a scanline down instead of from the top, and the scrolled background
 shows above it. The window cannot be the box: it starts at its map's first row,
 the HUD's, so a taller window would put the HUD above the box. So the
-background's map and scroll change at a scanline, which takes the runtime's
-only interrupts (`GameBoyPageBand`). A program none of whose covers gives a row
-other than the constant 0 has none of this: it runs with interrupts off, as
-every Game Boy program did before, and its ROM is the same byte for byte.
+background's map and scroll change at a scanline, as one more entry of
+[the list the background shows](#the-background-down-the-screen). The call
+keeps the line above the page's first row, `row * 8 - 1`, in one more byte of
+`scene_page` (`$FF` for row 0, the whole page), and the list of the next frame
+wait has the page's entry under that line. So the band opens, moves and closes
+at a frame wait, with the sprites, as the whole page does. The lines below draw
+the page, down to the window's rows, which are the HUD's.
 
-- The call keeps the line above the page's first row, `row * 8 - 1`, in one
-  more byte of `scene_page` (`$FF`, a line that never comes, for row
-  0). The frame wait's publication, where the page shows with a first row,
-  publishes the scrolled background as it does with no page (LCDC bit 3
-  clear, the scroll shadow), writes the line to `LYC`, keeps the scroll it
-  published in two more bytes, clears `IF` and enables the STAT and vertical
-  blank interrupts in `IE`. Every other state of the page clears `IE`. So the
-  band opens, moves and closes at a frame wait, with the sprites, as the
-  whole page does.
-- The STAT interrupt (`LYC = LY`, vector `$0048`) comes at the line above the
-  band. Its handler waits for that line's horizontal blank, then sets LCDC
-  bit 3 and the page's scroll, (0, 8 for each HUD row): at most 116 T-cycles
-  from the blank's start to the last write, which ends before the next
-  line's drawing starts, 167 T-cycles after the shortest blank begins, so no
-  line is torn. The lines below draw the
-  page, down to the window's rows, which are the HUD's.
-- The vertical blank's interrupt (vector `$0040`) clears LCDC bit 3 and
-  writes the kept scroll again, so a frame whose frame wait comes late still
-  draws the scene above the band and not the page. It runs before the frame
-  wait's own publication, 168 T-cycles the frame plan counts in it: the
-  publication of a program with a band takes at most 492 T-cycles, against
-  180 for one that only covers the whole screen.
-- Both handlers push only `AF`, so the stack is 4 bytes deeper at its
-  deepest. They sit at `$0068` and `$0088` of the cartridge's first bank,
-  whose first 256 bytes hold nothing else. The boot turns STAT's `LYC` source
-  on and enables interrupts with `IE` 0. Video memory is written only in the
-  vertical blank or with the LCD off, when no line counts and no interrupt
-  comes, so the handlers delay no video write; a scene activation's commit
-  clears `IE` where it drops LCDC bit 3.
 - A tool that rebuilds the screen from the console's memory cannot tell the
   band from the registers of one instant, which hold the scene's map and
   scroll above the band's line and the page's below it. The library publishes
   what it needs for tools (`Portable2DGameBoyScenePage`), and the AI plugin
-  writes it into the game's manifest as `screen.pageBand`: `shown`, the byte
-  at `IE`, which holds the value its enum names `Shown` while a band shows;
-  `line`, `LYC`, the last scanline above the band; `sceneScrollX` and
-  `sceneScrollY`, the two bytes of the scroll kept for the vertical blank's
-  handler, the target's fixed `background split scroll` at `$C0E2`; and the
+  writes it into the game's manifest as `screen.pageBand`: `shown`, a byte of
+  `scene_page` that holds the value its enum names `Shown` while a band shows;
+  `line`, the last scanline above the band; `sceneScrollX` and `sceneScrollY`,
+  the scroll shadow at `$C0E0-$C0E1`; and the
   constants `sceneMap` (`$9800`), `pageMap` (`$9C00`), `pageScrollX` and
   `pageScrollY`. Every program also publishes its camera,
   `screen.camera`: the words `x` and `y`, and `originX`, the active scene's
@@ -1071,15 +1043,11 @@ The state's bit 2 (`Scene.Cover(hud: true)`, #4281) asks for a page
 that covers the HUD's rows too. The page goes on below them in the window's
 map: under a HUD of 2 rows the page's screen rows 16 and 17 are map rows 18
 and 19, which nothing else writes. So the page is the same, whole or over a
-band, and the window, the HUD, is off while it shows: the frame wait's
-publication clears LCDC bit 5 where the page it publishes shows with bit 2,
-and sets it everywhere else, a scene activation's commit included. The HUD
-goes and comes back in the frame the page does, with the sprites; the band's
-interrupts do not touch bit 5. In a program none of whose covers may pass
+band, and the window, the HUD, is off while it shows: every entry of a picture with
+such a page has LCDC bit 5 clear, and every other entry has it set. The HUD
+goes and comes back in the frame the page does, with the sprites. In a program none of whose covers may pass
 `hud: true` none of this is built.
 
-- The publication takes at most 48 T-cycles more: 228 for the whole page,
-  540 with a band.
 - The kept cells hold a copy of the HUD's for the page, right before them,
   80 bytes under a HUD of 2 rows: cells outside the HUD, which the feed puts
   on the page, the page's blanking blanks, and the call that sends the prints
@@ -1088,6 +1056,96 @@ interrupts do not touch bit 5. In a program none of whose covers may pass
   run time; placed at run time, a short entry before the placement routine
   turns a HUD row into a row of the copy, past the screen's in the table of
   rows. `Hud.Print` writes the HUD's cells, and the window's map, unseen.
+
+### The background down the screen
+
+A program whose background is more than its scroll, one that covers its scene
+or shows [layers at another speed](#layers-at-another-speed), has one list of
+what it shows down the screen (`Portable2DGameBoyPicture`): entries of `SCX`,
+`SCY` and LCDC, the first from the top of the screen and each other from a
+scanline on. The scene, its bands and the page are entries of the same list, and
+the window, the HUD, lies over it. Every frame wait writes the list before its
+vertical blank, in the one of two that the screen does not show, and publishes
+it in the blank after the OAM transfer, where other programs write the scroll
+shadow (`GameBoyRaster`). An entry that nothing shows of, under the page or the
+HUD, is left out.
+
+- A list of one entry enables no interrupt: a program with a whole page only, a
+  scene without bands and a scene under the whole page run with `IE` 0. A
+  program with neither a page nor bands has no list: its ROM holds neither the
+  lists nor the handlers.
+- STAT's interrupt (`LYC = LY`, vector `$0048`) comes at the line above an
+  entry's first. Its handler leaves `LYC` at the next entry's, waits for the
+  line's horizontal blank and writes the three registers, the last one at most
+  108 T-cycles into it. The next line's drawing starts 167 T-cycles after the
+  shortest blank begins, so no line is torn.
+- The vertical blank's interrupt (vector `$0040`) writes the first entry again,
+  so a frame whose frame wait comes late shows the last list whole.
+- An entry that would start on line 1 starts on line 2: the line above it is 0,
+  and `LYC` 0 matches on line 153, in the vertical blank, where the handler
+  would hold the last writes to video memory. So where the scroll's low three
+  bits are 7 and a band starts on the screen's second row, one line of it shows
+  at the speed of the band above.
+- The publication takes 84 T-cycles of the vertical blank for a list of one
+  entry and 468 for a longer one, the vertical blank's interrupt included.
+- Both handlers push `AF` and `HL`, 6 bytes of stack with the return address, and
+  sit from `$0068` on in the cartridge's first 256 bytes, which hold nothing
+  else. Video memory is written only in the vertical blank or with the LCD off,
+  when no line counts, so the handlers delay no video write; a scene
+  activation's commit clears `IE` where it turns the LCD off.
+
+### Layers at another speed
+
+A map's [layers](Portable2DScenes.md#tiled-layers) on rows of their own move
+across at their own parallax factor, as bands of the one background: each is an
+entry of the list above with another `SCX`. `samples/parallax/landscape.rcs`
+shows six speeds. The bands follow the camera on both axes, so a boundary may
+lie on any line of a cell. `SCY` is the same in every entry of the map, as a band
+keeps the scene's vertical factor.
+
+A program with bands moves its camera as a packed scene's, whatever the size of
+its maps, and each band streams its own columns through the same edge
+preparation as the scene's, in a slot of its own. A row that comes in is prepared
+from the column of whoever moves it. The vertical blank writes the columns of the
+scene and of every band as one list of cells, each row once, and the row. Its
+worst case, 21 rows, the row the camera entered since and a second column of the
+bands faster than the scene, fits with the sprites and the list whatever the
+number of bands, so no band is refused for the vertical blank. Tiles that
+animate take what the cells of one column leave of it.
+
+These layers are drawn with the scene, and the build warns of them:
+
+- one that shares rows with another: there is no plane behind the background;
+- one with a vertical factor other than 1;
+- one more than twice as fast as the scene, in either direction;
+- every one in a scene that repeats vertically or whose camera never moves across;
+- one that the frame has no time left for.
+
+The last limit takes the worst frame, where the camera moves 8 pixels on each of
+its axes and every band comes into all the columns it can. The camera's step and
+the bands must fit in the frame's 70,224 T-cycles together:
+
+| Work | T-cycles |
+| --- | ---: |
+| The step without bands, across only | 9,300 |
+| The step without bands, on both axes | 17,600 |
+| The first band: the columns written cell by cell, and the walk down the screen | 10,400 |
+| Each band | 1,850 |
+| Each line where the speed changes | 600 |
+| The column of a band that moves | 5,900 |
+| The second column of a band faster than the scene | 5,900, and 370 for each row |
+
+So five moving bands no faster than the scene fit with a camera on both axes. A column takes this time
+read from the program's column plane, a byte a cell in one 16
+KiB bank. Where the scenes' cells together do not fit it, or one is taller than 255 rows, each of
+a column's 21 tiles is decoded for 2,000 T-cycles more, which leaves time only for bands
+that stay still. A game's own work shares the frame, but a camera that moves a
+pixel or two a frame brings a column in only every few frames. A step that
+misses its frame leaves the last picture on screen whole.
+
+The first band takes 182 bytes of RAM, each further one 12, and the second
+columns of the fast ones up to 63 more. The packed camera's and the column
+plane's are those of any packed scene.
 
 ## Multiple Scenes
 

@@ -34,8 +34,10 @@ public sealed class Portable2DZ80FamilyBands(IPortable2DZ80FamilyBandPrimitives 
     /// <summary>The position of a mover and the column the tile map holds it from, both words.</summary>
     public const int MoverBytes = 4;
 
+    /// <summary>With A a mover: HL = its place. Keeps BC and DE.</summary>
+    public const string PlaceLabel = "camera_band_place";
+
     private const string RowsLabel = "camera_band_rows";
-    private const string PlaceLabel = "camera_band_place";
     private const byte Jr = 0x18;
     private const byte JrNz = 0x20;
     private const byte JrZ = 0x28;
@@ -231,7 +233,7 @@ public sealed class Portable2DZ80FamilyBands(IPortable2DZ80FamilyBandPrimitives 
         Builder.Emit(0x69); // LD L,C
         Builder.AddHlDe();
         target.EmitColumnEntered();
-        Builder.JumpAbsolute(column);
+        target.EmitAfterColumn(column, next);
         Builder.Label(next);
         Builder.LoadA(State.Band);
         Builder.IncrementA();
@@ -283,8 +285,9 @@ public sealed class Portable2DZ80FamilyBands(IPortable2DZ80FamilyBandPrimitives 
         Builder.LoadAFromE();
         EmitRowMoverToHl();
         Builder.Emit(0x48); // LD C,B
-        Builder.LoadAFromD();
+        Builder.Emit(0x42); // LD B,D
         Builder.LoadDeAbsolute(State.NextCell);
+        Builder.LoadAFromB();
         Builder.Label(find);
         target.EmitFindRow(find, done);
         Builder.PushAf();

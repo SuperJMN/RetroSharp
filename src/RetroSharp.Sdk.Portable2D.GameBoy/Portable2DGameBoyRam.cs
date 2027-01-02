@@ -25,6 +25,10 @@ internal sealed class Portable2DGameBoyRam
 
     internal PackedCameraBlock? PackedCamera { get; private set; }
 
+    internal BandsBlock? Bands { get; private set; }
+
+    internal BandRowsBlock? BandRows { get; private set; }
+
     internal WorldPackValidationBlock? WorldPackValidation { get; private set; }
 
     internal WorldPackStateBlock? WorldPackState { get; private set; }
@@ -125,8 +129,15 @@ internal sealed class Portable2DGameBoyRam
     internal void ReserveAudio(IZ80FamilyRamAllocator ram) =>
         Audio = ram.Reserve(fields => new AudioBlock(fields));
 
-    internal void ReservePackedCamera(IZ80FamilyRamAllocator ram) =>
-        PackedCamera = ram.Reserve(fields => new PackedCameraBlock(fields));
+    internal void ReservePackedCamera(IZ80FamilyRamAllocator ram, bool bands) =>
+        PackedCamera = ram.Reserve(fields => new PackedCameraBlock(fields, bands));
+
+    /// <summary>The state of the bands of a program's scenes, of which one scene has <paramref name="bands"/> at most.</summary>
+    internal void ReserveBands(IZ80FamilyRamAllocator ram, int bands, int cells)
+    {
+        Bands = ram.Reserve(fields => new BandsBlock(fields, bands, cells));
+        BandRows = ram.Reserve(fields => new BandRowsBlock(fields));
+    }
 
     internal void ReserveUnpackedStagedEdges(IZ80FamilyRamAllocator ram) =>
         UnpackedStagedEdges = ram.Reserve(fields => new UnpackedStagedEdgesBlock(fields));
@@ -314,7 +325,7 @@ internal sealed class Portable2DGameBoyRam
         internal ushort Payload(int slot) => checked((ushort)(Payloads + (slot * PayloadBytes)));
     }
 
-    internal sealed class PackedCameraBlock(RamBlockFields ram) : RamBlock(ram), IRamBlock
+    internal sealed class PackedCameraBlock(RamBlockFields ram, bool bands) : RamBlock(ram), IRamBlock
     {
         public static string Name => "packed_camera";
 
@@ -344,6 +355,9 @@ internal sealed class Portable2DGameBoyRam
         internal RamField SelectedSlot { get; } = ram.Field(1, "packed camera");
         internal RamField Slot0 { get; } = ram.Field(GameBoyPackedCameraRuntime.SlotMetadataBytes, "packed camera");
         internal RamField Slot1 { get; } = ram.Field(GameBoyPackedCameraRuntime.SlotMetadataBytes, "packed camera");
+
+        /// <summary>The slot of the bands' columns, which hold it only while their cells are listed.</summary>
+        internal RamField BandSlot { get; } = ram.Field(GameBoyPackedCameraRuntime.SlotMetadataBytes, "packed camera", used: bands);
         internal RamField DestinationLow { get; } = ram.Field(1);
         internal RamField DestinationHigh { get; } = ram.Field(1);
         internal RamField PayloadRemaining { get; } = ram.Field(1);
@@ -419,6 +433,60 @@ internal sealed class Portable2DGameBoyRam
         internal RamField VisualCacheColumnGroupHighStart { get; } = ram.Field(VisualCacheSlotCount);
         internal RamField DiagonalColumnPrefetchRow { get; } = ram.Field(1);
         internal RamField DiagonalColumnPrefetchRowHigh { get; } = ram.Field(1);
+    }
+
+    /// <summary>
+    /// The bands' state (<see cref="Portable2DZ80FamilyBands"/>): the camera's X they were placed for and the scratch of
+    /// placing them; the band whose columns are being staged; where the staged column's tiles are and its column of the
+    /// tile map; the LCDC of the picture's entries, and the last line under which one may start; for the scene and each
+    /// band, its position and the column the tile map holds it from, both words; and the cells the commit writes, how
+    /// many, how many of them a second column of a band takes, where the next goes, each a tile map address and a tile.
+    /// </summary>
+    internal sealed class BandsBlock(RamBlockFields ram, int bands, int cells) : RamBlock(ram), IRamBlock
+    {
+        internal const int CellBytes = 3;
+
+        public static string Name => "camera_bands";
+
+        internal RamField PlacedX { get; } = ram.Field(2, "camera bands");
+
+        internal RamField Placing { get; } = ram.Field(LayerMotion.ScratchBytes, "camera bands");
+
+        internal RamField Band { get; } = ram.Field(1, "camera bands");
+
+        internal RamField Payload { get; } = ram.Field(2, "camera bands");
+
+        internal RamField Place { get; } = ram.Field(1, "camera bands");
+
+        internal RamField Lcdc { get; } = ram.Field(1, "camera bands");
+
+        internal RamField LastLine { get; } = ram.Field(1, "camera bands");
+
+        internal RamField Movers { get; } = ram.Field(Portable2DZ80FamilyBands.MoverBytes * (bands + 1), "camera bands");
+
+        internal RamField Count { get; } = ram.Field(1, "camera bands");
+
+        internal RamField Listed { get; } = ram.Field(1, "camera bands");
+
+        internal RamField Extra { get; } = ram.Field(1, "camera bands");
+
+        internal RamField NextCell { get; } = ram.Field(2, "camera bands");
+
+        internal RamField Cells { get; } = ram.Field(CellBytes * cells, "camera bands");
+
+        internal Portable2DZ80FamilyBandState State(ushort rowMovers) => new(PlacedX, Placing, Band, Movers, Count, NextCell, rowMovers);
+    }
+
+    /// <summary>Who moves each row of the tile map, 0 for the scene, within one page.</summary>
+    internal sealed class BandRowsBlock(RamBlockFields ram) : RamBlock(ram), IRamBlock
+    {
+        private const int Rows = 32;
+
+        public static string Name => "camera_band_rows";
+
+        public static int Alignment => Rows;
+
+        internal RamField Movers { get; } = ram.Field(Rows, "camera band rows");
     }
 
     internal sealed class WorldPackValidationBlock(RamBlockFields ram) : RamBlock(ram), IRamBlock

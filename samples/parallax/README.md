@@ -6,9 +6,9 @@ Four programs whose Tiled maps hold several tile layers, each with a parallax fa
 The same source builds for Game Boy, NES, Master System, Game Gear and Mega Drive, without naming a
 target, and moves without input.
 
-**The Mega Drive gives every layer of the four maps its own speed.** The Master System and the Game Gear
-do so in `landscape` and `stress`, whose layers never share a row. Every other layer, and all of them on Game Boy
-and NES, moves with `scene`: the NES shows layers of their own speed in scenes of up to 64 columns, and these maps have 72. The factors and the table below say how
+**The Mega Drive gives every layer of the four maps its own speed.** The Game Boy, the Master System and the Game Gear
+do so in `landscape` and `stress`, whose layers never share a row. Every other layer, and all of them on the
+NES, moves with `scene`: the NES shows layers of their own speed in scenes of up to 64 columns, and these maps have 72. The factors and the table below say how
 the maps are meant to move.
 
 Each build warns of every layer it draws at the scene's speed instead of its own (`RS2006`), and its build report lists under `layers`

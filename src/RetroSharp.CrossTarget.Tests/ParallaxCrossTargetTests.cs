@@ -71,10 +71,11 @@ public sealed class ParallaxLandscapeCrossTargetTests
     public void The_landscape_pans_100_pixels_and_returns_without_drift(string target) => ParallaxSamples.AssertPans("landscape", target);
 
     [Theory]
+    [InlineData("gb")]
     [InlineData("sms")]
     [InlineData("gg")]
     [InlineData("md")]
-    public void The_Sega_consoles_move_the_six_strips_at_their_own_speeds(string target) => Assert.Equal(
+    public void Every_console_but_the_NES_moves_the_six_strips_at_their_own_speeds(string target) => Assert.Equal(
         new[] { ("background", 0), ("ridge", 0.15), ("hills", 0.3), ("trees", 0.6), ("scene", 1), ("foreground", 1.4) },
         ParallaxSamples.Build("landscape", target).Shown().Select(layer => (layer.Layer, layer.X)));
 
@@ -216,10 +217,9 @@ public sealed class ParallaxStressCrossTargetTests
     private const int WalkersY = 104;
     private const int WaterY = 112;
 
-    // On the Game Boy the camera's edge over an animated scene takes two frames now and then (#478). The HUD takes the last
-    // row of the screen, and on the NES the last a television shows.
+    // The HUD takes the last row of the screen, and on the NES the last a television shows.
     [Theory]
-    [InlineData("gb", 620, 136)]
+    [InlineData("gb", 654, 136)]
     [InlineData("nes", 654, 224)]
     [InlineData("sms", 654, 184)]
     [InlineData("gg", 654, 136)]

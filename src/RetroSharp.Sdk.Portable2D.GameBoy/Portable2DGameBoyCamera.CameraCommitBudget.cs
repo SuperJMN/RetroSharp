@@ -95,6 +95,11 @@ internal sealed partial class Portable2DGameBoyCamera
         + PackedRowTailTCycles
         + PackedEdgeCopyTCycleBound(GameBoyPackedCameraRuntime.Column, diagonal: true);
 
+    // The commit in a program with bands, whose row the cells of every mover's columns follow.
+    private static int BandCommitTCycleBound(SdkCameraStreamingFeatures features, Portable2DGameBoyBandScenes bands) =>
+        (features.StreamsRows ? PackedEdgeCopyTCycleBound(GameBoyPackedCameraRuntime.Row, diagonal: true) + PackedRowTailTCycles : 0)
+        + BandCellsTCycleBound(bands.Cells);
+
     private int ColumnEdgeCommitTCycleBound(GameBoyCameraConfig config) =>
         ShownOnceScene is { } scene ? NarrowSceneColumnTCycleBound(config, scene) : VisibleWorldStreamColumnTCycleBound(config);
 

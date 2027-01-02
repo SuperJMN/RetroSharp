@@ -14,6 +14,11 @@ using RetroSharp.Z80Family.Lowering;
 /// <summary>Portable2D's Game Boy machine-lowering extension wired beside <c>Portable2DPlugin</c>.</summary>
 public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension, IPortable2DPreparation
 {
+    /// <summary>The library's frontend for this console, whose plan of a map's layers it draws.</summary>
+    public static Portable2DFrontend Frontend { get; } = new(new GameBoyLayers());
+
+    internal static int PictureBytes(int entries) => RasterBytes(entries);
+
     private Portable2DPlans plans = null!;
 
     void IPortable2DPreparation.Prepare(Portable2DPlans value) => plans = value;
@@ -213,6 +218,7 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
             enablePackedCameraCache: !sizing && Image.StreamsMap,
             enableCompiledCollisionPlane: flags,
             rowPadding: sizing ? 0 : Image.Columns.RowPadding,
+            bands: Background.Bands is not null,
             worlds: Image.Scenes?.Maps.Select(map => new GameBoyPackedWorldColumns(
                 map.OriginTileX, map.Width, map.Height, map.RepeatsHorizontally)).ToArray(),
             ram: sizing ? null : ram,
@@ -295,7 +301,7 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
     public override void PrepareCellWrites(GameBoyCellWriteSetup setup)
     {
         currentPage = new Portable2DGameBoyScenePage(setup, ram, Background, currentFrame.Boundary);
-        currentPicture = new Portable2DGameBoyPicture(currentPage, RasterEntries);
+        currentPicture = new Portable2DGameBoyPicture(currentPage, currentCamera!, RasterEntries);
         currentTilemapWrites = new Portable2DGameBoyTilemapWrites(setup, ram, currentPage, Background);
         if (Background.UsesAudio)
         {
@@ -341,7 +347,7 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
         var image = currentBackground.Image();
         var animates = image.Maps.Any(map => map.Animations.Count != 0);
         var copiesOnly = !animates && image.Activations is not null && !ReadsMapData && !image.StreamsMap;
-        var rawColumns = !animates && image.StreamsMap && image.PackedMap is { } packed
+        var rawColumns = !animates && currentBackground.Bands is null && image.StreamsMap && image.PackedMap is { } packed
             && !SdkWorldSetShape.ExceedsByteMap(packed.HardwareWidth, packed.HardwareHeight);
         Image = image with
         {
@@ -445,6 +451,7 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
     {
         currentTileChanges?.AttachLoweringContext(context);
         Portable2DGameBoyWorldActivationEmitter.EmitInitialize(context, ram, RequireCamera(context));
+        RequireCamera(context).EmitResetBands();
         currentTileChanges?.EmitStartup(context);
         RequireSprites().EmitPeriodEnd(); // the sprites' first period starts, with its mark
     }

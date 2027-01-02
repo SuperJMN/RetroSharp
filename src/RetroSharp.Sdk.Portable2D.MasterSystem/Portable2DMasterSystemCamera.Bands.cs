@@ -184,6 +184,8 @@ public sealed partial class Portable2DMasterSystemCamera
             Builder.Call(Portable2DZ80FamilyBands.CellsLabel);
         }
 
+        public void EmitAfterColumn(string again, string next) => Builder.JumpAbsolute(again);
+
         public void EmitStagedRowToA() => stagedRows = camera.EmitColumnFirstRowToA();
 
         public void EmitStagedRowsToB() => camera.EmitColumnRowsToB(stagedRows);

@@ -46,6 +46,9 @@ internal sealed record GameBoyTiledWorldPack(
     /// <summary>The tiles SetTile may draw in the world (#1502), or null when it draws none of them.</summary>
     public WorldTileChanges? TileChanges { get; init; }
 
+    /// <summary>The layers the world shows as bands at speeds of their own (<see cref="GameBoyLayers"/>).</summary>
+    public IReadOnlyList<LayerGroup> Bands { get; init; } = [];
+
     /// <summary>The tone of the scene's backdrop (see <see cref="GameBoyTiledMap.BackdropTone"/>).</summary>
     public int BackdropTone => LoweredMap.BackdropTone;
 
@@ -93,7 +96,7 @@ internal static class GameBoyTiledMapImporter
     // after the glyphs before them (#3234); numbers turns the tiles' slots into the background's numbers (#4485),
     // highSlot is the slot that takes tile 128 of a split background, which no animated tile's group then spans, or
     // null where the background does not split, and room names the tiles the placed tiles and the pictures of SetTile
-    // pass.
+    // pass; layers says which layers the scene shows as bands (#401).
     public static GameBoyTiledWorldPack CompileWorldPack(
         string path,
         int firstGeneratedTileId = GameBoyBackgroundImage.FirstTile,
@@ -104,11 +107,13 @@ internal static class GameBoyTiledMapImporter
         Func<Exception>? noRoom = null,
         GameBoyBackgroundTiles numbers = default,
         int? highSlot = null,
-        string? room = null)
+        string? room = null,
+        LayerPlan? layers = null)
     {
         var logical = LogicalTiledMapImporter.Load(path, tileKinds);
+        logical = layers?.SceneMap ?? logical;
         var plan = TiledWorldPackPlan.Create(logical);
-        var animationPlan = logical.Animations(Path.GetFileName(path), setTileNames);
+        var animationPlan = logical.Animations(Path.GetFileName(path), setTileNames, layers?.GidsApart);
 
         // Load through the historical lowering first. Its traversal (complete
         // background, then playable world) owns pattern deduplication and tile IDs.
@@ -147,6 +152,7 @@ internal static class GameBoyTiledMapImporter
             TileChanges = setTileNames is null
                 ? null
                 : WorldTileChanges.Create(logical, Path.GetFileName(path), setTileNames, tileKinds, collectCalls),
+            Bands = [.. layers?.Bands ?? []],
         };
     }
 

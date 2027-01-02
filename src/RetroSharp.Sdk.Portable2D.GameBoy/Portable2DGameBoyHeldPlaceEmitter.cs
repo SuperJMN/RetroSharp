@@ -101,6 +101,7 @@ internal static class Portable2DGameBoyHeldPlaceEmitter
         StoreHl(builder, packed.VisibleCameraXLow, packed.VisibleCameraXHigh);
         builder.LoadAImmediate(0);
         builder.StoreA(cam.FineX);
+        camera.EmitRedrawBands();
 
         builder.Label(done);
     }

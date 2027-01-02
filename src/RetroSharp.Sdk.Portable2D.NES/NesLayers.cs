@@ -26,16 +26,16 @@ internal sealed class NesLayers : BandConsole
             return LayerAnswer.Refuses("the camera moves vertically, and the bands of this console keep their scanlines");
         }
 
-        if (view.WidestScene > view.Buffer.Width)
+        if (view.Scenes.Max(scene => scene.Width) is var widest && widest > view.Buffer.Width)
         {
-            return LayerAnswer.Refuses($"the name tables hold {view.Buffer.Width} columns, and a scene of the program has {view.WidestScene}, whose bands would each need columns of their own");
+            return LayerAnswer.Refuses($"the name tables hold {view.Buffer.Width} columns, and a scene of the program has {widest}, whose bands would each need columns of their own");
         }
 
         // The name tables go round: from any other position the screen shows both ends of the band.
-        var (least, most) = ((view.SceneWidth - view.Buffer.Width) * 8, (view.Buffer.Width * 8) - view.Screen.Width);
+        var (least, most) = ((view.Scene.Width - view.Buffer.Width) * 8, (view.Buffer.Width * 8) - view.Screen.Width);
         var (first, last) = view.Free.HasFlag(ScrollAxes.Horizontal)
             ? (least, most)
-            : (Math.Min(0, (view.SceneWidth * 8) - view.Screen.Width), Math.Max(0, (view.SceneWidth * 8) - view.Screen.Width));
+            : (Math.Min(0, (view.Scene.Width * 8) - view.Screen.Width), Math.Max(0, (view.Scene.Width * 8) - view.Screen.Width));
         if (new[] { group.X.At(first), group.X.At(last) }.Any(position => position < least || position > most))
         {
             return LayerAnswer.Refuses($"it goes past the {view.Buffer.Width} columns of the name tables somewhere in the camera's range, where its other end would show");

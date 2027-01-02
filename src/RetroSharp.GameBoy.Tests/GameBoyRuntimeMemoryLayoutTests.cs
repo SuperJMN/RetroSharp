@@ -12,7 +12,6 @@ public sealed class GameBoyRuntimeMemoryLayoutTests
             [
                 ("user locals", (ushort)0xC000, 0x00E0),
                 ("vblank scroll shadow", (ushort)0xC0E0, 0x0002),
-                ("background split scroll", (ushort)0xC0E2, 0x0002),
                 ("palette write shadow", (ushort)0xC0E4, 0x0004),
                 ("runtime frame step counter", (ushort)0xC0E8, 0x0001),
                 ("tile upload queue", (ushort)0xC0F0, 0x0110),
@@ -32,7 +31,7 @@ public sealed class GameBoyRuntimeMemoryLayoutTests
                 .Select(range => (range.Name, range.Start, range.Length)));
 
         Assert.Equal(
-            ["background split", "banking", "palette writes", "runtime", "sprites", "tile uploads", "tilemap writes", "vblank scroll"],
+            ["banking", "palette writes", "runtime", "sprites", "tile uploads", "tilemap writes", "vblank scroll"],
             GameBoyRuntimeMemoryLayout.Map.NamedAddresses
                 .Select(address => address.Domain)
                 .Distinct(StringComparer.Ordinal)

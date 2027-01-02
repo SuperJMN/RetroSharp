@@ -99,6 +99,7 @@ internal sealed record GameBoyWorldPackRuntimePlan(
         bool enablePackedCameraCache = false,
         bool enableCompiledCollisionPlane = false,
         int rowPadding = 0,
+        bool bands = false,
         IReadOnlyList<GameBoyPackedWorldColumns>? worlds = null,
         Portable2DGameBoyRam? ram = null,
         IZ80FamilyRamAllocator? ramAllocator = null)
@@ -127,15 +128,17 @@ internal sealed record GameBoyWorldPackRuntimePlan(
         var (collisionFlags, collisionRegions) = enableCompiledCollisionPlane
             ? CreatePlane(worlds, (x, y) => (byte)pack.CollisionAt(x, y))
             : (null, []);
-        var (columnTiles, columnRegions) = SupportsColumnPlane(descriptor)
+        var (columnTiles, columnRegions) = SupportsColumnPlane(descriptor, bands)
             ? CreatePlane(worlds, (x, y) => pack.TargetCellAt(x, y)[0])
             : (null, []);
         var supportsCollisionMemoTable = SupportsCollisionMemoTable(descriptor);
         var enableCollisionMemo = enablePackedCameraCache && supportsCollisionMemoTable && collisionFlags is null;
+        var edgeSlotCount = bands ? GameBoyPackedCameraRuntime.BandSlot + 1 : GameBoyPackedCameraRuntime.SlotCount;
         var stagingBytes = GameBoyWorldPackRuntimeLayout.RequiredStagingBytes(
             descriptor.VisualIdBytes,
             descriptor.CollisionIdBytes,
-            visualSlotCount);
+            visualSlotCount,
+            edgeSlotCount);
         GameBoyWorldPackRuntimeLayout? layout = null;
         if (ram is not null && ramAllocator is not null)
         {
@@ -145,7 +148,8 @@ internal sealed record GameBoyWorldPackRuntimePlan(
                 descriptor.CollisionIdBytes,
                 ram.WorldPackStaging!.Value.Start,
                 visualSlotCount,
-                ram.CollisionMemo);
+                ram.CollisionMemo,
+                edgeSlotCount);
         }
 
         var geometry = WorldPackRuntimeGeometry.Create(pack);
@@ -189,13 +193,12 @@ internal sealed record GameBoyWorldPackRuntimePlan(
         IReadOnlyList<GameBoyPackedWorldColumns> worlds,
         Func<int, int, byte> cellAt)
     {
-        var cellCount = worlds.Sum(world => (long)world.Width * world.Height);
-        if (cellCount > 16 * 1024)
+        if (!PlaneHolds(worlds.Select(world => new Size2D(world.Width, world.Height))))
         {
             return (null, []);
         }
 
-        var result = new byte[checked((int)cellCount)];
+        var result = new byte[worlds.Sum(world => world.Width * world.Height)];
         var regions = new List<GameBoyPlaneRegion>(worlds.Count);
         var offset = 0;
         foreach (var world in worlds.OrderBy(world => world.OriginX))
@@ -213,10 +216,14 @@ internal sealed record GameBoyWorldPackRuntimePlan(
         return (result, regions);
     }
 
+    /// <summary>Whether a plane, a byte a cell in one bank, holds the program's worlds.</summary>
+    internal static bool PlaneHolds(IEnumerable<Size2D> worlds) => worlds.Sum(world => (long)world.Width * world.Height) <= 16 * 1024;
+
     // Tall worlds use the packed camera too. Give them the same bounded visual plane as wide worlds, avoiding
-    // repeated chunk decoding on a scrolling tick.
-    private static bool SupportsColumnPlane(WorldPackDescriptor descriptor) =>
-        SdkWorldSetShape.ExceedsByteMap(descriptor.HardwareWidth, descriptor.HardwareHeight) && descriptor.HardwareHeight is >= 19 and <= byte.MaxValue;
+    // repeated chunk decoding on a scrolling tick, and so worlds with bands, which bring a column each into view.
+    private static bool SupportsColumnPlane(WorldPackDescriptor descriptor, bool bands) =>
+        (bands || (SdkWorldSetShape.ExceedsByteMap(descriptor.HardwareWidth, descriptor.HardwareHeight) && descriptor.HardwareHeight >= 19))
+        && descriptor.HardwareHeight <= byte.MaxValue;
 
     private static bool SupportsCollisionMemoTable(WorldPackDescriptor descriptor)
     {
@@ -279,6 +286,7 @@ internal static class GameBoyWorldPackRuntimeEmitter
     internal const string WorldPackCompiledCollisionLookupLabel = "worldpack_compiled_collision_lookup";
     internal const string WorldPackCompiledCollisionAddressLabel = "worldpack_compiled_collision_address";
     internal const string WorldPackPrepareEdgeLabel = "worldpack_prepare_edge";
+    internal const string WorldPackPrepareBandEdgeLabel = "worldpack_prepare_band_edge";
     internal const string WorldPackLoadVisualPlaneLabel = "worldpack_load_visual_plane";
     internal const string WorldPackLoadCollisionPlaneLabel = "worldpack_load_collision_plane";
     internal const string WorldPackReadBankedByteLabel = "worldpack_read_banked_byte";
@@ -403,7 +411,8 @@ internal static class GameBoyWorldPackRuntimeEmitter
                 hardware,
                 plan,
                 layout,
-                rowsWrapAtActiveWorld);
+                rowsWrapAtActiveWorld,
+                blanksRowsPastScene);
             GameBoyWorldPackVisualLookupEmitter.EmitEdgePreparationRuntime(
                 builder,
                 hardware,
@@ -703,7 +712,7 @@ internal sealed record GameBoyWorldPackRuntimeLayout(
     internal const int CollisionMemoEntryCount = 64;
     internal const int CollisionMemoBytes = CollisionMemoEntryCount * CollisionMemoEntryBytes;
 
-    internal static int RequiredStagingBytes(int visualIdBytes, int collisionIdBytes, int visualSlotCount = 2)
+    internal static int RequiredStagingBytes(int visualIdBytes, int collisionIdBytes, int visualSlotCount = 2, int edgeSlotCount = GameBoyPackedCameraRuntime.SlotCount)
     {
         WorldPackStagingLayoutAllocator.ValidateIdBytes(visualIdBytes, nameof(visualIdBytes));
         WorldPackStagingLayoutAllocator.ValidateIdBytes(collisionIdBytes, nameof(collisionIdBytes));
@@ -714,7 +723,7 @@ internal sealed record GameBoyWorldPackRuntimeLayout(
 
         return (visualSlotCount * visualIdBytes * ChunkCells)
                + (2 * collisionIdBytes * ChunkCells)
-               + (2 * EdgeBytes);
+               + (edgeSlotCount * EdgeBytes);
     }
 
     public static GameBoyWorldPackRuntimeLayout Create(
@@ -722,9 +731,10 @@ internal sealed record GameBoyWorldPackRuntimeLayout(
         int collisionIdBytes,
         ushort stagingBase,
         int visualSlotCount = 2,
-        RuntimeRamRange? collisionMemoTable = null)
+        RuntimeRamRange? collisionMemoTable = null,
+        int edgeSlotCount = GameBoyPackedCameraRuntime.SlotCount)
     {
-        var totalBytes = RequiredStagingBytes(visualIdBytes, collisionIdBytes, visualSlotCount);
+        var totalBytes = RequiredStagingBytes(visualIdBytes, collisionIdBytes, visualSlotCount, edgeSlotCount);
 
         var cursor = (int)stagingBase;
         var visualSlots = WorldPackStagingLayoutAllocator.CreateSlots(
@@ -736,9 +746,10 @@ internal sealed record GameBoyWorldPackRuntimeLayout(
             (index, start, length) => new RuntimeRamRange($"WorldPack collision slot {index}", start, length),
             collisionIdBytes * ChunkCells,
             ref cursor);
-        var edgeSlots = WorldPackStagingLayoutAllocator.CreatePair(
+        var edgeSlots = WorldPackStagingLayoutAllocator.CreateSlots(
             (index, start, length) => new RuntimeRamRange($"WorldPack edge slot {index}", start, length),
             EdgeBytes,
+            edgeSlotCount,
             ref cursor);
 
         return new GameBoyWorldPackRuntimeLayout(

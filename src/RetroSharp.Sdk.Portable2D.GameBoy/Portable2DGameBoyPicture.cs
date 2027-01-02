@@ -6,17 +6,21 @@ using VBlank = RetroSharp.GameBoy.Lowering.GameBoyLoweringMemory.VBlankScroll;
 
 /// <summary>
 /// The one list of what the background shows down the screen (<see cref="GameBoyMachineExtension.RasterEntries"/>), in a
-/// program that shows more than its scroll: the scene, and the page that covers it whole or from a row down
-/// (<see cref="Portable2DGameBoyScenePage"/>). Every frame wait writes it before its vertical blank, and so does what
-/// turns the LCD on.
+/// program that shows more than its scroll: the scene, in its bands (<see cref="GameBoyLayers"/>), and the page that
+/// covers it whole or from a row down (<see cref="Portable2DGameBoyScenePage"/>). Every frame wait writes it before its
+/// vertical blank, and so does what turns the LCD on.
 /// </summary>
-internal sealed class Portable2DGameBoyPicture(Portable2DGameBoyScenePage page, int entries)
+internal sealed class Portable2DGameBoyPicture(Portable2DGameBoyScenePage page, Portable2DGameBoyCamera camera, int entries)
 {
-    private const string ComposeLabel = "picture_compose";
+    internal const string ComposeLabel = "picture_compose";
 
-    /// <summary>The entries of its longest list: the scene, and the page's band under it. 0 where the scroll shadow is all the background shows.</summary>
+    /// <summary>
+    /// The entries of its longest list: the scene, a split more for each place where another band moves it, and the page's
+    /// band under it. 0 where the scroll shadow is all the background shows.
+    /// </summary>
     internal static int EntriesOf(Portable2DGameBoyBackgroundSetup background, SdkFrameBoundaryPlan boundary) =>
-        !boundary.PublishesPage ? 0 : background.TilemapSets.ShowsPageBand ? 2 : 1;
+        !boundary.PublishesPage && background.Bands is null ? 0
+        : 1 + (background.Bands?.Splits ?? 0) + (boundary.PublishesPage && background.TilemapSets.ShowsPageBand ? 1 : 0);
 
     internal bool IsUsed => entries != 0;
 
@@ -36,39 +40,57 @@ internal sealed class Portable2DGameBoyPicture(Portable2DGameBoyScenePage page, 
         context.Hardware.EmitPublishRaster();
     }
 
-    // picture_compose. Changes every register.
+    // picture_compose: the scene, and then the page over it, whose whole takes the scene's place. The bands move on under it.
+    // Changes every register.
     internal void EmitRoutine(GameBoyLoweringContext context)
     {
         var builder = context.Builder;
         var hardware = context.Hardware;
-        var whole = builder.CreateLabel("picture_page_whole");
-        var covers = builder.CreateLabel("picture_page");
         builder.Label(ComposeLabel);
-        page.EmitChoiceToA(builder);
-        builder.Emit(0x1E, hardware.FirstMapLcdc); // LD E,n: of every entry, but for the page's map
-        page.EmitWhereCoversHud(builder, () => builder.Emit(0xCB, 0xAB)); // RES 5,E: no window
-        builder.CompareImmediate(Portable2DGameBoyScenePage.Whole);
-        builder.JumpRelative(0x28, whole); // JR Z
-
-        hardware.EmitStartRaster();
-        builder.LoadA(VBlank.X);
-        builder.LoadBFromA();
-        builder.LoadA(VBlank.Y);
-        builder.LoadCFromA();
-        hardware.EmitWriteRaster();
-        if (page.ShowsBand)
+        if (page.IsPublished)
         {
-            page.EmitReturnUnlessBand(builder);
-            page.EmitLineToA(builder);
-            hardware.EmitSplitRaster();
-            builder.JumpRelative(0x18, covers); // JR
+            page.EmitChoiceToA(builder);
+        }
+
+        builder.Emit(0x1E, hardware.FirstMapLcdc); // LD E,n: of every entry, but for the page's map
+        if (page.IsPublished)
+        {
+            page.EmitWhereCoversHud(builder, () => builder.Emit(0xCB, 0xAB)); // RES 5,E: no window
+        }
+
+        if (camera.HasBands)
+        {
+            camera.EmitBandEntries(page is { IsPublished: true, ShowsBand: true } ? page : null);
         }
         else
         {
-            builder.Return();
+            hardware.EmitStartRaster();
+            builder.LoadA(VBlank.X);
+            builder.LoadBFromA();
+            builder.LoadA(VBlank.Y);
+            builder.LoadCFromA();
+            hardware.EmitWriteRaster();
         }
 
-        builder.Label(whole);
+        if (!page.IsPublished)
+        {
+            builder.Return();
+            return;
+        }
+
+        page.EmitReturnUnlessShown(builder);
+        var covers = builder.CreateLabel("picture_page");
+        if (page.ShowsBand)
+        {
+            var whole = builder.CreateLabel("picture_page_whole");
+            builder.CompareImmediate(Portable2DGameBoyScenePage.Whole);
+            builder.JumpRelative(0x28, whole); // JR Z
+            page.EmitLineToA(builder);
+            hardware.EmitSplitRaster();
+            builder.JumpRelative(0x18, covers); // JR
+            builder.Label(whole);
+        }
+
         hardware.EmitStartRaster();
         builder.Label(covers);
         builder.LoadBc(page.ScrollY); // SCX 0

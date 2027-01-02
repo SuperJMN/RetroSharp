@@ -67,6 +67,12 @@ public interface IPortable2DZ80FamilyBandPrimitives
     /// </summary>
     void EmitColumnEntered();
 
+    /// <summary>
+    /// After a column of a band: to <paramref name="again"/> for its next one, which there may not be, or to
+    /// <paramref name="next"/>, another band, where the frame has no room for it. May change any register.
+    /// </summary>
+    void EmitAfterColumn(string again, string next);
+
     /// <summary>A = the tile map's first row a staged column holds, and then B = how many rows. Keeps D; E too in the second.</summary>
     void EmitStagedRowToA();
 

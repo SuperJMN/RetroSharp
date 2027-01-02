@@ -3,6 +3,7 @@ namespace RetroSharp.Sdk.Portable2D.MasterSystem;
 using RetroSharp.Sdk.CompilerModel;
 using RetroSharp.Sdk.Portable2D;
 using RetroSharp.Sdk.Portable2D.Tiled;
+using RetroSharp.Sdk.Portable2D.Z80Family;
 
 /// <summary>
 /// What the Master System and the Game Gear show of a map's layers: bands across the one background, each with its own
@@ -24,34 +25,11 @@ internal sealed class MasterSystemLayers : BandConsole
     }
 }
 
-/// <summary>The most that the bands of a scene take: the lines where register 8 changes, and the cells of a frame.</summary>
-internal sealed record BandWork(IReadOnlyList<LayerGroup> Bands)
+/// <summary>What the bands of a scene take of the Z80's frame and of RAM.</summary>
+internal sealed record BandWork(IReadOnlyList<LayerGroup> Bands) : Portable2DZ80FamilyBandWork(
+    Bands, new(Walk: 11_300, Place: 1_100, Split: 500, Column: 3_000, Cell: 300), NameTableRows)
 {
-    /// <summary>The name table's rows.</summary>
-    internal const int Rows = 28;
-
-    /// <summary>The columns of a band that a frame can bring into view: the scene takes one at most.</summary>
-    internal static int Columns(LayerGroup band) => Math.Abs(band.X.Step) > LayerMotion.WholeStep ? 2 : 1;
-
-    /// <summary>Who moves each of the scene's rows.</summary>
-    internal IReadOnlyList<LayerStrip> Strips { get; } = LayerStrip.Of(Bands);
-
-    // A band may lie whole above the scene, where the screen shows nothing of it.
-    internal int Splits => Strips.Count(strip => strip.End > 0) - 1;
-
-    /// <summary>A column of every row, and a second of the rows that a band faster than the scene can have on screen.</summary>
-    internal int Cells => Bands.Count == 0 ? 0 : Rows + Math.Min(Rows, Bands.Where(band => Columns(band) > 1)
-        .Sum(band => band.SceneRows.First <= 0 ? Rows : band.SceneRows.End - band.SceneRows.First));
-
-    // The cells of every mover's column, listed and written one by one, and the walk down the screen's rows; placing a band;
-    // register 8 at a line; a band's column read from the scene; and each cell of a second one.
-    private const int WalkCycles = 11_300, PlaceCycles = 1_100, SplitCycles = 500, ColumnCycles = 3_000, CellCycles = 300;
-
-    /// <summary>The Z80 cycles the bands take of the worst frame, where every one of them comes into all the columns it can.</summary>
-    internal int Cycles => Splits == 0 ? 0 : WalkCycles + (SplitCycles * Splits) + Bands.Sum(band => PlaceCycles + (
-        band.X.Step == 0 ? 0
-        : Columns(band) == 1 ? ColumnCycles
-        : (2 * ColumnCycles) + (CellCycles * Math.Min(Rows, band.SceneRows.End - band.SceneRows.First))));
+    private const int NameTableRows = 28;
 
     /// <summary>The blocks the first band brings, or a further band makes larger, and the two schedules of the target.</summary>
     internal int RamBytes
