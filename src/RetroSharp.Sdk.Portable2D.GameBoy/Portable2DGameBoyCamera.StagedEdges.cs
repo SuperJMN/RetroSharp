@@ -79,11 +79,6 @@ internal sealed partial class Portable2DGameBoyCamera
             return;
         }
 
-        if (StagedColumnRows(config) > StagedEdgeBytes)
-        {
-            throw new InternalCompilerError($"A Game Boy column of {StagedColumnRows(config)} rows does not fit the {StagedEdgeBytes} tiles a staged edge holds.");
-        }
-
         builder.Label(StageLabel);
         EmitForPendingStream(
             config,
@@ -181,8 +176,7 @@ internal sealed partial class Portable2DGameBoyCamera
 
     // The rows a staged column holds at most: those a column streams, or the screen's and the one its fine scroll
     // shows, which a blank column outside a scene the screen shows once writes.
-    private static int StagedColumnRows(GameBoyCameraConfig config) =>
-        Math.Max(VisibleWorldStreamColumnRows(config), VisibleScreenTileHeight + 1);
+    private const int StagedColumnRows = VisibleScreenTileHeight + 1;
 
     // EmitCopyStagedEdge up to its last tilemap write: EmitLoadEdgeCopy (a column's two loads and LD r,A around the
     // tile address, 40 more; a row's runs, 80 more), LD DE,nn, LD A,B, OR A and the JP Z that falls through, then the
@@ -194,7 +188,7 @@ internal sealed partial class Portable2DGameBoyCamera
         + EdgeCopyLoopTCycles(axis, tiles);
 
     private int StagedColumnCommitTCycleBound(GameBoyCameraConfig config) =>
-        StagedEdgeCopyTCycleBound(GameBoyPackedCameraRuntime.Column, StagedColumnRows(config));
+        StagedEdgeCopyTCycleBound(GameBoyPackedCameraRuntime.Column, StagedColumnRows);
 
     private static int StagedRowCommitTCycleBound => StagedEdgeCopyTCycleBound(GameBoyPackedCameraRuntime.Row, ResidentColumns);
 

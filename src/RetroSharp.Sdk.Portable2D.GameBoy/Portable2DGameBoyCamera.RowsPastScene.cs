@@ -17,7 +17,6 @@ using RetroSharp.Core;
 // or changed cell is placed in those rows.
 internal sealed partial class Portable2DGameBoyCamera
 {
-    private const string ColumnSpanLabel = "camera_column_span";
     private const string BlankRowLabel = "camera_blank_row";
     private const string MapColumnCopyCountLabel = "copy_map_column_rows_a";
 
@@ -37,19 +36,6 @@ internal sealed partial class Portable2DGameBoyCamera
     /// camera the emitted program sets up can need these rows.
     /// </summary>
     internal bool BlanksRowsPastScene => Streaming.StreamsRows && !setup.RepeatsWorldVertically && HasCameraSetup;
-
-    // The rows a streamed column holds, where a collected or changed cell is placed: its first source row and that row's
-    // tilemap row, and how many rows follow; the camera's top rows and Col.StreamRows, or, where the rows outside the
-    // scene are blank, the rows the column's span shares with the scene.
-    private ushort ColumnFirstSourceRow => BlanksRowsPastScene ? RowWords.ColumnSpanSourceRow : Cam.TopSourceRow;
-
-    private ushort ColumnFirstTilemapRow => BlanksRowsPastScene ? RowWords.ColumnSpanTilemapRow : Cam.TopBackgroundRow;
-
-    private ushort ColumnRowCount => BlanksRowsPastScene ? RowWords.ColumnSpanRows : ram.Collectibles.Required().StreamRows;
-
-    // The column span (camera_column_span) is worked out where something reads it: the unpacked camera's column copy, and
-    // the placement of collected and changed cells under either camera. The packed camera's column carries its own rows.
-    private bool WorksOutColumnSpan => BlanksRowsPastScene && (!usesPackedCameraRuntime || ChangesTiles);
 
     private GameBoyCameraConfig? setupCamera;
 
@@ -93,14 +79,11 @@ internal sealed partial class Portable2DGameBoyCamera
         EmitActiveWorldDimensionToDe(Activation.HeightLow, Activation.HeightHigh, setup.MultiMap!.CompositeHeight);
     }
 
-    // The column span again, after a row step. Changes A, BC, DE and HL.
-    private void EmitColumnSpanUpdate() => builder.JumpAbsolute(0xCD, ColumnSpanLabel); // CALL
-
     /// <summary>
     /// Where the camera's start or an activation has set the row cursors' low bytes, the top one to row
     /// <paramref name="top"/> of the scene, or, where <paramref name="top"/> is null, over the active world, to rows read
     /// back from their low bytes, signed bytes (#3662), and the bottom one a screen below it: their high bytes, and the
-    /// column span worked out. The camera starts less than a screen above the program's one scene, where it shows a short
+    /// column's rows worked out. The camera starts less than a screen above the program's one scene, where it shows a short
     /// one centred; both rows lie above an active world that starts under the screen. Changes A, BC, DE and HL.
     /// </summary>
     internal void EmitRowWordsStarted(IZ80FamilyCodeBuilder target, int? top)
@@ -113,9 +96,16 @@ internal sealed partial class Portable2DGameBoyCamera
             builder.StoreA(RowWords.BottomSourceRowHigh);
         }
 
+        // The column's rows (ColumnRows.cs): worked out, or a constant, stored for the packed preparation and the
+        // placement, which read it in RAM.
         if (WorksOutColumnSpan)
         {
-            builder.JumpAbsolute(0xCD, ColumnSpanLabel); // CALL
+            EmitColumnSpanUpdate();
+        }
+        else if (HasCameraSetup && ConstantColumnRows is { } rows && (usesPackedCameraRuntime || ChangesTiles))
+        {
+            target.LoadAConstant(rows);
+            builder.StoreA(Cam.ColumnRows);
         }
 
         void EmitHighToA(ushort low, int? row)
@@ -133,28 +123,24 @@ internal sealed partial class Portable2DGameBoyCamera
     }
 
     /// <summary>
-    /// The routines of the rows outside the scene: the column span, and the unpacked commit's blank row and counted column
-    /// copy; the packed camera's preparation stages those rows blank instead.
+    /// The routines of a column's rows and of the rows outside the scene: the column span, and the unpacked commit's blank
+    /// row and counted column copy; the packed camera's preparation stages the rows outside the scene blank instead.
     /// </summary>
     internal void EmitRowsPastSceneRoutines()
     {
-        if (!BlanksRowsPastScene)
+        if (!HasCameraSetup)
         {
             return;
         }
 
         var config = SetupCamera();
-        if (!usesPackedCameraRuntime)
+        if (BlanksRowsPastScene && !usesPackedCameraRuntime)
         {
             EmitBlankRowRoutine();
         }
 
-        if (WorksOutColumnSpan)
-        {
-            EmitColumnSpanRoutine(config);
-        }
-
-        if (UsesMapColumnCopyRoutine)
+        EmitColumnSpanRoutine(config);
+        if (UsesMapColumnCopyRoutine && ConstantColumnRows is null)
         {
             EmitMapColumnCopyCountRoutine(config);
         }
@@ -189,82 +175,12 @@ internal sealed partial class Portable2DGameBoyCamera
         builder.Emit(0xC9); // RET
     }
 
-    // camera_column_span: the rows a column's span, the screen's rows and the one its fine scroll shows below them from
-    // the camera's top row, shares with the scene: ColumnSpanRows = how many, ColumnSpanSourceRow = the first of them and
-    // ColumnSpanTilemapRow its tilemap row. The span's other rows lie outside the scene and hold the blank tile already.
-    // Changes A, BC, DE and HL.
-    private void EmitColumnSpanRoutine(GameBoyCameraConfig config)
-    {
-        var rows = config.Plan.Viewport.Height + 1;
-        var fromTop = builder.CreateLabel("camera_column_span_from_top");
-        var capped = builder.CreateLabel("camera_column_span_capped");
-        var counted = builder.CreateLabel("camera_column_span_counted");
-        var none = builder.CreateLabel("camera_column_span_none");
-        builder.Label(ColumnSpanLabel);
-        builder.LoadA(Cam.TopSourceRow);
-        builder.LoadLFromA();
-        builder.LoadA(RowWords.TopSourceRowHigh);
-        builder.LoadHFromA();
-
-        // C = the span's rows above the scene, and HL its first row in the scene.
-        builder.Emit(0x0E, 0x00); // LD C,0
-        builder.Emit(0xCB, 0x7C); // BIT 7,H
-        builder.JumpRelative(0x28, fromTop); // JR Z: the top row lies in the scene or below it
-        builder.XorA();
-        builder.Emit(0x95); // SUB L
-        builder.LoadCFromA();
-        builder.Emit(0x3E, 0x00); // LD A,0, which keeps the borrow
-        builder.Emit(0x9C); // SBC A,H
-        builder.JumpRelative(0x20, none); // JR NZ: 256 rows or more above the scene
-        builder.LoadAFromC();
-        builder.CompareImmediate(rows);
-        builder.JumpRelative(0x30, none); // JR NC: the whole span lies above the scene
-        builder.LoadHl(0);
-
-        builder.Label(fromTop);
-        builder.LoadAFromH();
-        builder.OrAFromA();
-        builder.JumpRelative(0x20, none); // JR NZ: past any scene's last row
-        builder.LoadAFromL();
-        builder.StoreA(RowWords.ColumnSpanSourceRow);
-
-        // A = the scene's rows from that one, no more than the span's B rows from it.
-        builder.LoadAImmediate(rows);
-        builder.SubtractAFromC();
-        builder.LoadBFromA();
-        EmitSceneRowsToDe(config);
-        builder.LoadAFromE();
-        builder.Emit(0x95); // SUB L
-        builder.LoadEFromA();
-        builder.LoadAFromD();
-        builder.SbcAImmediate(0);
-        builder.JumpRelative(0x38, none); // JR C: past the scene's last row
-        builder.JumpRelative(0x20, capped); // JR NZ: 256 rows or more
-        builder.LoadAFromE();
-        builder.CompareB();
-        builder.JumpRelative(0x38, counted); // JR C
-        builder.Label(capped);
-        builder.LoadAFromB();
-        builder.Label(counted);
-        builder.StoreA(RowWords.ColumnSpanRows);
-        builder.LoadA(Cam.TopBackgroundRow);
-        builder.AddAFromC();
-        builder.AndImmediate(BackgroundTileMapHeight - 1);
-        builder.StoreA(RowWords.ColumnSpanTilemapRow);
-        builder.Emit(0xC9); // RET
-
-        builder.Label(none);
-        builder.XorA();
-        builder.StoreA(RowWords.ColumnSpanRows);
-        builder.Emit(0xC9); // RET
-    }
-
     // copy_map_column_rows_a: copy_map_column_rows entered for A rows (1 to the most it holds), from the source tile in HL
     // to the tilemap address in DE. Each row before the last takes MapColumnCopyRowBytes of it, so the entry for A rows
     // lies that many bytes, A - 1 times, before the last row's.
     private void EmitMapColumnCopyCountRoutine(GameBoyCameraConfig config)
     {
-        _ = MapColumnCopyLabel(VisibleWorldStreamColumnRows(config));
+        _ = MapColumnCopyLabel(MostColumnRows(config));
         builder.Label(MapColumnCopyCountLabel);
         builder.DecrementA();
         builder.LoadCFromA();

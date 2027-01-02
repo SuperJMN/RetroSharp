@@ -109,7 +109,7 @@ public sealed record SdkCameraStreamPlan
     /// The camera stands anywhere above or below a world that does not repeat vertically, however short, as one that
     /// streams rows over it does (#3640, #3651): it crosses rows there too and shows the rows past the world, so a step
     /// down brings the screen's bottom row into view (<see cref="BottomRowOffset"/>) and a column carries every row the
-    /// screen shows (<see cref="ColumnRows"/>).
+    /// screen shows, with its slack (<see cref="ColumnSlackRows"/>).
     /// </summary>
     public bool CameraLeavesWorld { get; }
 
@@ -224,28 +224,11 @@ public sealed record SdkCameraStreamPlan
     }
 
     /// <summary>
-    /// The rows a streamed column writes from the camera's top row so that it covers every row the screen shows
-    /// (#1800): the visible height and the row a fine scroll shows part of, or the world's rows when it is shorter and
-    /// does not repeat. The band's height plays no part: rows below it are on screen too. A target whose buffer keeps
-    /// each world row in one place may write those rows instead (the NES's <c>NesCameraConfig.RawColumnRows</c>).
+    /// The rows a column carries above and below the rows it writes when the camera crosses rows while the column waits
+    /// to show (a target's own <paramref name="requestedRows"/>): none in a world no taller than the screen that the
+    /// camera does not leave (<see cref="CameraLeavesWorld"/>), which cannot scroll vertically.
     /// </summary>
-    public int CameraColumnRows => RepeatsVertically ? Viewport.Height + 1 : Math.Min(Viewport.Height + 1, MapHeight);
-
-    /// <summary>
-    /// The rows a column carries above and below its <see cref="CameraColumnRows"/> when the camera crosses rows
-    /// while the column waits to show (a target's own <paramref name="requestedRows"/>): none in a world no taller than
-    /// the screen, which cannot scroll vertically.
-    /// </summary>
-    public int ColumnSlackRows(int requestedRows) => MapHeight > Viewport.Height ? requestedRows : 0;
-
-    /// <summary>
-    /// The rows a column carries from the camera's top row and its slack above and below them (a target's own
-    /// <paramref name="requestedSlack"/>). Where the camera leaves the world (<see cref="CameraLeavesWorld"/>) the column
-    /// carries every row the screen shows, the one a fine scroll shows part of included, with the slack; otherwise it
-    /// is <see cref="CameraColumnRows"/> with <see cref="ColumnSlackRows"/>.
-    /// </summary>
-    public (int Rows, int SlackRows) ColumnRows(int requestedSlack) =>
-        CameraLeavesWorld ? (Viewport.Height + 1, requestedSlack) : (CameraColumnRows, ColumnSlackRows(requestedSlack));
+    public int ColumnSlackRows(int requestedRows) => CameraLeavesWorld || MapHeight > Viewport.Height ? requestedRows : 0;
 
     /// <summary>
     /// The camera's column cursors. A step brings into view the column right past the hidden ones and

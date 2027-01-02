@@ -107,9 +107,10 @@ internal sealed partial class Portable2DGameBoyTileChanges
         (!HasMultiMap && setup.Maps.Count == 1 ? setup.Maps[0].StreamY : CameraSetup.MapRowPadding)
         - background.Start.ImageRow;
 
-    // Camera setup calls this once the camera's mode, streamed rows and width are settled.
-    internal void EmitCollectibleCameraInit(bool streams, int columnRows, int mapWidth) =>
-        Primitives.EmitCameraState(Builder, streams, columnRows, mapWidth);
+    // Camera setup calls this once the camera's mode and width are settled: `imageRows` are the rows of an image the
+    // background holds whole, null under a camera that streams columns, whose rows the camera says.
+    internal void EmitCollectibleCameraInit(int? imageRows, int mapWidth) =>
+        Primitives.EmitCameraState(Builder, imageRows, mapWidth);
 
     // An activated world resets its collectible camera state to the composite map's streaming geometry before
     // transfers publish its initial tilemap.
@@ -124,8 +125,7 @@ internal sealed partial class Portable2DGameBoyTileChanges
         var streams = plan.CanStreamColumns || camera.HasShownOnceScene;
         Primitives.EmitCameraState(
             Builder,
-            streams,
-            streams ? plan.CameraColumnRows : Math.Min(multiMap.CompositeHeight, BackgroundTileMapWidth),
+            streams ? null : Math.Min(multiMap.CompositeHeight, BackgroundTileMapWidth),
             multiMap.CompositeWidth);
     }
 
@@ -333,12 +333,16 @@ internal sealed partial class Portable2DGameBoyTileChanges
             builder.StoreA(Col.StreamRows);
         }
 
-        internal void EmitCameraState(IZ80FamilyCodeBuilder target, bool streamsColumns, int streamRows, int mapWidth)
+        internal void EmitCameraState(IZ80FamilyCodeBuilder target, int? imageRows, int mapWidth)
         {
-            target.LoadAImmediate(streamsColumns ? 1 : 0);
+            target.LoadAImmediate(imageRows is null ? 1 : 0);
             target.StoreA(Col.Mode);
-            target.LoadAImmediate(streamRows);
-            target.StoreA(Col.StreamRows);
+            if (imageRows is { } rows)
+            {
+                target.LoadAImmediate(rows);
+                target.StoreA(Col.StreamRows);
+            }
+
             target.LoadAImmediate(mapWidth & 0xFF);
             target.StoreA(Col.MapWidthLow);
             target.LoadAImmediate(mapWidth >> 8);

@@ -106,18 +106,18 @@ internal sealed partial class Portable2DGameBoyCamera
     // EmitVisibleWorldStreamColumnFromAddresses.
     private int VisibleWorldStreamColumnTCycleBound(GameBoyCameraConfig config)
     {
-        var rows = VisibleWorldStreamColumnRows(config);
+        var rows = MostColumnRows(config);
         var banked = setup.MapDataPlacement is not null;
-        // The first source and tilemap rows: kept inside the world, or, where the rows outside the scene are blank, the
-        // span's, which camera_column_span keeps: its count's load, OR A and the JP Z that falls through.
-        var firstRows = BlanksRowsPastScene ? WramAccessTCycles + 4 + 12 : ColumnTopRowsInsideTheWorldTCycles;
+        // A count in RAM (ColumnRows.cs): its load, OR A and the JP Z that falls through.
+        var counted = ConstantColumnRows is null;
+        var firstRows = counted ? WramAccessTCycles + 4 + 12 : 0;
         if (!banked && !config.Plan.RepeatsVertically)
         {
             return firstRows
                    + MapRowPointerTCycles
                    + AddSourceColumnToHlTCycles(config)
                    + TilemapColumnAddressTCycles
-                   + (BlanksRowsPastScene ? WramAccessTCycles + MapColumnCopyCountTCycles : 12) // LD BC,stride
+                   + (counted ? WramAccessTCycles + MapColumnCopyCountTCycles : 12) // LD BC,stride
                    + MapColumnCopyTCycles(rows);
         }
 
@@ -126,7 +126,7 @@ internal sealed partial class Portable2DGameBoyCamera
                        + SourceColumnOffsetTCycles(config)
                        + WramAccessTCycles + 4 // target column into C
                        + BackgroundTileAddressTCycles
-                       + (BlanksRowsPastScene ? WramAccessTCycles + 4 : 8); // LD C,rows, or the span's count
+                       + (counted ? WramAccessTCycles + 4 : 8); // LD C,rows, or the count in RAM
         // HL steps 32 bytes a row, so it carries into H at most once every eight rows; the carry
         // path (INC H and the 0x9C wrap test) costs 32 more than the taken JP NC.
         var targetCarries = rows / 8 + 1;
@@ -220,16 +220,15 @@ internal sealed partial class Portable2DGameBoyCamera
     // A column writes the camera's rows from its top row (#1800): every vertical step writes the row it brings into
     // view, down to the screen's bottom (SdkCameraStreamPlan.BottomRowOffset), so the columns follow the camera even
     // in a world the tilemap holds whole.
-    // EmitColumnTopRowsInsideTheWorld, capping: four WRAM accesses, LD B,A/LD C,A/LD A,B/SUB C/LD B,A/LD A,B,
-    // CP/SUB/AND/LD A,n and the JR C that falls through.
-    private const int ColumnTopRowsInsideTheWorldTCycles = 4 * WramAccessTCycles + 6 * 4 + 4 * 8 + 8;
-
     // copy_map_column_rows_a before it enters the copy: the CALL, DEC A, LD C,A, four additions and LD C,A, PUSH HL,
     // LD HL,nn, LD A,L, SUB C, LD L,A, the JR NC taken (or DEC H after it), POP BC, PUSH HL, LD H,B, LD L,C, LD BC,nn and
     // the RET into the copy, whose CALL MapColumnCopyTCycles counts as well.
     private const int MapColumnCopyCountTCycles = 24 + 4 + 4 + 4 * 4 + 4 + 16 + 12 + 4 + 4 + 4 + 12 + 12 + 16 + 4 + 4 + 12 + 16;
 
-    private static int VisibleWorldStreamColumnRows(GameBoyCameraConfig config) => config.Plan.CameraColumnRows;
+    // The most rows a column writes: its rows, or where they are worked out as the program runs, the screen's and the one
+    // under it, or the map's.
+    private int MostColumnRows(GameBoyCameraConfig config) =>
+        ConstantColumnRows ?? Math.Min(VisibleScreenTileHeight + 1, config.Plan.MapHeight);
 
     private int MapDataStride => setup.MapDataStride;
 

@@ -55,15 +55,15 @@ public sealed class SdkCameraStreamPlanTests
         Assert.Equal((21, 31, 199), (columns.NextLeading, columns.RingCell(columns.NextTrailing), columns.SourceCell(columns.NextTrailing)));
     }
 
-    // A column over a world lower than the screen stops at its last row, with no slack, since that world cannot scroll;
-    // one whose camera stands above or below the world carries every row the screen shows and the slack.
+    // A column over a world lower than the screen carries no slack, since that world cannot scroll; one whose camera
+    // stands above or below the world carries it.
     [Fact]
-    public void A_column_whose_camera_leaves_a_short_world_carries_the_screens_rows()
+    public void A_column_whose_camera_leaves_a_short_world_carries_its_slack_rows()
     {
         var stays = SdkCameraStreamPlan.Create(64, 16, 16, HandheldViewport, HandheldBuffer, bufferStreamsRows: true);
         var leaves = SdkCameraStreamPlan.Create(64, 16, 16, HandheldViewport, HandheldBuffer, bufferStreamsRows: true, cameraLeavesWorld: true);
 
-        Assert.Equal(((16, 0), (19, 1)), (stays.ColumnRows(1), leaves.ColumnRows(1)));
+        Assert.Equal((0, 1), (stays.ColumnSlackRows(1), leaves.ColumnSlackRows(1)));
     }
 
     // A short world keeps its bottom edge at its last row; a repeating world has rows below it, so

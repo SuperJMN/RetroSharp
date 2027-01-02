@@ -237,6 +237,12 @@ internal sealed partial class Portable2DGameBoyCamera
         return new GameBoyCameraConfig(mapWidth, y, requestedHeight, setup.MapColumnHeight, CreateCameraStreamPlan(mapWidth, y, requestedHeight));
     }
 
+    // The tilemap row of the band's first row at the camera's start, before the ring wraps it: a packed band the call
+    // starts below the rows above the world begins that far lower, and an image that holds the camera's start below its
+    // top row lower by the rows above the scene it shows.
+    private int StartBandRow(GameBoyCameraConfig config) =>
+        (usesPackedCameraRuntime ? Math.Max(0, config.StreamY - setup.MapRowPadding) : 0) - CameraStart.OneScene.ImageRow;
+
     private void EmitCameraStart(GameBoyCameraConfig config)
     {
         var plan = config.Plan;
@@ -314,7 +320,7 @@ internal sealed partial class Portable2DGameBoyCamera
         // that streams rows starts them at its start row, which SCY shows (SdkCameraStart.ScrollRow, #3651). Over the
         // active world the start row is its own, from RAM, and its first row lies at a tilemap row of its own.
         var rows = plan.Rows;
-        var bandRow = (usesPackedCameraRuntime ? Math.Max(0, config.StreamY - setup.MapRowPadding) : 0) - CameraStart.OneScene.ImageRow;
+        var bandRow = StartBandRow(config);
         var (top, bottom) = (CameraStart.OneScene.ScrollRow + rows.TrailingEdge, CameraStart.OneScene.ScrollRow + rows.LeadingEdge);
         EmitStartRingRowToA(top);
         builder.StoreA(Cam.TopBackgroundRow);
@@ -327,7 +333,6 @@ internal sealed partial class Portable2DGameBoyCamera
             builder.StoreA(Cam.TopSourceRow);
             EmitStartSourceRowToA(bottom);
             builder.StoreA(Cam.BottomSourceRow);
-            EmitRowWordsStarted(builder, CameraWalksActiveWorld ? null : top);
         }
         else
         {
@@ -336,6 +341,8 @@ internal sealed partial class Portable2DGameBoyCamera
             builder.LoadAImmediate(rows.SourceCell(rows.LeadingEdge));
             builder.StoreA(Cam.BottomSourceRow);
         }
+
+        EmitRowWordsStarted(builder, CameraWalksActiveWorld ? null : top);
 
         EmitCollectibleCameraInit(config);
         EmitResetBands();

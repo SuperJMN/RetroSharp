@@ -295,7 +295,7 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
             (context, placement) => worldPackPlan!.EmitRuntime(
                 context, placement, framePlan.StreamsPackedMap,
                 camera.CameraWalksActiveWorld, camera.ShownOnceScene,
-                camera.BlanksRowsPastScene, walksBoxes));
+                camera.BlanksRowsPastScene, camera.HasCameraSetup ? camera.ConstantColumnRows : null, walksBoxes));
     }
 
     public override void PrepareCellWrites(GameBoyCellWriteSetup setup)

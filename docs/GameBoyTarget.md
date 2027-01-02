@@ -729,7 +729,11 @@ collects or sets tiles, whose column also redraws its cells. A column covers
 the 19 rows the screen shows from the camera's top row however short the band,
 and a step down writes the screen's bottom row, so the scene's rows below a
 short band show the scene (#1800); below a scene shorter than the screen the
-camera shows the empty tile, the packed camera too (#2047). A background band
+camera shows the empty tile, the packed camera too (#2047). Under a camera that
+streams no rows, a column of either camera writes the scene's rows from its
+first, no further than the row under the screen's last, also over a scene that
+the program activates low in the tile map (`retrosharpStreamY`, #491); collected
+and changed cells are placed in the same rows (#493). A background band
 above the scene band adds its rows to the column. A row costs more than a
 column, about 2,100 T-cycles, and a second row lands in the same vertical blank
 only when the first leaves it room. A row of a map wider than 255 columns fits

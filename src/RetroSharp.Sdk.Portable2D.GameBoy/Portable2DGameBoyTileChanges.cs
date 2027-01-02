@@ -428,7 +428,7 @@ internal sealed partial class Portable2DGameBoyTileChanges
             }
 
             var builder = owner.Builder;
-            builder.LoadA(Col.StreamRows);
+            builder.LoadA(owner.camera.ColumnRowCountAddress);
             builder.LoadBFromA();
             builder.LoadA(firstRow);
             if (y != 0)

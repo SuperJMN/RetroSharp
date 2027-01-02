@@ -110,26 +110,11 @@ internal sealed partial class Portable2DGameBoyCamera
             : throw new InternalCompilerError(
                 $"A streamed Game Boy column of {rows} rows exceeds the {MapColumnCopyRows} the column copy routine holds.");
 
-    // The most rows a column streamed through the copy routine holds, known before the program is
-    // emitted: the visible-world rows of an unbanked, non-repeating map, at most one more than the
-    // screen shows and never more than the world's rows (camera_init names no more), with the rows above it.
-    private int MapColumnCopyRows
-    {
-        get
-        {
-            if (setup.MapColumnHeight > 0
-                && !setup.RepeatsWorldVertically
-                && setup.MapDataPlacement is null)
-            {
-                var height = Math.Max(
-                    setup.MapColumnHeight + setup.MapRowPadding,
-                    setup.MultiMap?.CompositeHeight ?? 0);
-                return Math.Min(height, VisibleScreenTileHeight + 1);
-            }
-
-            return 0;
-        }
-    }
+    // The rows the copy routine holds: the most a column of an unbanked, non-repeating map writes.
+    private int MapColumnCopyRows =>
+        HasCameraSetup && setup.MapColumnHeight > 0 && !setup.RepeatsWorldVertically && setup.MapDataPlacement is null
+            ? MostColumnRows(SetupCamera())
+            : 0;
 
     /// <summary>
     /// The unpacked camera streams its visible-world columns of an unbanked, non-repeating map through the column
@@ -175,30 +160,6 @@ internal sealed partial class Portable2DGameBoyCamera
         builder.Emit(0xC9); // RET
     }
 
-    // The column's first world row and its tilemap row: the camera's top rows, or, where the column would run past
-    // the world's last row, the last top row that keeps it inside, with the tilemap row moved up by as much. At the
-    // camera's lowest position the column otherwise reads past the map and writes the tilemap row below the world.
-    private void EmitColumnTopRowsInsideTheWorld(int lastTopRow)
-    {
-        var keepLabel = builder.CreateLabel("map_stream_column_top_row");
-        builder.LoadA(Cam.TopBackgroundRow);
-        builder.LoadBFromA();
-        builder.LoadA(Cam.TopSourceRow);
-        builder.CompareImmediate(lastTopRow + 1);
-        builder.JumpRelative(0x38, keepLabel); // JR C,keepLabel
-        builder.SubtractAImmediate(lastTopRow); // the rows it would run past
-        builder.LoadCFromA();
-        builder.LoadAFromB();
-        builder.SubtractAFromC();
-        builder.AndImmediate(BackgroundTileMapHeight - 1);
-        builder.LoadBFromA();
-        builder.LoadAImmediate(lastTopRow);
-        builder.Label(keepLabel);
-        builder.StoreA(Stream.StreamSourceRowScratch);
-        builder.LoadAFromB();
-        builder.StoreA(Stream.StreamBackgroundRowScratch);
-    }
-
     // A queued column: the world's, or over a scene the screen shows once, the blank tile when it lies outside the
     // scene, in the same rows: the single scene, or the active one (ShownOnceScene). It goes to the tilemap, in the
     // vertical blank, or into `stage`, the slot that stages it, with the tilemap row of its first tile and its length.
@@ -225,19 +186,21 @@ internal sealed partial class Portable2DGameBoyCamera
         builder.Label(done);
     }
 
-    // The blank tile in the column at `targetColumnAddress`, in the rows a column writes from the camera's top one
-    // (every visible row when rows outside the scene are blank, so short scenes leave no stale cells below their height).
+    // The blank tile in the column at `targetColumnAddress`, in the rows a column writes from the camera's top one (its
+    // ColumnRows, or every visible row when rows outside the scene are blank, so short scenes leave no stale cells below
+    // their height).
     private void EmitBlankStreamColumn(ushort targetColumnAddress, GameBoyCameraConfig config, GameBoyStagedEdge? stage)
     {
         var loop = builder.CreateLabel("map_stream_blank_column_loop");
         var stepped = builder.CreateLabel("map_stream_blank_column_stepped");
-        var rows = BlanksRowsPastScene ? VisibleScreenTileHeight + 1 : VisibleWorldStreamColumnRows(config);
+        int? rows = BlanksRowsPastScene ? VisibleScreenTileHeight + 1 : ConstantColumnRows;
         if (stage is { } edge)
         {
-            builder.LoadAImmediate(rows);
+            EmitRowsToA();
             EmitStagedEdgeSpan(edge, Cam.TopBackgroundRow);
             builder.LoadHl(edge.Payload);
-            builder.Emit(0x06, (byte)rows); // LD B,rows
+            EmitRowsToA();
+            builder.LoadBFromA();
             builder.XorA();
             builder.Label(loop);
             builder.StoreAToHlIncrement(); // LD (HL+),A
@@ -246,10 +209,11 @@ internal sealed partial class Portable2DGameBoyCamera
             return;
         }
 
+        EmitRowsToA();
+        builder.LoadBFromA();
         builder.LoadA(targetColumnAddress);
         builder.LoadCFromA();
         EmitBackgroundTileAddressToHl(Cam.TopBackgroundRow);
-        builder.Emit(0x06, (byte)rows); // LD B,rows
         builder.Label(loop);
         builder.Emit(0x36, 0x00); // LD (HL),0
         builder.AddAImmediate(BackgroundTileMapWidth); // A holds L: EmitBackgroundTileAddressToHl ends with LD L,A
@@ -260,6 +224,18 @@ internal sealed partial class Portable2DGameBoyCamera
         builder.Label(stepped);
         builder.Emit(0x05); // DEC B
         builder.JumpRelative(0x20, loop); // JR NZ
+
+        void EmitRowsToA()
+        {
+            if (rows is { } constant)
+            {
+                builder.LoadAImmediate(constant);
+            }
+            else
+            {
+                builder.LoadA(Cam.ColumnRows);
+            }
+        }
     }
 
     private void EmitWorldStreamColumn(
@@ -272,47 +248,33 @@ internal sealed partial class Portable2DGameBoyCamera
         // A column covers every row the screen shows, however short the band (#1800); a repeating world shows its
         // rows in turn down the whole screen, so its source row wraps at the world height.
         var repeats = config.Plan.RepeatsVertically;
-        var streamRows = VisibleWorldStreamColumnRows(config);
-
         Portable2DChecks.ValidateStreamMapColumn(
             GameBoyTarget.Capabilities,
-            streamRows);
+            MostColumnRows(config));
 
-        var sourceRow = Cam.TopSourceRow;
-        var backgroundRow = Cam.TopBackgroundRow;
-
-        // Over a scene whose rows outside it show the blank tile, the column writes the rows its span shares with the
-        // scene, which camera_column_span keeps (#3640).
-        var noSceneRows = BlanksRowsPastScene ? builder.CreateLabel("map_stream_column_no_scene_rows") : null;
+        // The column's rows are the camera's (ColumnRows.cs): a count the program's text settles, or one in RAM, none
+        // where the column's span shares no row with the scene (#3640).
+        var streamRows = ConstantColumnRows;
+        var sourceRow = ColumnFirstSourceRow;
+        var backgroundRow = ColumnFirstTilemapRow;
+        var noSceneRows = streamRows is null ? builder.CreateLabel("map_stream_column_no_scene_rows") : null;
         if (noSceneRows is not null)
         {
-            sourceRow = RowWords.ColumnSpanSourceRow;
-            backgroundRow = RowWords.ColumnSpanTilemapRow;
-            builder.LoadA(RowWords.ColumnSpanRows);
+            builder.LoadA(Cam.ColumnRows);
             if (stage is { } spanEdge)
             {
                 // A staged column with no row in the scene has no tile, which its length says.
                 EmitStagedEdgeSpan(spanEdge, backgroundRow);
-                builder.LoadA(RowWords.ColumnSpanRows);
+                builder.LoadA(Cam.ColumnRows);
             }
 
             builder.OrAFromA();
             builder.JumpAbsolute(0xCA, noSceneRows); // JP Z
         }
-        else
+        else if (stage is { } edge)
         {
-            if (!repeats)
-            {
-                EmitColumnTopRowsInsideTheWorld(config.Plan.MapHeight - streamRows);
-                sourceRow = Stream.StreamSourceRowScratch;
-                backgroundRow = Stream.StreamBackgroundRowScratch;
-            }
-
-            if (stage is { } edge)
-            {
-                builder.LoadAImmediate(streamRows);
-                EmitStagedEdgeSpan(edge, backgroundRow);
-            }
+            builder.LoadAImmediate(streamRows!.Value);
+            EmitStagedEdgeSpan(edge, backgroundRow);
         }
 
         // In the vertical blank, a column of an unbanked map that does not repeat takes the unrolled copy; a staged one
@@ -324,14 +286,14 @@ internal sealed partial class Portable2DGameBoyCamera
             EmitTilemapColumnAddressToDe(backgroundRow, targetColumnAddress);
             if (noSceneRows is not null)
             {
-                builder.LoadA(RowWords.ColumnSpanRows);
+                builder.LoadA(Cam.ColumnRows);
                 builder.JumpAbsolute(0xCD, MapColumnCopyCountLabel); // CALL nn
                 builder.Label(noSceneRows);
                 return;
             }
 
             builder.LoadBc(checked((ushort)config.MapWidth));
-            builder.JumpAbsolute(0xCD, MapColumnCopyLabel(streamRows)); // CALL nn
+            builder.JumpAbsolute(0xCD, MapColumnCopyLabel(streamRows!.Value)); // CALL nn
             return;
         }
 
@@ -384,12 +346,12 @@ internal sealed partial class Portable2DGameBoyCamera
 
         if (noSceneRows is not null)
         {
-            builder.LoadA(RowWords.ColumnSpanRows);
+            builder.LoadA(Cam.ColumnRows);
             builder.LoadCFromA();
         }
         else
         {
-            builder.Emit(0x0E, (byte)streamRows); // LD C,streamRows
+            builder.Emit(0x0E, (byte)streamRows!.Value); // LD C,streamRows
         }
 
         if (bankedMap is not null)

@@ -113,7 +113,7 @@ internal sealed partial class Portable2DGameBoyCamera
 
     internal ushort ColumnFirstTilemapRowAddress => ColumnFirstTilemapRow;
 
-    internal ushort ColumnRowCountAddress => ColumnRowCount;
+    internal ushort ColumnRowCountAddress => Cam.ColumnRows;
 
     internal void EmitJumpIfActiveSceneShowsOnce(string showsOnce) =>
         GameBoySceneShownOnce.EmitJumpIfActiveSceneShowsOnce(builder, Activation, showsOnce);
@@ -256,10 +256,9 @@ internal sealed partial class Portable2DGameBoyCamera
         }
 
         var streams = config.Plan.CanStreamColumns || ShownOnceScene is not null;
-        var columnRows = streams
-            ? VisibleWorldStreamColumnRows(config)
-            : Math.Min(config.StreamHeight, BackgroundTileMapWidth - config.StreamY);
-        RequireTileChanges().EmitCollectibleCameraInit(streams, columnRows, config.MapWidth);
+        RequireTileChanges().EmitCollectibleCameraInit(
+            streams ? null : Math.Min(config.StreamHeight, BackgroundTileMapWidth - config.StreamY),
+            config.MapWidth);
     }
 
     private void EmitCollectibleEdgeList(ushort targetColumn, ushort sourceColumn, ushort? sourceHigh) =>

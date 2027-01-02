@@ -547,7 +547,7 @@ internal sealed partial class Portable2DGameBoyCamera
     private void EmitJumpIfPrefetchedColumnHoldsRows(GameBoyCameraConfig config, string advance)
     {
         var request = builder.CreateLabel("packed_camera_column_prefetch_stale");
-        var slack = config.Plan.ColumnRows(GameBoyWorldPackRuntimeEmitter.DiagonalColumnRowSlack).SlackRows;
+        var slack = config.Plan.ColumnSlackRows(GameBoyWorldPackRuntimeEmitter.DiagonalColumnRowSlack);
         builder.JumpAbsolute(0xC2, request); // JP NZ
 
         // The top row is a signed word, which a walk of 256 rows leaves with the same low byte. A column prefetched

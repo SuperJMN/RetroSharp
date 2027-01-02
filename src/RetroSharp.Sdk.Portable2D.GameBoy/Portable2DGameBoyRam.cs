@@ -243,6 +243,9 @@ internal sealed class Portable2DGameBoyRam
         internal RamField BottomBackgroundRow { get; } = ram.Field(1, "camera");
         internal RamField TopSourceRow { get; } = ram.Field(1, "camera");
         internal RamField BottomSourceRow { get; } = ram.Field(1, "camera");
+
+        // The rows a streamed column writes (Portable2DGameBoyCamera.ColumnRows).
+        internal RamField ColumnRows { get; } = ram.Field(1, "camera");
     }
 
     internal sealed class CameraStreamingBlock(RamBlockFields ram) : RamBlock(ram), IRamBlock
@@ -280,7 +283,6 @@ internal sealed class Portable2DGameBoyRam
         internal RamField BottomSourceRowHigh { get; } = ram.Field(1, "camera");
         internal RamField ColumnSpanSourceRow { get; } = ram.Field(1, "camera");
         internal RamField ColumnSpanTilemapRow { get; } = ram.Field(1, "camera");
-        internal RamField ColumnSpanRows { get; } = ram.Field(1, "camera");
     }
 
     internal sealed class ExtendedCameraStreamingBlock(RamBlockFields ram) : RamBlock(ram), IRamBlock
