@@ -9,6 +9,8 @@ using RetroSharp.Sdk.CompilerModel;
 
 public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtension, IPortable2DPreparation
 {
+    /// <summary>The frontend that plans a map's layers for this console.</summary>
+    public static Portable2DFrontend Frontend { get; } = new(new MegaDriveLayers());
     public override string Id => Portable2DLibrary.PluginId;
     private static readonly Target2DCapabilities Capabilities = MegaDriveRomCompiler.Capabilities;
     private static readonly SpriteDrawTarget Target = new("Mega Drive", Capabilities.SpriteCount);
@@ -99,7 +101,8 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         rooms = setup.Scenes.Select(scene => new MegaDriveRoom(scene,
             setup.Load == null ? plans.Program.WorldActivation.Catalog.OrdinalOf(scene.Handle) : 0,
             setup.Load?.ResolvedPath ?? SdkCallReader.ResolveHostPath(scene.DeclaredPath, program.BaseDirectory),
-            plans.Setup, operations, Capabilities, kept.HudTop)).ToArray();
+            plans.Setup, operations, Capabilities, kept.HudTop,
+            plans.Setup.LayersOf(setup.Load == null ? scene.Handle.Symbol : null))).ToArray();
         // Sprites are planned first. Include the font in that pass when its cells survive a scene change.
         // The same contacts must guide the choice of distinct tones for resident art in every plan.
         var contacts = rooms.SelectMany(scene => scene.Contacts).Distinct().ToArray();

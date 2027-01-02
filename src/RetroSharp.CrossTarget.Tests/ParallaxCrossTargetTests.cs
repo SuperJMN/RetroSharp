@@ -1,5 +1,6 @@
 namespace RetroSharp.CrossTarget.Tests;
 
+using System.Text.Json;
 using RetroSharp.Cli;
 using RetroSharp.FrameBudget;
 using RetroSharp.FrameBudget.Tests;
@@ -9,8 +10,8 @@ using RetroSharp.TestSupport;
 using Xunit;
 
 /// <summary>
-/// The programs of samples/parallax on every target, by what the screen shows (<see cref="ParallaxPicture"/>). Every
-/// layer moves with the scene, as no target gives a layer a speed of its own.
+/// The programs of samples/parallax on every target, by what the screen shows (<see cref="ParallaxPicture"/>), with
+/// each layer at the speed the build report gives it.
 /// </summary>
 internal static class ParallaxSamples
 {
@@ -19,6 +20,21 @@ internal static class ParallaxSamples
     internal static FrameBudgetBuilds.Build Build(string name, string target) => FrameBudgetBuilds.Sample($"parallax-{name}", target);
 
     internal static string Map(string name) => TestRepository.File($"samples/parallax/assets/maps/{name}.tmj");
+
+    internal static ParallaxPicture Picture(string name, FrameBudgetBuilds.Build build) => new(Map(name), build.BuildReport);
+
+    /// <summary>How the build report says each layer of the program's scene shows, from the back: its form and factors.</summary>
+    internal static (string Layer, string Shown, double X, double Y)[] Shown(this FrameBudgetBuilds.Build build)
+    {
+        using var report = JsonDocument.Parse(File.ReadAllText(build.BuildReport));
+        return
+        [
+            .. from @group in report.RootElement.GetProperty("layers")[0].GetProperty("groups").EnumerateArray()
+               let factor = @group.GetProperty("effectiveFactor")
+               from layer in @group.GetProperty("layers").EnumerateArray()
+               select (layer.GetString()!, @group.GetProperty("shown").GetString()!, factor[0].GetDouble(), factor[1].GetDouble()),
+        ];
+    }
 
     /// <summary>The address of a field of the program's game.</summary>
     internal static int Field(this FrameBudgetBuilds.Build build, string name) =>
@@ -34,11 +50,12 @@ internal static class ParallaxSamples
         (int, int)[] right = [.. Enumerable.Range(start, end - start).Select(x => (x, 0))];
         (int, int)[] left = [.. Enumerable.Range(start + 1, end - start).Reverse().Select(x => (x, 0))];
         (int, int)[] route = [.. right, .. left, .. right, .. left, (start, 0)];
-        using var screen = ConsoleScreen.PowerOn(target, Build(name, target).Rom);
+        var build = Build(name, target);
+        using var screen = ConsoleScreen.PowerOn(target, build.Rom);
 
         // The frames the route takes, and a twentieth more.
         var maximumFrames = (route.Length + (4 * rest)) * 21 / 20;
-        var (frames, positions) = new ParallaxPicture(Map(name)).Follow(screen, route, maximumFrames, (_, _) => true);
+        var (frames, positions) = Picture(name, build).Follow(screen, route, maximumFrames, (_, _) => true);
 
         Assert.True(positions == route.Length, $"After {frames} frames the screen had shown {positions} of the route's {route.Length} positions.");
         Assert.True(frames >= route.Length + (3 * rest), $"The route took {frames} frames: the camera did not rest at its ends.");
@@ -93,7 +110,7 @@ public sealed class ParallaxLandscapeCrossTargetTests
             void Main() { Jumps game; Game.Run(ref game); }
             """, target,
             "samples/parallax/assets/maps/landscape.tmj", "samples/parallax/assets/tilesets/parallax.tsj", "samples/parallax/assets/tilesets/parallax.png");
-        var picture = new ParallaxPicture(ParallaxSamples.Map("landscape"));
+        var picture = ParallaxSamples.Picture("landscape", build);
         using var screen = ConsoleScreen.PowerOn(target, build.Rom);
         var map = LogicalTiledMapImporter.Load(ParallaxSamples.Map("landscape"));
         var layers = map.Layers.Select(layer => map.Motion(layer, (screen.Width, screen.Height)).X).ToArray();
@@ -130,6 +147,10 @@ public sealed class ParallaxOverlapCrossTargetTests
     [Theory]
     [MemberData(nameof(Targets))]
     public void The_wall_and_what_its_openings_show_pan_and_return_without_drift(string target) => ParallaxSamples.AssertPans("overlap", target);
+
+    [Fact]
+    public void The_Mega_Drive_shows_what_the_openings_reveal_at_its_own_speed() =>
+        Assert.Equal(new[] { ("background", "plane", 0.5, 1.0), ("scene", "merged", 1.0, 1.0) }, ParallaxSamples.Build("overlap", "md").Shown());
 }
 
 public sealed class ParallaxDiagonalCrossTargetTests
@@ -148,7 +169,7 @@ public sealed class ParallaxDiagonalCrossTargetTests
         (int X, int Y)[] right = [.. Enumerable.Range(0, 73).Select(step => (step * 4, Math.Min(step * 4, 216)))];
         (int X, int Y)[] trip = [.. right, .. right.Reverse().Skip(1)];
         var build = ParallaxSamples.Build("diagonal", target);
-        var picture = new ParallaxPicture(ParallaxSamples.Map("diagonal"));
+        var picture = ParallaxSamples.Picture("diagonal", build);
         // The trip ends as it returns to its start, before it touches anything there.
         var contacts = trip.SkipLast(1).Count(camera => picture.TouchesSolid(camera.X + BoxX, camera.Y + BoxY, BoxSize));
         Assert.InRange(contacts, 10, trip.Length - 10);
@@ -170,6 +191,10 @@ public sealed class ParallaxDiagonalCrossTargetTests
             Assert.False(picture.Shows(screen, trip[1], BesideTheHero), "The program left again without activating the scene.");
         }
     }
+
+    [Fact]
+    public void The_Mega_Drive_moves_the_field_behind_the_platforms_at_its_own_speed_on_both_axes() =>
+        Assert.Equal(new[] { ("background", "plane", 0.5, 0.25), ("scene", "merged", 1.0, 1.0) }, ParallaxSamples.Build("diagonal", "md").Shown());
 
     private static bool BesideTheHero(int x, int y) => x is < BoxX or >= BoxX + BoxSize || y is < BoxY or >= BoxY + BoxSize;
 }
@@ -205,7 +230,7 @@ public sealed class ParallaxStressCrossTargetTests
         var hud = "";
         var water = new HashSet<string>();
 
-        var (_, positions) = new ParallaxPicture(ParallaxSamples.Map("stress")).Follow(
+        var (_, positions) = ParallaxSamples.Picture("stress", build).Follow(
             screen, route, Frames, (_, y) => y < StillRows, (picture, step) =>
             {
                 // Nothing but the walkers shows over the sky here. The game draws them from its first step on.

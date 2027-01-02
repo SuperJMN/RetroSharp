@@ -16,7 +16,7 @@ using RetroSharp.Sdk.Portable2D.NES;
 public static class BundledSdk
 {
     public static (ITargetFrontend Frontend, RetroSharp.MegaDrive.MegaDriveMachineExtension? Extension) ForMegaDrive(SdkPluginRegistry plugins) =>
-        (Portable2DFrontend.Instance, Portable2DLibrary.IsActiveIn(plugins) ? new Portable2D.MegaDrive.Portable2DMegaDriveLowering() : null);
+        (Portable2D.MegaDrive.Portable2DMegaDriveLowering.Frontend, Portable2DLibrary.IsActiveIn(plugins) ? new Portable2D.MegaDrive.Portable2DMegaDriveLowering() : null);
 
     public const string PluginId = Portable2DLibrary.PluginId;
 

@@ -73,6 +73,23 @@ public sealed class ParallaxPlanTests
         Assert.Empty(Plan(map, LayerConsole.None).Warnings.Where(warning => warning.Message.Contains("'trees'")));
     }
 
+    [Theory]
+    [InlineData(ScrollAxes.None)]
+    [InlineData(ScrollAxes.Horizontal | ScrollAxes.Vertical)]
+    public void A_layer_at_the_speed_of_the_scene_needs_no_form_wherever_its_offset_puts_it(ScrollAxes repeats)
+    {
+        var map = Map(
+            new LogicalTileLayer(1, "moved", Rows(0, 40)) { OffsetX = 16, OffsetY = 8 },
+            new LogicalTileLayer(2, "scene", Rows(10, 30)));
+        var console = new Takes(bands: 1, planes: 1);
+
+        var plan = LayerPlan.Create(map, View with { Repeats = repeats }, console);
+
+        Assert.All(plan.Groups, group => Assert.Equal(LayerShow.Merged, group.Show));
+        Assert.Equal(0, console.Asked);
+        Assert.Empty(plan.Warnings);
+    }
+
     [Fact]
     public void Equal_layers_with_another_between_them_stay_apart_so_the_order_they_are_painted_in_holds()
     {
@@ -106,7 +123,7 @@ public sealed class ParallaxPlanTests
     {
         var clouds = new LogicalTileLayer(1, "clouds", Rows(0, 6)) { ParallaxX = 0.5, ParallaxY = factorY };
         var map = Map(clouds, new LogicalTileLayer(2, "scene", Rows(10, 30)));
-        var (cloudsY, sceneY) = (map.Motion(clouds, View).Y, map.Motion(map.Scene, View).Y);
+        var (cloudsY, sceneY) = (map.Motion(clouds, View.Screen).Y, map.Motion(map.Scene, View.Screen).Y);
         Assert.True(48 - cloudsY.At(0) <= 80 - sceneY.At(0), "The clouds and the scene already share scanlines where the camera starts.");
 
         var plan = Plan(map, new Takes(bands: 1));
@@ -133,7 +150,7 @@ public sealed class ParallaxPlanTests
     {
         var console = new Takes(bands: 5);
 
-        var plan = LayerPlan.Create(Sample("landscape"), View, View.Height, new Size2D(32, 32), ScrollAxes.Horizontal, console);
+        var plan = LayerPlan.Create(Sample("landscape"), View with { Repeats = ScrollAxes.Horizontal }, console);
 
         Assert.All(plan.Groups, group => Assert.Equal(LayerShow.Merged, group.Show));
         Assert.Equal(["the scene repeats horizontally, where a layer at another speed would jump"], plan.Groups[0].Limits);
@@ -152,16 +169,43 @@ public sealed class ParallaxPlanTests
     }
 
     [Theory]
-    // The layer moves 48 pixels under a camera that moves 96, so the screen shows 208 pixels of it: 26 cells.
-    [InlineData(26, true)]
-    [InlineData(25, false)]
-    public void A_group_is_resident_up_to_the_last_cell_of_the_tile_map(int cells, bool resident)
+    // The layer moves 48 pixels under a camera that moves 96, so the screen shows 208 pixels of it: 26 cells. Down it moves
+    // as the scene does, which is 40 cells high. The art is in the first 6, and a tile map of fewer than 40 would show it
+    // again below.
+    [InlineData(26, 40, true)]
+    [InlineData(25, 40, false)]
+    [InlineData(26, 39, false)]
+    public void A_group_is_resident_when_no_cell_of_its_art_shows_twice_in_the_tile_map(int columns, int rows, bool resident)
     {
         var map = Map(new LogicalTileLayer(1, "far", Rows(0, 6)) { ParallaxX = 0.5 }, new LogicalTileLayer(2, "scene", Rows(10, 30)));
 
-        var plan = LayerPlan.Create(map, View, View.Height, new Size2D(cells, 32), ScrollAxes.None, new Takes(bands: 1));
+        var plan = LayerPlan.Create(map, View with { Buffer = new Size2D(columns, rows) }, new Takes(bands: 1));
 
         Assert.Equal(resident, plan.Groups[0].Resident);
+    }
+
+    [Theory]
+    // The camera may leave the scene on X, where the layer then goes past any tile map unless it stands still.
+    [InlineData(0.5, false)]
+    [InlineData(0, true)]
+    public void A_layer_that_moves_with_a_camera_nothing_bounds_is_not_resident(double factorX, bool resident)
+    {
+        var map = Map(new LogicalTileLayer(1, "far", Rows(0, 6)) { ParallaxX = factorX, ParallaxY = 0 }, new LogicalTileLayer(2, "scene", Rows(10, 30)));
+        var free = View with { Free = ScrollAxes.Horizontal };
+
+        Assert.True(LayerPlan.Create(map, View, new Takes(planes: 1)).Groups[0].Resident);
+        Assert.Equal(resident, LayerPlan.Create(map, free, new Takes(planes: 1)).Groups[0].Resident);
+    }
+
+    [Fact]
+    public void A_resident_group_is_drawn_from_the_first_cell_the_camera_shows_of_it()
+    {
+        // The offset draws the layer 20 pixels to the right and 12 up of where its art lies.
+        var map = Map(
+            new LogicalTileLayer(1, "far", Rows(0, 40)) { ParallaxX = 0, ParallaxY = 0, OffsetX = 20, OffsetY = -12 },
+            new LogicalTileLayer(2, "scene", Rows(10, 30)));
+
+        Assert.Equal((-3, 1), Plan(map, new Takes(planes: 1)).Groups[0].DrawnFrom);
     }
 
     [Fact]
@@ -228,7 +272,7 @@ public sealed class ParallaxPlanTests
             new LogicalTileLayer(2, "down", Rows(3, 3)) { ParallaxY = 0.5 },
             new LogicalTileLayer(3, "scene", Rows(10, 30)));
 
-        var plan = LayerPlan.Create(map, View, View.Height, new Size2D(32, 32), ScrollAxes.Vertical, new Takes(bands: 2));
+        var plan = LayerPlan.Create(map, View with { Repeats = ScrollAxes.Vertical }, new Takes(bands: 2));
 
         Assert.Equal([LayerShow.Band, LayerShow.Merged, LayerShow.Merged], plan.Groups.Select(group => group.Show));
         Assert.Equal(["the scene repeats vertically, where a layer at another speed would jump"], plan.Groups[1].Limits);
@@ -244,7 +288,7 @@ public sealed class ParallaxPlanTests
             new LogicalTileLayer(2, "scene", Rows(28, 12)));
 
         LayerShow Shown(int playfield) =>
-            LayerPlan.Create(map, View, playfield, new Size2D(32, 32), ScrollAxes.None, new Takes(bands: 1)).Groups[0].Show;
+            LayerPlan.Create(map, View with { PlayfieldHeight = playfield }, new Takes(bands: 1)).Groups[0].Show;
 
         Assert.Equal((LayerShow.Band, LayerShow.Merged), (Shown(144), Shown(128)));
     }
@@ -285,25 +329,22 @@ public sealed class ParallaxPlanTests
 
     [Theory]
     [MemberData(nameof(Targets))]
-    public void Every_console_draws_the_layers_with_the_scene_today_warns_of_each_and_reports_the_speed_it_shows(string target)
+    public void Every_console_gives_its_planes_to_the_layers_from_the_back_warns_of_the_others_and_reports_the_speed_it_shows(string target)
     {
         var build = ManifestBuilds.Build(ManifestBuilds.Samples().Single(sample => sample.Id == "parallax-landscape"), target);
 
-        foreach (var layer in new[] { "background", "ridge", "hills", "trees", "foreground" })
-        {
-            Assert.Contains($"warning RS2006: Tiled layer '{layer}' is drawn with the scene", build.Output + build.Errors);
-        }
+        var planes = target == "md" ? 1 : 0;
+        string[] layers = ["background", "ridge", "hills", "trees", "foreground", "scene"];
 
-        Assert.DoesNotContain("Tiled layer 'scene'", build.Output + build.Errors);
+        Assert.Equal(layers[planes..^1], layers.Where(layer => (build.Output + build.Errors).Contains($"warning RS2006: Tiled layer '{layer}' is drawn with the scene")));
         using var report = JsonDocument.Parse(File.ReadAllText(build.BuildReport));
         var groups = Assert.Single(report.RootElement.GetProperty("layers").EnumerateArray().ToArray()).GetProperty("groups").EnumerateArray().ToArray();
         Assert.Equal(6, groups.Length);
-        Assert.All(groups, group =>
-        {
-            Assert.Equal("merged", group.GetProperty("shown").GetString());
-            Assert.Equal([1, 1], group.GetProperty("effectiveFactor").EnumerateArray().Select(factor => factor.GetDouble()));
-        });
+        Assert.All(groups[..planes], group => Assert.Equal(("plane", 0), (group.GetProperty("shown").GetString(), EffectiveX(group))));
+        Assert.All(groups[planes..], group => Assert.Equal(("merged", 1), (group.GetProperty("shown").GetString(), EffectiveX(group))));
         Assert.Equal(0.15, groups[1].GetProperty("factor")[0].GetDouble());
+
+        static double EffectiveX(JsonElement group) => group.GetProperty("effectiveFactor")[0].GetDouble();
     }
 
     [Theory]
@@ -317,12 +358,12 @@ public sealed class ParallaxPlanTests
         Assert.DoesNotContain("RS2006", build.Output + build.Errors);
     }
 
-    private static (int Width, int Height) View => (160, 144);
+    private static LayerView View => new((160, 144), 144, new Size2D(32, 32));
 
     private static LogicalTiledMap Sample(string name) => LogicalTiledMapImporter.Load(ParallaxSamples.Map(name));
 
     private static LayerPlan Plan(LogicalTiledMap map, LayerConsole console) =>
-        LayerPlan.Create(map, View, View.Height, new Size2D(32, 32), ScrollAxes.None, console);
+        LayerPlan.Create(map, View, console);
 
     private static string Names(LayerGroup group) => string.Join('+', group.Layers.Select(layer => layer.Name));
 
@@ -360,7 +401,7 @@ public sealed class ParallaxPlanTests
     {
         public int Asked { get; private set; }
 
-        public override LayerAnswer Show(LayerGroup group, LayerShow how, IReadOnlyList<LayerGroup> shown)
+        public override LayerAnswer Show(LayerGroup group, LayerShow how, IReadOnlyList<LayerGroup> shown, LayerView view)
         {
             Asked++;
             return shown.Count(taken => taken.Show == how) < (how == LayerShow.Band ? bands : planes)

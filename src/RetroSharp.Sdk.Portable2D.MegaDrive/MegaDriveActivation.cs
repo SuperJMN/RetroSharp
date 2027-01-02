@@ -12,16 +12,19 @@ public sealed partial class Portable2DMegaDriveLowering
         return rooms.Single(scene => scene.Symbol == symbol).Id;
     }
 
-    private void CompareWidth()
+    private void CompareWidth() => CompareWidth(Front);
+    private void CompareHeight() => CompareHeight(Front);
+
+    private void CompareWidth(Plane plane)
     {
-        if (Activates) rom.Instruction(0xB078, scroll.Width);
-        else rom.Instruction(0x0C40, room!.World.Width);
+        if (Activates) rom.Instruction(0xB078, plane.Ram.Width);
+        else rom.Instruction(0x0C40, plane.Picture(room!).Width);
     }
 
-    private void CompareHeight()
+    private void CompareHeight(Plane plane)
     {
-        if (Activates) rom.Instruction(0xB278, scroll.Height);
-        else rom.Instruction(0x0C41, room!.World.Height);
+        if (Activates) rom.Instruction(0xB278, plane.Ram.Height);
+        else rom.Instruction(0x0C41, plane.Picture(room!).Height);
     }
 
     private void ForActive(Action<MegaDriveRoom> emit)
@@ -136,9 +139,8 @@ public sealed partial class Portable2DMegaDriveLowering
         if (Activates)
         {
             Set(scroll.Active, scene.Id);
-            Set(scroll.Width, scene.World.Width);
-            Set(scroll.Height, scene.World.Height);
-            rom.Reference(0x21FC, scene.Label("room")); rom.Word(scroll.Map);
+            SetPicture(scroll, scene.Front);
+            if (HasBack) SetPicture(back!, scene.Back);
             if (readsFlags || rooms.Length == 1)
             {
                 rom.Reference(0x21FC, scene.Label("flags")); rom.Word(scroll.Flags);
@@ -151,13 +153,38 @@ public sealed partial class Portable2DMegaDriveLowering
         Set(scroll.Left, scene.X / 8);
         Set(scroll.Top, scene.Y / 8);
         rom.Instruction(0x11FC, video.HoldDisplay ? 0 : 1); rom.Word(scroll.Visible);
-        rom.Reference(0x4EB9, "$seed");
+        if (Streams) SeedView(Front);
+        else Seed(Front, scene.Front.Width - scene.X / 8, scene.Front.Height - scene.Y / 8);
+        if (HasBack) LoadBack(scene);
+        StageScroll();
         RoomScroll();
         animations?.Initialize(scene);
+
+        // A scene without layers of plane B clears it: no cell lies in a picture of no size.
+        void SetPicture(PlaneRam plane, MegaDrivePicture? picture)
+        {
+            Set(plane.Width, picture?.Width ?? 0);
+            Set(plane.Height, picture?.Height ?? 0);
+            if (picture != null) { rom.Reference(0x21FC, picture.Label); rom.Word(plane.Map); }
+        }
 
         void Set(int address, int value)
         {
             rom.Instruction(0x31FC, value); rom.Word(address);
+        }
+
+        void LoadBack(MegaDriveRoom scene)
+        {
+            var layers = scene.BackLayers;
+            int x = (int)(layers?.X.At(scene.X) ?? 0), y = (int)(layers?.Y.At(scene.Y) ?? 0);
+            var (left, top) = layers?.DrawnFrom ?? (x >> 3, y >> 3);
+            Set(back!.X, x);
+            Set(back.Y, y);
+            Set(back.PlacedX, scene.X);
+            Set(back.PlacedY, scene.Y);
+            Set(back.Left, left);
+            Set(back.Top, top);
+            SeedBack(scene);
         }
     }
 }

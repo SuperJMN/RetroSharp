@@ -47,7 +47,7 @@ public sealed class Portable2DTiledMapTests : IDisposable
             """<objectgroup name="decor"><object id="90" type="Decor" x="16" y="16" width="8" height="8" rotation="NaN"/></objectgroup></map>""",
             StringComparison.Ordinal));
 
-        var map = Read(JsonNode.Parse(new SdkPluginTiledMapReader("gb", []).Read(Portable2DIds.WorldAssetResourceId, "room.tmx", room, text: null).GetRawText())!.AsObject());
+        var map = Read(JsonNode.Parse(new SdkPluginTiledMapReader("gb", null).Read(Portable2DIds.WorldAssetResourceId, "room.tmx", room, text: null).GetRawText())!.AsObject());
 
         Assert.True(double.IsNaN(Assert.Single(map.ObjectLayers["decor"]).Rotation));
     }
@@ -67,7 +67,7 @@ public sealed class Portable2DTiledMapTests : IDisposable
         File.WriteAllText(tiles, File.ReadAllText(tiles)
             .Replace("""<tile id="1"><properties>""", """<tile id="0"><properties><property name="name" value=" floor "/></properties></tile><tile id="1"><properties><property name="name" value="wall"/>""", StringComparison.Ordinal));
 
-        var map = Read(JsonNode.Parse(new SdkPluginTiledMapReader("gb", []).Read(Portable2DIds.WorldAssetResourceId, "room.tmx", room, text: null).GetRawText())!.AsObject());
+        var map = Read(JsonNode.Parse(new SdkPluginTiledMapReader("gb", null).Read(Portable2DIds.WorldAssetResourceId, "room.tmx", room, text: null).GetRawText())!.AsObject());
 
         Assert.Equal(("Scene", 3), (map.SceneLayer, map.FirstRow));
         Assert.Equal(new Dictionary<string, int> { ["floor"] = 1, ["wall"] = 2 }, map.NamedTiles);
@@ -88,14 +88,14 @@ public sealed class Portable2DTiledMapTests : IDisposable
             File.Copy(TestRepository.File($"samples/shared/emberwick/assets/tilesets/{file}"), Path.Combine(workspace.FullName, "tilesets", file));
         var world = Path.Combine(workspace.FullName, "maps", "world.tmj");
 
-        var map = Read(JsonNode.Parse(new SdkPluginTiledMapReader(target, []).Read(Portable2DIds.WorldAssetResourceId, "world.tmj", world, text: null).GetRawText())!.AsObject());
+        var map = Read(JsonNode.Parse(new SdkPluginTiledMapReader(target, null).Read(Portable2DIds.WorldAssetResourceId, "world.tmj", world, text: null).GetRawText())!.AsObject());
 
         var tilesets = Path.Combine(workspace.FullName, "tilesets");
         Assert.Equal([new Portable2DTilesetImage("world.png", Path.Combine(tilesets, "world.png"), Path.Combine(tilesets, read))], map.Images);
     }
 
     private static JsonObject Reading(string map) =>
-        JsonNode.Parse(new SdkPluginTiledMapReader("gb", []).Read(Portable2DIds.WorldAssetResourceId, Path.GetFileName(map), TestRepository.File(map), text: null).GetRawText())!.AsObject();
+        JsonNode.Parse(new SdkPluginTiledMapReader("gb", null).Read(Portable2DIds.WorldAssetResourceId, Path.GetFileName(map), TestRepository.File(map), text: null).GetRawText())!.AsObject();
 
     private static Portable2DTiledMap Read(JsonObject reading) =>
         Portable2DTiledMap.Read(Analysis(JsonSerializer.SerializeToElement(reading)), Room);

@@ -94,8 +94,11 @@ public sealed class LogicalTiledMap
     // Whether the map draws a layer besides its scene, which shows around the world slice too.
     public bool HasOtherLayers => VisibleLayers.Any(layer => !ReferenceEquals(layer, Scene));
 
-    public TiledBackgroundAnimationPlan Animations(string name, IReadOnlyList<WorldSetTileName>? setTileNames = null) =>
-        TiledBackgroundAnimationPlan.Create(this, WorldTileChanges.Gids(this, name, setTileNames));
+    // The animations of the tiles the map shows at rest or the program draws, and of those of the layers a target shows
+    // in a form of their own (LayerPlan.GidsApart).
+    public TiledBackgroundAnimationPlan Animations(
+        string name, IReadOnlyList<WorldSetTileName>? setTileNames = null, IEnumerable<uint>? apart = null) =>
+        TiledBackgroundAnimationPlan.Create(this, WorldTileChanges.Gids(this, name, setTileNames).Concat(apart ?? []));
 
     // Resolved collision flags for the expanded world slice (Width * Height).
     public WorldTileFlags[] WorldFlags { get; }
@@ -111,8 +114,10 @@ public sealed class LogicalTiledMap
 
     // The tile an 8x8 cell of the whole map shows, for layers that move together: that of the front visible layer
     // that has one there which the caller does not call blank, or null when none has. The scene takes part only
-    // inside the world slice, and not at all without withScene, which gives what shows around the slice.
-    public LogicalShownTile? Front(int column, int row, Func<uint, int, bool>? blank = null, bool withScene = true)
+    // inside the world slice, and not at all without withScene, which gives what shows around the slice. The layers of
+    // without take none: they show apart from the others (LayerPlan).
+    public LogicalShownTile? Front(
+        int column, int row, Func<uint, int, bool>? blank = null, bool withScene = true, IReadOnlySet<LogicalTileLayer>? without = null)
     {
         var g = Geometry;
         var part = (row % g.TileScaleY) * g.TileScaleX + column % g.TileScaleX;
@@ -120,7 +125,7 @@ public sealed class LogicalTiledMap
         for (var index = Layers.Count - 1; index >= 0; index--)
         {
             var layer = Layers[index];
-            if (!layer.Visible || (ReferenceEquals(layer, Scene) && (!withScene || sourceY < g.WorldY || sourceY >= g.WorldY + g.WorldHeight)))
+            if (!layer.Visible || without?.Contains(layer) == true || (ReferenceEquals(layer, Scene) && (!withScene || sourceY < g.WorldY || sourceY >= g.WorldY + g.WorldHeight)))
             {
                 continue;
             }
@@ -167,22 +172,22 @@ public sealed class LogicalTiledMap
 
     // What each 8x8 cell shows, row by row (Front): the cells of the world slice, or, with around, those of the whole
     // map without the scene, which is what a screen shows around the slice.
-    public LogicalShownTile?[] Shown(Func<uint, int, bool>? blank = null, bool around = false)
+    public LogicalShownTile?[] Shown(Func<uint, int, bool>? blank = null, bool around = false, IReadOnlySet<LogicalTileLayer>? without = null)
     {
         var g = Geometry;
         var (firstRow, rows) = around ? (0, g.MapHeight) : (g.ExpandedWorldY, g.Height);
         var shown = new LogicalShownTile?[g.Width * rows];
         for (var index = 0; index < shown.Length; index++)
         {
-            shown[index] = Front(index % g.Width, firstRow + index / g.Width, blank, withScene: !around);
+            shown[index] = Front(index % g.Width, firstRow + index / g.Width, blank, withScene: !around, without);
         }
 
         return shown;
     }
 
     // Shown as each cell's tile, looked up in tiles by gid and part; a tile's default value is blank.
-    public T[] Compose<T>(IReadOnlyDictionary<uint, T[]> tiles, bool around = false) where T : struct =>
-        [.. Shown((gid, part) => EqualityComparer<T>.Default.Equals(tiles[gid][part], default), around)
+    public T[] Compose<T>(IReadOnlyDictionary<uint, T[]> tiles, bool around = false, IReadOnlySet<LogicalTileLayer>? without = null) where T : struct =>
+        [.. Shown((gid, part) => EqualityComparer<T>.Default.Equals(tiles[gid][part], default), around, without)
             .Select(shown => shown is { } tile ? tiles[tile.Gid][tile.Part] : default)];
 
     // The tiles the map draws, in the order a target numbers them: each visible layer from the back, its cells row by

@@ -54,7 +54,9 @@ facade source for static classes such as `Video`, `Input`, `Camera`, `Sprite`, o
 The build executor and test hosts supply an `ITargetFrontend` with the machine
 extensions, even for programs without any extension. A `FrontendRequest` carries
 the source, capabilities, intrinsics, inline costs, project inputs and warning
-callback. All targets use `Portable2DFrontend.Instance`. Static drawing takes
+callback. `RetroSharp.Sdk.Bundle` pairs each target's extensions with its frontend:
+`Portable2DFrontend.Instance`, or on the Mega Drive one that knows which Tiled layers
+the console moves at their own speed (`LayerConsole`). Static drawing takes
 effect at boot. `Video.Present()` needs no target policy or emitted code.
 
 The compiler sees only `IFrontendProgram`. It passes the resolved index, call

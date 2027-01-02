@@ -6,11 +6,11 @@ Four programs whose Tiled maps hold several tile layers, each with a parallax fa
 The same source builds for Game Boy, NES, Master System, Game Gear and Mega Drive, without naming a
 target, and moves without input.
 
-**No target gives a layer its own speed yet.** The compiler draws every tile layer, from the back to
-the front, and moves them all together with `scene`. Each program shows this single-speed picture
-today. The factors and the table below say how the maps are meant to move.
+**The Mega Drive gives one layer its own speed**, `background` in the four maps. Every other layer
+moves with `scene`, and on the other four consoles they all do. The factors and the table below say how
+the maps are meant to move.
 
-Each build warns of every layer it draws at the scene's speed (`RS2006`), and its build report lists under `layers`
+Each build warns of every layer it draws at the scene's speed instead of its own (`RS2006`), and its build report lists under `layers`
 how each layer is shown and the factor it shows at ([scenes](../../docs/Portable2DScenes.md)).
 
 Build them from the repository root. The cartridges go to `out/roms/samples/`.
@@ -114,4 +114,4 @@ close
 ```
 
 `python3 tools/test/suite.py focus --project CrossTarget --filter Parallax` compares every displayed frame
-of these routes with the picture the Tiled map gives for it, on the five targets.
+of these routes with the picture the Tiled map gives for it, with each layer at the speed the build report says, on the five targets.

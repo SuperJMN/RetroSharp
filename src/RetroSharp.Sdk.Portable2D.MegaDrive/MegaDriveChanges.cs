@@ -53,8 +53,18 @@ public sealed partial class Portable2DMegaDriveLowering : IWorldTileChangePort
     }
 
     // A refill can call the lookup through seed, row, changedWord, changeAt and
-    // lookup. Allow four additional return addresses and the nine saved longs.
-    public override int ExtraStackBytes => SetsTiles ? 4 * (4 + 9) : 0;
+    // lookup. Allow four additional return addresses and the nine saved longs,
+    // which the routines that place plane B save too.
+    public override int ExtraStackBytes => SetsTiles || HasBack ? 4 * (4 + 9) : 0;
+
+    // A list operation can run inside a span, a collect probe or a query.
+    private void Routine(RuntimeRoutine routine)
+    {
+        rom.Instruction(0x48E7, 0xFF80); // MOVEM.L D0-D7/A0,-(SP)
+        video.EmitRuntime(routine);
+        rom.Instruction(0x4CDF, 0x01FF);
+        rom.Word(0x4E75);
+    }
 
     private void ChangeRoutines()
     {
@@ -67,15 +77,6 @@ public sealed partial class Portable2DMegaDriveLowering : IWorldTileChangePort
         rom.Label("$lookup");
         rom.Reference(0x4EB9, "$firstRow");
         Routine(list.Lookup);
-
-        // A list operation can run inside a span, a collect probe or a query.
-        void Routine(RuntimeRoutine routine)
-        {
-            rom.Instruction(0x48E7, 0xFF80); // MOVEM.L D0-D7/A0,-(SP)
-            video.EmitRuntime(routine);
-            rom.Instruction(0x4CDF, 0x01FF);
-            rom.Word(0x4E75);
-        }
 
         // D0/D1 = in-bounds 8x8 cell. Return tile + 1 in D2, zero on a miss.
         rom.Label("$changeAt");
@@ -283,7 +284,7 @@ public sealed partial class Portable2DMegaDriveLowering : IWorldTileChangePort
         rom.Instruction(0x47F8, scroll.Edges);
         StageChanges(room!);
         rom.Word(0x4253);
-        video.Drain(scroll.Edges, Vdp.PlaneA);
+        video.Runs(scroll.Edges);
         rom.Word(0x261F); rom.Word(0x241F);
     }
 }

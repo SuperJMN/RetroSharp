@@ -1,5 +1,6 @@
 namespace RetroSharp.GameBoy.Tests;
 
+using System.Text.Json.Nodes;
 using RetroSharp.Core;
 using RetroSharp.Sdk.Plugin;
 using RetroSharp.Sdk.Plugins.Portable2D;
@@ -83,6 +84,26 @@ public sealed class SceneAnimationReadingTests
         var (read, imported) = ReadAndImport(Program(declarations, """Scene.SetTile(0, 0, "glow");"""), directory);
 
         Assert.Equal([[15, 30], [6, 6, 12]], imported["One"]);
+        Assert.Equal(imported, read);
+    }
+
+    // The Game Boy draws a layer at another speed with the scene, so the tiles the scene hides of it never show: the import
+    // spends no animation on them, and the reading has none.
+    [Fact]
+    public void A_scene_reads_no_animation_of_a_tile_it_hides_of_a_layer_drawn_with_it()
+    {
+        var directory = CollectiblePrograms.Worlds("tile-pieces", 8, 20, 18, ("one.tmj", Stripes(20, 18, 3, 6), [Placed, Blink]));
+        var map = JsonNode.Parse(File.ReadAllText(Path.Combine(directory, "one.tmj")))!;
+        var behind = map["layers"]![0]!.DeepClone();
+        behind["name"] = "behind";
+        behind["parallaxx"] = 0.5;
+        behind["data"] = new JsonArray([.. Stripes(20, 18, 4).Select(gid => JsonValue.Create(gid))]);
+        map["layers"]!.AsArray().Insert(0, behind);
+        File.WriteAllText(Path.Combine(directory, "layers.tmj"), map.ToJsonString());
+
+        var (read, imported) = ReadAndImport(Program("""SceneAsset One = Scene.Load("layers.tmj");""", ""), directory);
+
+        Assert.Equal([[6, 6, 12]], imported["One"]);
         Assert.Equal(imported, read);
     }
 

@@ -17,6 +17,8 @@ public readonly record struct LayerMotion(int Step, long Start)
 {
     private const int One = 65536;
 
+    private static readonly ProgramSyntax Source = RuntimeSource.Parse("LayerMotion.rcs");
+
     /// <summary>Bytes the routine of <see cref="Place"/> works in.</summary>
     public const int ScratchBytes = 10;
 
@@ -53,7 +55,7 @@ public readonly record struct LayerMotion(int Step, long Start)
     /// </summary>
     public RuntimeRoutine Place(RuntimeWord camera, RuntimeWord position, ushort scratch)
     {
-        var program = RuntimeSource.Read("LayerMotion.rcs",
+        var program = RuntimeSource.Lower(Source,
             ("StepWhole", Step >> 16), ("StepHigh", (byte)(Step >> 8)), ("StepLow", (byte)Step),
             ("StartWhole", (short)(Start >> 16)), ("StartHigh", (byte)(Start >> 8)), ("StartLow", (byte)Start));
         return new(program.Functions.Single().Block, new Dictionary<string, ushort>
