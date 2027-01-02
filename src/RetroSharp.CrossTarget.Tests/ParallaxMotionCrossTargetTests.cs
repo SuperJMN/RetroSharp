@@ -48,6 +48,8 @@ public sealed class ParallaxMotionCrossTargetTests
         (1.4, 0, 0, 160, 96, -32, -13), // -12.8
         (0.15, 0, 8, 160, 96, -32, -66),
         // Halves, a layer that moves against the camera, and the end of the longest scene.
+        (0.15, 0, 128, 160, 576, 38, 47), // 46.5
+        (0.15, 0, 128, 160, 576, 238, 77), // 76.5
         (1, -2.5, 0, 160, 576, 255, 258), // 257.5
         (-0.5, 0, 0, 160, 576, 300, -270),
         (0.6, 24, 0, 256, 32760, 32504, 19427), // 19427.2

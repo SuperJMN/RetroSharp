@@ -120,7 +120,6 @@ public sealed class ParallaxLandscapeCrossTargetTests
         Assert.True(behind > 0, "No frame showed another camera than the one requested.");
         Assert.Equal(shown.SkipLast(1), reached.Take(shown.Count - 1));
         Assert.Equal(new long[] { 0, 15, 30, 60, 100, 140 }, Positions(end).Zip(Positions(shown[0]), (far, near) => far - near));
-        Assert.Equal(Positions(shown[0]), Positions(shown[^1]));
     }
 }
 

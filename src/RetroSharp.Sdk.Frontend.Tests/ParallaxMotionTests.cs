@@ -98,6 +98,10 @@ public sealed class ParallaxMotionTests
         Assert.Equal(at, error.Diagnostics[0].Location);
     }
 
+    [Fact]
+    public void A_layer_that_leaves_word_coordinates_only_where_the_scene_starts_has_no_motion() =>
+        Assert.Null(LayerMotion.Create(10, 32760, 100, 160, 0, 256)); // -32940 at camera 0 and -31980 at 96
+
     // The cells of a layer with a tile in each.
     private static uint[] Full => [.. Enumerable.Repeat(1u, 32 * 32)];
 
