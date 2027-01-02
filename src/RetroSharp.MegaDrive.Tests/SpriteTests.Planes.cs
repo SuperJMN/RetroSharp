@@ -398,6 +398,26 @@ public sealed partial class SpriteTests
             layer with { Gids = [.. layer.Gids.Zip(Mixed(layer.Gids.Length, 20 + seed, 0, 1), (gid, keeps) => gid * keeps)] };
     }
 
+    [Fact]
+    public void A_scene_smaller_than_the_screen_starts_with_its_bands_where_the_centred_camera_puts_them()
+    {
+        MapLayer[] layers = [new("near", 0.5, 1, Strip(16, 1, 0, 6)[..(16 * 20)]), new("scene", 1, 1, Strip(16, 2, 6, 14)[..(16 * 20)])];
+        Layered("room.tmx", 16, layers);
+        var screen = new Screen(Build("""
+            SceneAsset Stage = Scene.Load("room.tmx");
+            void Main()
+            {
+                Video.Init();
+                Video.WaitVBlank();
+                for (i16 i in 0..30) { Camera.SetPosition(-64 + i * 4, -32 + i); Camera.Apply(); Video.WaitVBlank(); }
+                while (true) { Video.WaitVBlank(); }
+            }
+            """));
+
+        Assert.Equal(Shown(16, -64, -32, false, layers), screen.FirstPicture());
+        Plays(screen, Enumerable.Range(0, 30).Select(i => (Shown(16, -64 + i * 4, -32 + i, false, layers), false)));
+    }
+
     [Theory]
     // Bands alone, one of which takes in two columns a frame, and bands over a layer on plane B.
     [InlineData(1.4, false)]
@@ -629,7 +649,12 @@ public sealed partial class SpriteTests
         // Screen.Frame checks that no write leaves the blank.
         screen.FirstPicture();
         int before = screen.ScrollWrites;
-        for (int i = 0; i < 240; i++) screen.Frame();
+        for (int i = 0; i < 240; i++)
+        {
+            int cells = screen.WindowWrites;
+            screen.Frame();
+            Assert.InRange(screen.WindowWrites - cells, 0, 1); // what is left for the HUD
+        }
         Assert.True(screen.ScrollWrites - before >= 120 * 448);
     }
 
